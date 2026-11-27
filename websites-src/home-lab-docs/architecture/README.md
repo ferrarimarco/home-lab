@@ -91,12 +91,11 @@ reliability risks first, then security exposure, then automation):
   (`qm config 100` and `qm config 101` on pve1), so `serial-getty@ttyS0` exits
   and restarts; the `SystemdUnitRestartingFrequently` row of the
   [monitoring-alerting spec](./monitoring-alerting.md) has the measurements. The
-  loop stays as the live case of that rule until it has fired for both VMs.
-  Then: declare the serial device in both VMs' Terraform resources, list the
-  changes Proxmox holds for the next start of each VM, restart both behind
+  rule has fired for both VMs, so the loop has served as its live case.
+  Remaining: declare the serial device in both VMs' Terraform resources, list
+  the changes Proxmox holds for the next start of each VM, restart both behind
   silences (hl01 hosts a monitoring replica), and confirm that the loop is gone
-  and the alert clears. Waits on: the deployment of hl02's configuration, which
-  brings its exporter the restart counts.
+  and the alert clears.
 - **hl02 logs a sound driver error at every boot (2026-11-26)**: Proxmox gives
   every `q35` VM an audio controller with no codec
   (`/usr/share/qemu-server/pve-q35-4.0.cfg` on the node), and the kernel reports
