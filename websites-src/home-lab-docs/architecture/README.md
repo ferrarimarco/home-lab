@@ -150,18 +150,14 @@ reliability risks first, then security exposure, then automation):
   trigger must not fire on a short blip (the check's `fails=1` setting is the
   current sensitivity). Depends on: the WAN check telling an ONT hang from an
   ISP outage ([Networking](#networking)).
-- **The host tests fail on the workstation at the guest agent step
-  (2026-11-29)**: the workstation has no KVM for Nix builds, so a test VM runs
-  on software emulation, and `qemu-guest-agent.service` never starts in it: the
-  nas-pve2 test stopped there twice, on the committed tree as well, before the
-  Samba assertions, while the same derivation passes in CI
+- **The host tests assert the guest agent on hosts that have none
+  (2026-11-29)**: the test VM module of nixpkgs turns `services.qemuGuest` on in
+  every test VM (`qemu-vm.nix`, from `virtualisation.qemu.guestAgent.enable`),
+  so the generator's agent check also runs for the containers, and a container's
+  test asserts a unit the deployed container never runs. First step: make the
+  test generator assert the agent only on hosts that enable it in their own
+  configuration, then run the nas-pve2 and hl02 tests
   (`nix build ./config/nix#checks.x86_64-linux.host-nas-pve2-test --no-link -L`).
-  Only a udev rule on the agent's virtio port starts the unit, and the test
-  framework enables the agent in every test VM, those of the containers
-  included. Steps: read the unit, its device unit, and the port's udev
-  properties in the interactive test driver; make the test generator assert the
-  agent only on hosts that enable it themselves; run hl02's test, which does.
-  Until then CI is the verdict for the host tests.
 
 ### Reliability and resilience
 

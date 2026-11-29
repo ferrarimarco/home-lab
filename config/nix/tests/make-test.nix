@@ -208,10 +208,13 @@ pkgs.testers.nixosTest {
         print("Passwordless sudo verified successfully for user: ferrarimarco")
       '';
 
-      # Verify QEMU guest agent if guest agent service is enabled
+      # Verify QEMU guest agent if guest agent service is enabled. Only a udev
+      # rule on the agent's virtio port starts the unit, and the port's link
+      # exists before udev has processed that rule: until then the unit is
+      # inactive with no job queued, which wait_for_unit takes as a failure.
       qemuAgentCheck = lib.optionalString node_config.services.qemuGuest.enable ''
         machine.wait_for_file("/dev/virtio-ports/org.qemu.guest_agent.0")
-        machine.wait_for_unit("qemu-guest-agent.service")
+        machine.wait_until_succeeds("systemctl is-active qemu-guest-agent.service", timeout=300)
       '';
 
       # Verify the Prometheus node exporter if it is enabled. The port is
