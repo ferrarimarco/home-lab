@@ -2334,6 +2334,16 @@ reliability risks first, then security exposure, then automation):</p>
   framework spec), and decide whether one VM module can serve both. The
   serial device of the getty item in <a href="#issues-to-solve">Issues to solve</a> is
   the current case of a fix repeated per guest.</li>
+<li><strong>A nixpkgs bump makes the workloads stack replace the NAS containers
+  (2026-11-29)</strong>: the stack uploads the LXC template built from the current
+  pin, and each container references its <code>template_file_id</code>, which forces
+  the container's replacement when the file is replaced. Since the bump to
+  26.05, a plan with freshly built images replaces both containers, so every
+  run stages the 25.11 images again, as the
+  <a href="../guides/development/operational-scripts/">operational scripts guide</a>
+  describes. First step: decide whether a container ignores its template
+  after creation (<code>ignore_changes</code> on <code>operating_system</code>) and whether a VM's
+  installer ISO needs the same, then stage the 26.05 images once.</li>
 </ul>
 </li>
 <li>Tests to implement:<ul>

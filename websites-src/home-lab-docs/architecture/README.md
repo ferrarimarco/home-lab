@@ -263,6 +263,16 @@ reliability risks first, then security exposure, then automation):
       framework spec), and decide whether one VM module can serve both. The
       serial device of the getty item in [Issues to solve](#issues-to-solve) is
       the current case of a fix repeated per guest.
+    - **A nixpkgs bump makes the workloads stack replace the NAS containers
+      (2026-11-29)**: the stack uploads the LXC template built from the current
+      pin, and each container references its `template_file_id`, which forces
+      the container's replacement when the file is replaced. Since the bump to
+      26.05, a plan with freshly built images replaces both containers, so every
+      run stages the 25.11 images again, as the
+      [operational scripts guide](../guides/development/operational-scripts.md)
+      describes. First step: decide whether a container ignores its template
+      after creation (`ignore_changes` on `operating_system`) and whether a VM's
+      installer ISO needs the same, then stage the 26.05 images once.
 - Tests to implement:
     - Samba config file validation: `testparm -s`.
     - Evaluate `dnsmasq --test` for testing the dnsmasq configuration.

@@ -514,7 +514,16 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   deliberate reboot behind an Alertmanager silence
   ([monitoring operations guide](../operations/monitoring.md)). After every VM
   change, read the apply output for that warning and check the node with
-  `qm pending <vmid>`.
+  `qm pending <vmid>`. The workloads stack reads the installer ISO and the LXC
+  template from `config/nix/result`, and its state records the files it
+  uploaded: a build from a tree whose nixpkgs pin moved since then names the
+  images differently, and the plan then replaces the four file resources and,
+  through `template_file_id`, both NAS containers. To plan anything else, stage
+  the images the state holds: build `.#proxmox-images` in a temporary worktree
+  at the last commit before the pin moved, with `--out-link` set to
+  `config/nix/result` of the main checkout, and confirm that the plan leaves the
+  file resources alone before approving it (the byte counts that
+  `pvesm list local` prints on a node tell which build the state holds).
 - `scripts/backup-secrets.sh [backup | status | verify | run <destination> <restic arguments>]`:
   backs up the secret files of the checkout, all of which Git ignores (the
   Ansible vault password file and vault files, the Terraform secret variable
