@@ -34,8 +34,17 @@
     "kvm-intel" # KVM virtualization helper modules
   ];
 
-  # Optimize for Proxmox Serial Console (xterm.js)
-  boot.kernelParams = [ "console=ttyS0" ];
+  # The serial console is the one `qm terminal` and the xterm.js console of
+  # Proxmox attach to. The kernel takes the last console listed as the system
+  # console, and the first keeps one on the virtual display too.
+  boot.kernelParams = [
+    "console=tty0"
+    "console=ttyS0"
+  ];
+
+  # Proxmox gives every q35 VM an audio controller with no codec, which the
+  # driver reports as an error at every boot.
+  boot.blacklistedKernelModules = [ "snd_hda_intel" ];
 
   # Bootloader for UEFI VMs (Proxmox OVMF)
   # Wrapped in mkDefault so a specific legacy-BIOS VM can override this to use GRUB if ever needed.

@@ -50,7 +50,13 @@ Proxmox/QEMU, so host directories do not carry a hardware configuration file:
   Terraform rely on for IP reporting and clean shutdowns.
 - Enables `boot.growPartition` so the root partition expands when the virtual
   disk is enlarged.
-- Optimizes the console for the Proxmox serial console (`console=ttyS0`).
+- Puts a console on the virtual display and on the serial port
+  (`console=tty0 console=ttyS0`), the serial one last so that it is the system
+  console: `qm terminal` and the xterm.js console of Proxmox attach to the
+  serial device that the VM resource declares
+  ([§7](#7-infrastructure-provisioning-terraform)).
+- Blacklists `snd_hda_intel`: Proxmox gives every `q35` VM an audio controller
+  with no codec, which the driver reports as an error at every boot.
 - Configures `systemd-boot` for UEFI (OVMF) VMs, capping retained generations
   (`configurationLimit`) so the small ESP cannot fill up.
 

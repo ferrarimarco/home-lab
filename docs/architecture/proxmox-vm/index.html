@@ -2025,7 +2025,13 @@ Proxmox/QEMU, so host directories do not carry a hardware configuration file:</p
   Terraform rely on for IP reporting and clean shutdowns.</li>
 <li>Enables <code>boot.growPartition</code> so the root partition expands when the virtual
   disk is enlarged.</li>
-<li>Optimizes the console for the Proxmox serial console (<code>console=ttyS0</code>).</li>
+<li>Puts a console on the virtual display and on the serial port
+  (<code>console=tty0 console=ttyS0</code>), the serial one last so that it is the system
+  console: <code>qm terminal</code> and the xterm.js console of Proxmox attach to the
+  serial device that the VM resource declares
+  (<a href="#7-infrastructure-provisioning-terraform">§7</a>).</li>
+<li>Blacklists <code>snd_hda_intel</code>: Proxmox gives every <code>q35</code> VM an audio controller
+  with no codec, which the driver reports as an error at every boot.</li>
 <li>Configures <code>systemd-boot</code> for UEFI (OVMF) VMs, capping retained generations
   (<code>configurationLimit</code>) so the small ESP cannot fill up.</li>
 </ul>
