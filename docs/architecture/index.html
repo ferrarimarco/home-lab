@@ -2171,6 +2171,13 @@ reliability risks first, then security exposure, then automation):</p>
   harmless and it keeps the list of boot errors from being empty. First step:
   blacklist the module in the <code>proxmox-vm</code> Nix role and confirm on the next boot
   that the line is gone.</li>
+<li><strong>hl01 logs hotplug controller errors at every boot (2026-11-29)</strong>: the kernel
+  reports <code>shpchp 0000:05:0N.0: pci_hp_register failed with error -16</code> and
+  <code>Slot initialization failed</code> for four bridges (<code>journalctl -b -k -p err</code> on
+  hl01: eight lines), which keeps its list of boot errors from being empty.
+  First step: read which bridges those addresses are (<code>lspci -s 05:01.0</code> and the
+  three after it) and whether the standard hotplug driver has anything to do on
+  a <code>q35</code> VM, before blacklisting <code>shpchp</code> on the host.</li>
 <li><strong>Recurring cam-3 ffmpeg VAAPI decode crashes on hl01</strong> (about 11 per hour:
   <code>Failed to sync surface</code> then <code>hwdownload</code> failures; they persist over RTSP
   TCP, so stream transport corruption is ruled out). Hardware acceleration stays
