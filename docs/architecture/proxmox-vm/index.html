@@ -2130,6 +2130,11 @@ and identifiers change per host (see the
   without a silence in place. The resources set it to false since that day: an
   apply that needs the guest offline fails instead, and the operator silences
   the alerts, restarts the guest, and applies again.</li>
+<li><strong>Serial Device:</strong> <code>serial_device {}</code>, a socket, backs the <code>ttyS0</code> console of
+  the VM role: without it the guest's serial getty exits and restarts every ten
+  seconds, and <code>qm terminal</code> has nothing to attach to. hl01, whose Debian cloud
+  image passes the same kernel parameter, declares it too. Proxmox holds the
+  device of a running VM for its next start.</li>
 <li><strong>Installer CDROM (<code>ide2</code>):</strong> Mounts the custom installer ISO (uploaded
   automatically as described in
   <a href="../home-lab-bootstrapping/#31-nix-native-custom-iso-confignixpackagesnixos-installernix">Bootstrapping Spec - Custom ISO</a>).</li>

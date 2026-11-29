@@ -88,6 +88,11 @@ resource "proxmox_virtual_environment_vm" "vm_100" {
     user_data_file_id    = "local:snippets/cloud-init-hl01-user-data.yaml"
   }
 
+  # The guest's kernel has a console on ttyS0. Without the device its serial
+  # getty exits and restarts in a loop, and `qm terminal` has no console to
+  # attach to
+  serial_device {}
+
   operating_system {
     type = "l26"
   }
@@ -162,6 +167,11 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
   # If there's no bootloader on scsi0, EFI should fall back to ide2, where the
   # installer ISO is mounted
   boot_order = ["scsi0", "ide2"]
+
+  # The guest's kernel has a console on ttyS0. Without the device its serial
+  # getty exits and restarts in a loop, and `qm terminal` has no console to
+  # attach to
+  serial_device {}
 
   operating_system {
     type = "l26"
