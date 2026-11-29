@@ -10,18 +10,27 @@ experiment discipline) is not repeated here; what stays open per host is in the
 
 The studio smart plugs report power to Home Assistant, which Prometheus on
 raspberrypi2 scrapes every 30 seconds (job `home_assistant`, metric
-`homeassistant_sensor_power_w`). The plug that feeds pve2 is
-`sensor.presa_studio_home_lab_2_power`; it also feeds other devices, so every
-pve2 figure is a difference against the plug's "pve2 off" baseline. The plug
-resolves 1 W. The Zigbee plugs reach Home Assistant through Zigbee2MQTT on
-raspberrypi2, so the instrument is unavailable while that host is down (the
-2026-10-06 stall took every plug series offline for 25 minutes).
+`homeassistant_sensor_power_w`). pve2 has a plug of its own since 2026-11-29,
+`sensor.presa_pve2_power` (a SONOFF S60ZBTPF), which reports hundredths of a
+watt: pve2 figures from that date are direct readings. It sits behind the studio
+plug that fed pve2 until then, `sensor.presa_studio_home_lab_2_power`, which
+resolves 1 W and still counts pve2 together with other devices: every earlier
+pve2 figure is a difference against that plug's "pve2 off" baseline, and the two
+plugs read together give the draw of the other devices. The Zigbee plugs reach
+Home Assistant through Zigbee2MQTT on raspberrypi2, so the instrument is
+unavailable while that host is down (the 2026-10-06 stall took every plug series
+offline for 25 minutes).
+
+The pve2 plug also switches its outlet (`switch.presa_pve2`): switching it off
+cuts the power of a running host, so power control stays with the BMC. Its
+power-on behavior is set to `on`, so the outlet is live again after a power
+outage.
 
 Query it over SSH on raspberrypi2 (the Prometheus port is host-local). The
 median over a window is the figure to compare; the quartiles show the noise:
 
 ```shell
-P='homeassistant_sensor_power_w{entity="sensor.presa_studio_home_lab_2_power"}'
+P='homeassistant_sensor_power_w{entity="sensor.presa_pve2_power"}'
 ssh pi@raspberrypi2.edge.lab.ferrari.how \
   curl -sf --get http://localhost:9090/api/v1/query \
   --data-urlencode "query=quantile_over_time(0.5, ${P}[15m])"
@@ -35,7 +44,8 @@ without a new experiment.
 
 Before comparing two windows, confirm that the host is idle in both (no
 diagnostics running on it, same guests running) and use at least 10 minutes per
-window, 20 samples. A change smaller than 1 W is within the plug's noise.
+window, 20 samples. A change smaller than 1 W is within the noise of either
+plug: the quartiles of the pve2 plug span 0.6 W with the host idle.
 
 ## Software readings
 
@@ -60,13 +70,15 @@ two on-board i210 NICs, OCZ ModXStream Pro 600 W PSU (2008-era 80 Plus, no
 PMBus).
 
 The firmware and operating system tuning is complete (decided on 2026-11-13):
-the host idles at about 44 W at the wall, the two scratch drives stay until they
-fail, and the PSU replacement is an option for later. The host was powered on
-again on 2026-11-16, when its configuration was brought up to date, and left
-running. Whether its workloads warrant running it around the clock (about 34 EUR
-per year more than leaving it off and plugged in) or waking it on demand is
-undecided, a question parked in the [Ideas](../../architecture/README.md#ideas)
-of the specs todo list.
+the host idles at about 46 W at the wall (read on its own plug on 2026-11-29; 44
+W by difference on 2026-10-22), the two scratch drives stay until they fail, and
+the PSU replacement is an option for later. The host was powered on again on
+2026-11-16, when its configuration was brought up to date, was off from
+2026-11-27 to 2026-11-29, and was powered on again that day. Whether its
+workloads warrant running it around the clock (about 37 EUR per year more than
+leaving it off and plugged in) or waking it on demand is undecided, a question
+parked in the [Ideas](../../architecture/README.md#ideas) of the specs todo
+list.
 
 The disks never spin down, by policy: the platters keep spinning to avoid the
 wear of start and stop cycles, so HDD standby timers (`hdparm -y`/`-S`,
@@ -84,6 +96,8 @@ Measured between 2026-08-25 and 2026-10-05 with only the nas-pve2 guest running:
 | pve2 off, plugged in                                        | 25 W         | 4-5 W        |
 | pve2 off, plugged in, USB disk on the plug since 2026-10-10 | 30-31 W      | 4-5 W        |
 | pve2 on, idle                                               | 67-71 W      | ~45 W        |
+| pve2 off, plugged in, read on its own plug on 2026-11-29    | 33-34 W      | 3.4 W        |
+| pve2 on, idle, read on its own plug on 2026-11-29           | 77 W         | 46 W         |
 | pve2 booting (peak)                                         | 110-119 W    |              |
 | pve2 shutting down (peak)                                   | ~77 W        |              |
 | RAPL package, idle                                          |              | 7.6 W        |
@@ -97,9 +111,9 @@ change, 31 W until 2026-10-18, 30 W from 2026-10-19 to 2026-10-22, with pve2 off
 the whole time since 2026-10-06), so every pve2 figure measured after that date
 is a difference against 30-31 W, not 25 W.
 
-The standby figure is the PSU standby rail plus the BMC. At 0.099 EUR/kWh, the
-idle host costs about 39 EUR per year around the clock and about 4 EUR per year
-while off but plugged in.
+The standby figure is the PSU standby rail plus the BMC. At 0.099 EUR/kWh and
+the figures read on the host's own plug, the idle host costs about 40 EUR per
+year around the clock and about 3 EUR per year while off but plugged in.
 
 The CPU side is at its platform floor: a Broadwell-EP server platform stops at
 package C6 (the BIOS limit is already C6 retention), so the remaining ~34 W of
@@ -149,17 +163,18 @@ year.
 
 ### Runtime experiments
 
-| Date       | Change                                                                                                                       | Before (median)                                    | After (median)                                                                                 | Result                                                                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-10-04 | PCIe ASPM policy `default` to `powersave`                                                                                    | 68 W, 1.6 h                                        | 68 W, 3.3 h                                                                                    | Within noise, no errors                                                                                                                                                                                                                         |
-| 2026-10-05 | PCIe ASPM `powersave` again after a boot                                                                                     | 69 W                                               | 68-73 W (shared plug)                                                                          | Within noise, no errors                                                                                                                                                                                                                         |
-| 2026-10-05 | PCI runtime PM `auto` on 99 devices                                                                                          | 69 W                                               | 68 W                                                                                           | 80 devices suspended, no errors                                                                                                                                                                                                                 |
-| 2026-10-05 | SATA `med_power_with_dipm` on host0                                                                                          | 69 W                                               | not applied                                                                                    | Kernel refused: `Operation not supported`                                                                                                                                                                                                       |
-| 2026-10-06 | BIOS: sSATA ALPM on, hot-plug off, six-port SATA controller, audio, serial port 1 off; links now `min_power_with_partial`    | 68-70 W (1 h before)                               | 69 W, 1 h (p25 67, p75 71)                                                                     | Within noise, at most 1-2 W; no errors                                                                                                                                                                                                          |
-| 2026-10-06 | Sequential read pass, 4 GiB per drive, under link PM                                                                         | n/a                                                | n/a                                                                                            | 140/210/539 MB/s, no link events, no new CRC errors                                                                                                                                                                                             |
-| 2026-10-10 | A self-powered USB disk connected to the shared plug (pve2 off since 2026-10-06)                                             | 24 W (daily median)                                | 30-31 W (p25-p75 over 12 days)                                                                 | The plug baseline for an off pve2 is 30-31 W from this date                                                                                                                                                                                     |
-| 2026-10-22 | pve2 powered on after 16 days off (reference read at 12:54 UTC, before the power-on)                                         | 30 W (median 24 h, p25 30, p75 31, min 27, max 45) | 74 W (median 30 min, one hour after boot; p25 73, p75 77; 5-minute medians 72-77 W from 13:10) | pve2 share about 44 W against the 30 W baseline, matching the idle figure; boot peak 135 W on the plug (13:04), 73 W two minutes after SSH answered                                                                                             |
-| 2026-11-16 | pve2 powered on after 25 days off, then upgraded to kernel 7.0.14 and Proxmox VE 9.2, with the IOMMU options and two reboots | 31 W (median 30 min, p25 30, p75 33)               | 80 W (median 10 min, 23 minutes after the last boot; p25 75, p75 80, min 75, max 81)           | pve2 share about 49 W against the 31 W baseline, 5 W above the 2026-10-22 figure and not attributed: RAPL reads 8.1 W package and 3.9 W DRAM, close to the baseline, and other devices share the plug; read a day-long window before concluding |
+| Date       | Change                                                                                                                       | Before (median)                                                                                           | After (median)                                                                                                      | Result                                                                                                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-10-04 | PCIe ASPM policy `default` to `powersave`                                                                                    | 68 W, 1.6 h                                                                                               | 68 W, 3.3 h                                                                                                         | Within noise, no errors                                                                                                                                                                                                                                      |
+| 2026-10-05 | PCIe ASPM `powersave` again after a boot                                                                                     | 69 W                                                                                                      | 68-73 W (shared plug)                                                                                               | Within noise, no errors                                                                                                                                                                                                                                      |
+| 2026-10-05 | PCI runtime PM `auto` on 99 devices                                                                                          | 69 W                                                                                                      | 68 W                                                                                                                | 80 devices suspended, no errors                                                                                                                                                                                                                              |
+| 2026-10-05 | SATA `med_power_with_dipm` on host0                                                                                          | 69 W                                                                                                      | not applied                                                                                                         | Kernel refused: `Operation not supported`                                                                                                                                                                                                                    |
+| 2026-10-06 | BIOS: sSATA ALPM on, hot-plug off, six-port SATA controller, audio, serial port 1 off; links now `min_power_with_partial`    | 68-70 W (1 h before)                                                                                      | 69 W, 1 h (p25 67, p75 71)                                                                                          | Within noise, at most 1-2 W; no errors                                                                                                                                                                                                                       |
+| 2026-10-06 | Sequential read pass, 4 GiB per drive, under link PM                                                                         | n/a                                                                                                       | n/a                                                                                                                 | 140/210/539 MB/s, no link events, no new CRC errors                                                                                                                                                                                                          |
+| 2026-10-10 | A self-powered USB disk connected to the shared plug (pve2 off since 2026-10-06)                                             | 24 W (daily median)                                                                                       | 30-31 W (p25-p75 over 12 days)                                                                                      | The plug baseline for an off pve2 is 30-31 W from this date                                                                                                                                                                                                  |
+| 2026-10-22 | pve2 powered on after 16 days off (reference read at 12:54 UTC, before the power-on)                                         | 30 W (median 24 h, p25 30, p75 31, min 27, max 45)                                                        | 74 W (median 30 min, one hour after boot; p25 73, p75 77; 5-minute medians 72-77 W from 13:10)                      | pve2 share about 44 W against the 30 W baseline, matching the idle figure; boot peak 135 W on the plug (13:04), 73 W two minutes after SSH answered                                                                                                          |
+| 2026-11-16 | pve2 powered on after 25 days off, then upgraded to kernel 7.0.14 and Proxmox VE 9.2, with the IOMMU options and two reboots | 31 W (median 30 min, p25 30, p75 33)                                                                      | 80 W (median 10 min, 23 minutes after the last boot; p25 75, p75 80, min 75, max 81)                                | pve2 share about 49 W against the 31 W baseline, 5 W above the 2026-10-22 figure and not attributed: RAPL reads 8.1 W package and 3.9 W DRAM, close to the baseline, and other devices share the plug; read a day-long window before concluding              |
+| 2026-11-29 | pve2 on its own plug from this date, and powered on after two days off (kernel 7.0.14, Proxmox VE 9.3)                       | 3.4 W (9 samples over 4.5 minutes, 3.34 to 3.64 W; the host started before the 20 samples a window needs) | 46.1 W (median 12 min, 24 samples, from 8 minutes after boot; p25 46.0, p75 46.6, min 45.5, max 57.7 in one sample) | Direct reading, between the 44 W of 2026-10-22 and the 49 W of 2026-11-16, both differences; the studio plug read 77 W in the same window, 31 W above; RAPL reads 7.9 W package and 3.6 W DRAM; boot peak 100 W on its own plug and 136 W on the studio plug |
 
 The ASPM change enabled L0s and L1 on both i210 links and L1 on their root ports
 (the NVMe already ran L1). Runtime PM suspended the uncore stubs, idle bridges,
@@ -169,7 +184,7 @@ them. When a runtime change can cut remote access, arm a self-reverting timer
 first (`systemd-run --on-active=20min` writing the previous value) and cancel it
 only after the window is clean; the BMC is the fallback.
 
-The plug occasionally reports 0 W for a minute or two while the host runs
+The studio plug occasionally reports 0 W for a minute or two while the host runs
 (2026-10-05, three samples), with the other plugs and the Home Assistant scrape
 unaffected: a sensor artifact. Compare medians, not means or minimums.
 

@@ -651,10 +651,12 @@ reliability risks first, then security exposure, then automation):
 
 ### Monitoring and alerting
 
-- **One metered smart plug per node and one for the network stack**: the studio
-  plugs feed several devices each, so every host figure in the
-  [host power guide](../guides/operations/host-power.md) is a difference against
-  a shared baseline that moves whenever something else is plugged in.
+- **One metered smart plug per remaining node and one for the network stack
+  (2026-11-29)**: pve2 has a plug of its own, as the
+  [host power guide](../guides/operations/host-power.md#instrument) records. The
+  other hosts and the network stack still share the studio plugs, which feed
+  several devices each, so a figure for one of them is a difference against a
+  shared baseline that moves whenever something else is plugged in.
 - **Alert on a stale nixpkgs revision (2026-11-23)**: nothing reports a NixOS
   host whose packages stopped moving, whether because its release reached its
   end of life or because the pull request that updates the lock was never
@@ -1153,7 +1155,7 @@ first step; software alternatives go to
       [LUKS unlock via Dropbear SSH](https://www.cyberciti.biz/security/how-to-unlock-luks-using-dropbear-ssh-keys-remotely-in-linux/).
     - SSH: sshd AuthorizedKeysCommand; IdentitiesOnly.
 - Host configuration:
-    - pve2: run it around the clock (about 44 W at the wall, 34 EUR per year
+    - pve2: run it around the clock (about 46 W at the wall, 37 EUR per year
       more than off and plugged in) or wake it on demand? The second network
       boot instance and the DNS twin need the first. The
       [host power guide](../guides/operations/host-power.md#pve2) has the

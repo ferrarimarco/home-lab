@@ -1867,15 +1867,23 @@ experiment discipline) is not repeated here; what stays open per host is in the
 <h2 id="instrument">Instrument</h2>
 <p>The studio smart plugs report power to Home Assistant, which Prometheus on
 raspberrypi2 scrapes every 30 seconds (job <code>home_assistant</code>, metric
-<code>homeassistant_sensor_power_w</code>). The plug that feeds pve2 is
-<code>sensor.presa_studio_home_lab_2_power</code>; it also feeds other devices, so every
-pve2 figure is a difference against the plug's "pve2 off" baseline. The plug
-resolves 1 W. The Zigbee plugs reach Home Assistant through Zigbee2MQTT on
-raspberrypi2, so the instrument is unavailable while that host is down (the
-2026-10-06 stall took every plug series offline for 25 minutes).</p>
+<code>homeassistant_sensor_power_w</code>). pve2 has a plug of its own since 2026-11-29,
+<code>sensor.presa_pve2_power</code> (a SONOFF S60ZBTPF), which reports hundredths of a
+watt: pve2 figures from that date are direct readings. It sits behind the studio
+plug that fed pve2 until then, <code>sensor.presa_studio_home_lab_2_power</code>, which
+resolves 1 W and still counts pve2 together with other devices: every earlier
+pve2 figure is a difference against that plug's "pve2 off" baseline, and the two
+plugs read together give the draw of the other devices. The Zigbee plugs reach
+Home Assistant through Zigbee2MQTT on raspberrypi2, so the instrument is
+unavailable while that host is down (the 2026-10-06 stall took every plug series
+offline for 25 minutes).</p>
+<p>The pve2 plug also switches its outlet (<code>switch.presa_pve2</code>): switching it off
+cuts the power of a running host, so power control stays with the BMC. Its
+power-on behavior is set to <code>on</code>, so the outlet is live again after a power
+outage.</p>
 <p>Query it over SSH on raspberrypi2 (the Prometheus port is host-local). The
 median over a window is the figure to compare; the quartiles show the noise:</p>
-<div class="highlight"><pre><span></span><code><span class="nv">P</span><span class="o">=</span><span class="s1">&#39;homeassistant_sensor_power_w{entity=&quot;sensor.presa_studio_home_lab_2_power&quot;}&#39;</span>
+<div class="highlight"><pre><span></span><code><span class="nv">P</span><span class="o">=</span><span class="s1">&#39;homeassistant_sensor_power_w{entity=&quot;sensor.presa_pve2_power&quot;}&#39;</span>
 ssh<span class="w"> </span>pi@raspberrypi2.edge.lab.ferrari.how<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>curl<span class="w"> </span>-sf<span class="w"> </span>--get<span class="w"> </span>http://localhost:9090/api/v1/query<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--data-urlencode<span class="w"> </span><span class="s2">&quot;query=quantile_over_time(0.5, </span><span class="si">${</span><span class="nv">P</span><span class="si">}</span><span class="s2">[15m])&quot;</span>
@@ -1887,7 +1895,8 @@ so past power-on and power-off windows of a host give independent on/off pairs
 without a new experiment.</p>
 <p>Before comparing two windows, confirm that the host is idle in both (no
 diagnostics running on it, same guests running) and use at least 10 minutes per
-window, 20 samples. A change smaller than 1 W is within the plug's noise.</p>
+window, 20 samples. A change smaller than 1 W is within the noise of either
+plug: the quartiles of the pve2 plug span 0.6 W with the host idle.</p>
 <h2 id="software-readings">Software readings</h2>
 <ul>
 <li>CPU package and DRAM: <code>/sys/class/powercap/intel-rapl:0/energy_uj</code> and
@@ -1909,13 +1918,15 @@ Seagate ST4000VN006 data disk, Samsung HD103SJ and OCZ Vertex 3 scratch drives,
 two on-board i210 NICs, OCZ ModXStream Pro 600 W PSU (2008-era 80 Plus, no
 PMBus).</p>
 <p>The firmware and operating system tuning is complete (decided on 2026-11-13):
-the host idles at about 44 W at the wall, the two scratch drives stay until they
-fail, and the PSU replacement is an option for later. The host was powered on
-again on 2026-11-16, when its configuration was brought up to date, and left
-running. Whether its workloads warrant running it around the clock (about 34 EUR
-per year more than leaving it off and plugged in) or waking it on demand is
-undecided, a question parked in the <a href="../../../architecture/#ideas">Ideas</a>
-of the specs todo list.</p>
+the host idles at about 46 W at the wall (read on its own plug on 2026-11-29; 44
+W by difference on 2026-10-22), the two scratch drives stay until they fail, and
+the PSU replacement is an option for later. The host was powered on again on
+2026-11-16, when its configuration was brought up to date, was off from
+2026-11-27 to 2026-11-29, and was powered on again that day. Whether its
+workloads warrant running it around the clock (about 37 EUR per year more than
+leaving it off and plugged in) or waking it on demand is undecided, a question
+parked in the <a href="../../../architecture/#ideas">Ideas</a> of the specs todo
+list.</p>
 <p>The disks never spin down, by policy: the platters keep spinning to avoid the
 wear of start and stop cycles, so HDD standby timers (<code>hdparm -y</code>/<code>-S</code>,
 ZFS-triggered standby) are out of scope on this host. Power tuning is limited to
@@ -1951,6 +1962,16 @@ runtime power management, the CPU governor, and sysctls.</p>
 <td>pve2 on, idle</td>
 <td>67-71 W</td>
 <td>~45 W</td>
+</tr>
+<tr>
+<td>pve2 off, plugged in, read on its own plug on 2026-11-29</td>
+<td>33-34 W</td>
+<td>3.4 W</td>
+</tr>
+<tr>
+<td>pve2 on, idle, read on its own plug on 2026-11-29</td>
+<td>77 W</td>
+<td>46 W</td>
 </tr>
 <tr>
 <td>pve2 booting (peak)</td>
@@ -1989,9 +2010,9 @@ W difference (daily medians: 24 W through 2026-10-09, 35 W on the day of the
 change, 31 W until 2026-10-18, 30 W from 2026-10-19 to 2026-10-22, with pve2 off
 the whole time since 2026-10-06), so every pve2 figure measured after that date
 is a difference against 30-31 W, not 25 W.</p>
-<p>The standby figure is the PSU standby rail plus the BMC. At 0.099 EUR/kWh, the
-idle host costs about 39 EUR per year around the clock and about 4 EUR per year
-while off but plugged in.</p>
+<p>The standby figure is the PSU standby rail plus the BMC. At 0.099 EUR/kWh and
+the figures read on the host's own plug, the idle host costs about 40 EUR per
+year around the clock and about 3 EUR per year while off but plugged in.</p>
 <p>The CPU side is at its platform floor: a Broadwell-EP server platform stops at
 package C6 (the BIOS limit is already C6 retention), so the remaining ~34 W of
 non-CPU draw is the board, the BMC, the eight registered DIMMs, the drives, and
@@ -2188,6 +2209,13 @@ year.</p>
 <td>80 W (median 10 min, 23 minutes after the last boot; p25 75, p75 80, min 75, max 81)</td>
 <td>pve2 share about 49 W against the 31 W baseline, 5 W above the 2026-10-22 figure and not attributed: RAPL reads 8.1 W package and 3.9 W DRAM, close to the baseline, and other devices share the plug; read a day-long window before concluding</td>
 </tr>
+<tr>
+<td>2026-11-29</td>
+<td>pve2 on its own plug from this date, and powered on after two days off (kernel 7.0.14, Proxmox VE 9.3)</td>
+<td>3.4 W (9 samples over 4.5 minutes, 3.34 to 3.64 W; the host started before the 20 samples a window needs)</td>
+<td>46.1 W (median 12 min, 24 samples, from 8 minutes after boot; p25 46.0, p75 46.6, min 45.5, max 57.7 in one sample)</td>
+<td>Direct reading, between the 44 W of 2026-10-22 and the 49 W of 2026-11-16, both differences; the studio plug read 77 W in the same window, 31 W above; RAPL reads 7.9 W package and 3.6 W DRAM; boot peak 100 W on its own plug and 136 W on the studio plug</td>
+</tr>
 </tbody>
 </table>
 <p>The ASPM change enabled L0s and L1 on both i210 links and L1 on their root ports
@@ -2197,7 +2225,7 @@ devices wake on use. Runtime writes do not survive a reboot and nothing persists
 them. When a runtime change can cut remote access, arm a self-reverting timer
 first (<code>systemd-run --on-active=20min</code> writing the previous value) and cancel it
 only after the window is clean; the BMC is the fallback.</p>
-<p>The plug occasionally reports 0 W for a minute or two while the host runs
+<p>The studio plug occasionally reports 0 W for a minute or two while the host runs
 (2026-10-05, three samples), with the other plugs and the Home Assistant scrape
 unaffected: a sensor artifact. Compare medians, not means or minimums.</p>
 <h3 id="sata-link-power-management-is-blocked-by-the-firmware">SATA link power management is blocked by the firmware</h3>

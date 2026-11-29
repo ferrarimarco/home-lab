@@ -2742,10 +2742,12 @@ reliability risks first, then security exposure, then automation):</p>
 </ul>
 <h3 id="monitoring-and-alerting">Monitoring and alerting</h3>
 <ul>
-<li><strong>One metered smart plug per node and one for the network stack</strong>: the studio
-  plugs feed several devices each, so every host figure in the
-  <a href="../guides/operations/host-power/">host power guide</a> is a difference against
-  a shared baseline that moves whenever something else is plugged in.</li>
+<li><strong>One metered smart plug per remaining node and one for the network stack
+  (2026-11-29)</strong>: pve2 has a plug of its own, as the
+  <a href="../guides/operations/host-power/#instrument">host power guide</a> records. The
+  other hosts and the network stack still share the studio plugs, which feed
+  several devices each, so a figure for one of them is a difference against a
+  shared baseline that moves whenever something else is plugged in.</li>
 <li><strong>Alert on a stale nixpkgs revision (2026-11-23)</strong>: nothing reports a NixOS
   host whose packages stopped moving, whether because its release reached its
   end of life or because the pull request that updates the lock was never
@@ -3253,7 +3255,7 @@ first step; software alternatives go to
 </ul>
 </li>
 <li>Host configuration:<ul>
-<li>pve2: run it around the clock (about 44 W at the wall, 34 EUR per year
+<li>pve2: run it around the clock (about 46 W at the wall, 37 EUR per year
   more than off and plugged in) or wake it on demand? The second network
   boot instance and the DNS twin need the first. The
   <a href="../guides/operations/host-power/#pve2">host power guide</a> has the
