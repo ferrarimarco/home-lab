@@ -3005,19 +3005,31 @@ first starts; see <a href="#112-samba-state-directory-on-the-host">§11.2</a> fo
 prerequisites and backup implications.</p>
 <blockquote>
 <p><strong>Mount point changes force container replacement at the Terraform layer.</strong>
-The <code>bpg/proxmox</code> provider (through at least 0.114.0) cannot update a
+The <code>bpg/proxmox</code> provider at the version the stacks pin cannot update a
 container's mount points in place: any added or changed <code>mount_point</code> block
 plans a destroy-and-recreate of the container, which would revert it to the
-bare bootstrap template and require the GitOps handoff again (§10.1). In-place
-management is an open upstream request
+bare bootstrap template and require the GitOps handoff again (§10.1). From
+0.122.0 the provider applies a mount point appended after every existing one,
+and the removal of the last one, in place, and restarts the container; a block
+inserted or removed before existing ones, and a slot pointed at another host
+path, still replace it (read in the release notes and in the source at 0.124.0
+on 2026-11-27, not run here). The container resources render the dataset
+mounts before the state mounts, so a new dataset mount takes the slot of the
+first state mount, which replaces the container on those releases too. Mount
+points are matched by their position and have no identity of their own
 (<a href="https://github.com/bpg/terraform-provider-proxmox/issues/1392">bpg/terraform-provider-proxmox#1392</a>,
-scheduled for the provider's v2.0 milestone). Until it lands, roll out mount
-point changes by fast-forwarding reality with <code>pct set</code> on the owning node —
-replicating exactly the mount slot order Terraform renders: the dynamic
-dataset bind mounts first, in list order, then the static state mounts —
-followed by one container restart. The next Terraform run then refreshes the
-new layout into state and plans no changes (verified for the Syncthing mounts
-on 2026-09-29).</p>
+scheduled for the provider's v2.0 milestone). The provider upgrade and the
+mount order that would let Terraform apply a new mount are a
+<a href="../#nas">todo item</a>. Until then, roll out mount point changes by
+fast-forwarding reality with <code>pct set</code> on the owning node — replicating
+exactly the mount slot order Terraform renders: the dynamic dataset bind
+mounts first, in list order, then the static state mounts — followed by one
+container restart. The next Terraform run then refreshes the new layout into
+state and plans no changes (verified for the Syncthing mounts on 2026-09-29,
+and on 2026-11-29 for the staging mount of <code>nas-pve2</code>, which moved the state
+mount one slot). On a running container <code>pct set</code> adds a new slot at once and
+holds a changed one for the restart, as <code>pct pending</code> shows, so set every slot
+in one command and restart right after.</p>
 </blockquote>
 <h2 id="7-smb-user-management">7. SMB User Management</h2>
 <p>Samba maintains its own password database (<code>passdb.tdb</code>) separate from the Linux
@@ -3379,6 +3391,20 @@ this lives in the Ansible layer that already manages the Proxmox nodes:</p>
   destroyed and undeclared the same day. The library remains a single copy on an
   aging drive (the ST2000DM001 has a poor reliability record); its second copy
   is a <a href="../#backup">Backup</a> todo item.</li>
+<li><strong><code>tank-hdd</code> gets the first mirror</strong> (decided 2026-11-29). The 4 TB disk of
+  the machine that holds the files outside Google Photos joins <code>tank-hdd</code> on
+  <code>pve2</code> as the second half of a mirror, once the
+  <a href="../photo-library/#what-goes-into-the-library">Photo Library</a> rules release
+  it. On a single disk ZFS detects a corrupted block and cannot repair it, and a
+  disk failure means a restore; the mirror repairs the block, survives the
+  failure, and covers every dataset of the pool. The alternative was a pool of
+  its own for the photo library's backup repository
+  (<a href="../backups/#where-the-data-goes">Backups</a>), which would move the repository
+  off the 1 TB scratch disk and leave the library on a single disk. The cost of
+  the mirror is that the repository, with its year of monthly snapshots, stays
+  on that scratch disk. The mirror replaces neither the repository nor the
+  offsite copy: a deletion reaches both halves, and both disks are in <code>pve2</code>.
+  The steps are a <a href="../#nas">todo item</a>.</li>
 <li><strong>Pool lifecycle stays out of Terraform</strong> (evaluated 2026-08). The
   <code>bpg/proxmox</code> provider offers
   <a href="https://registry.terraform.io/providers/bpg/proxmox/latest/docs/resources/node_disk_zfs"><code>proxmox_node_disk_zfs</code></a>

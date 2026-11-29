@@ -45,8 +45,9 @@ network_interfaces:
   - mac_address: "ac:1f:6b:b0:f2:85"
     interface_name: nic1
     alias_name: enp9s0
-# Datasets served by the nas-pve2 LXC container via bind mounts. Owned by
-# UID 1000 (ferrarimarco) / GID 100 (users) to match the in-container user.
+# Datasets served by the nas-pve2 LXC container via bind mounts, except where
+# an entry says otherwise. Owned by UID 1000 (ferrarimarco) / GID 100 (users)
+# to match the in-container user.
 zfs_datasets:
   - name: tank-hdd/media
     mount_point: /tank-hdd/media
@@ -56,6 +57,18 @@ zfs_datasets:
     mount_point: /tank-hdd/backups
     owner: "1000"
     group: "100"
+  # Staging for the photo library imports, exported as the photos-import share
+  - name: tank-hdd/photos-import
+    mount_point: /tank-hdd/photos-import
+    owner: "1000"
+    group: "100"
+  # The photo library's check records: no bind mount and no share, so that no
+  # client of a share can delete them, and readable by their owner alone.
+  - name: tank-hdd/photos-records
+    mount_point: /tank-hdd/photos-records
+    owner: "1000"
+    group: "100"
+    mode: "0700"
   - name: tank-hdd-scratch/scratch
     mount_point: /tank-hdd-scratch/scratch
     owner: "1000"

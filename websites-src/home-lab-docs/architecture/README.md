@@ -18,7 +18,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Backups**](./backups.md)                                                 | Restic backups of the workload state on the Debian hosts: one repository per host on the NAS share, the declared-coverage model, and the verification ladder from structural checks to the monthly restore drill; and the backup of the checkout's secret files, outside the lab. | **Partially Implemented**     |
 | [**MQTT Broker**](./mqtt-broker.md)                                         | The Mosquitto broker for the smart home workloads as a NixOS module on hl02: the `mosquitto` role, its integration test check, the TCP probe, and the cutover from the raspberrypi2 Compose stack.                                                                                | **Fully Implemented**         |
 | [**OS Package Upgrades**](./os-package-upgrades.md)                         | One reviewed run of the OS packages playbook that upgrades a Debian host, reboots it when needed, and verifies it: the removal guard, the downtime silences, and the guest and pool checks on the Proxmox nodes.                                                                  | **Partially Implemented**     |
-| [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Missing**                   |
+| [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
 
 ## Reference pages
 
@@ -150,6 +150,18 @@ reliability risks first, then security exposure, then automation):
   trigger must not fire on a short blip (the check's `fails=1` setting is the
   current sensitivity). Depends on: the WAN check telling an ONT hang from an
   ISP outage ([Networking](#networking)).
+- **The host tests fail on the workstation at the guest agent step
+  (2026-11-29)**: the workstation has no KVM for Nix builds, so a test VM runs
+  on software emulation, and `qemu-guest-agent.service` never starts in it: the
+  nas-pve2 test stopped there twice, on the committed tree as well, before the
+  Samba assertions, while the same derivation passes in CI
+  (`nix build ./config/nix#checks.x86_64-linux.host-nas-pve2-test --no-link -L`).
+  Only a udev rule on the agent's virtio port starts the unit, and the test
+  framework enables the agent in every test VM, those of the containers
+  included. Steps: read the unit, its device unit, and the port's udev
+  properties in the interactive test driver; make the test generator assert the
+  agent only on hosts that enable it themselves; run hl02's test, which does.
+  Until then CI is the verdict for the host tests.
 
 ### Reliability and resilience
 
@@ -884,18 +896,22 @@ reliability risks first, then security exposure, then automation):
 - **Photo library rollout (2026-11-23)**: implement the
   [Photo Library](./photo-library.md) spec, verifying each of its
   [assumptions](./photo-library.md#assumptions-the-rollout-verifies) before the
-  step that rests on it. In order: the staging dataset and its share on
-  nas-pve2; the Google Photos export of each account, one at a time, with the
-  archive checks and the phone sample of check 4; the guest, with its probe and
-  its scrape; the backup job, with the exclusion and the watched file in the
-  backup role; the imports and the remaining checks, the files of the other
-  machine included; the restore rehearsal; the phones; the deletion check; the
-  operations guide. The offsite copy is the second copy of the restic
-  repositories item below. The first two steps need no guest. Depends on: the
-  NixOS release upgrade ([Host configuration](#host-configuration)), its 26.11
-  step, for the guest and what follows. Blocks: the Google storage item below,
-  until its deletion check step; the 3 TB disk item below, until its restore
-  rehearsal step; the phone backup alert
+  step that rests on it. In order: the deployment of the staging share on
+  nas-pve2, whose datasets and bind mount exist; the Google Photos export of
+  each account, one at a time, with the archive checks and the phone sample of
+  check 4; the guest, with its probe and its scrape; the backup job, with the
+  exclusion and the watched file in the backup role; the imports and the
+  remaining checks, the files of the other machine included; the restore
+  rehearsal; the phones; the deletion check; the operations guide. The offsite
+  copy is the second copy of the restic repositories item below. The first two
+  steps need no guest. The archive checks of the export step run on the node as
+  UID 1000, which has no account there (`getent passwd 1000` on pve2): that step
+  chooses between an account created through Ansible and the numeric UID.
+  Depends on: the NixOS release upgrade
+  ([Host configuration](#host-configuration)), its 26.11 step, for the guest and
+  what follows. Blocks: the Google storage item below, until its deletion check
+  step; the `tank-hdd` mirror item ([NAS](#nas)), until its restore rehearsal
+  step; the phone backup alert
   ([Monitoring and alerting](#monitoring-and-alerting)), until its phones step.
 - **Free Google storage before the quota fills (2026-11-27)**: the account that
   holds most of the photos was at 93% of its quota on 2026-11-23, and Gmail and
@@ -909,15 +925,6 @@ reliability risks first, then security exposure, then automation):
   possible, more Google storage is what remains. Depends on: the photo library
   rollout, its deletion check step; for the bulk deletions, the second copy of
   the restic repositories.
-- **Role of the 3 TB disk on pve2 (2026-11-23)**: the disk of the machine that
-  holds the files outside Google Photos moves to pve2 once the rollout has
-  imported and backed them up and the restore rehearsal has passed. It is
-  smaller than the disk behind `tank-hdd`, so it cannot become its mirror;
-  candidates: a pool of its own for the photo library's backup repository, which
-  starts on the 1 TB scratch disk
-  ([Backups specification](./backups.md#where-the-data-goes)), or the second
-  copy of the media library below. First step: confirm its size. Depends on: the
-  photo library rollout, its restore rehearsal step.
 - **Rehearse the secret files restore on a blank workstation (2026-11-20)**: the
   script restores every snapshot it writes, but the
   [procedure](../guides/operations/backup.md#restore-on-a-blank-workstation)
@@ -985,6 +992,17 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   step: check whether anything in the lab browses the shares over NetBIOS; if
   nothing does, disable `nmbd` in the role, otherwise make one container the
   preferred master.
+- **Let Terraform apply a new NAS bind mount (2026-11-27)**: newer releases of
+  the `bpg/proxmox` provider apply a mount point appended after the existing
+  ones in place, as the
+  [NAS spec](./nas-lxc-container.md#62-zfs-dataset-bind-mounts) records, while
+  the stacks pin an earlier release and render the state mounts last, so a new
+  mount still goes in by hand. Steps: read the breaking changes of each release
+  in between, in the provider's upgrade guide, against the plans of the three
+  Proxmox stacks; upgrade the provider; move the state mounts into the bind
+  mount lists in their current order, so that a new entry is appended and the
+  plan stays empty; drop the `pct set` procedure from the spec once a mount went
+  in through Terraform.
 - **Mirrored vdevs for the ZFS pools (intent recorded 2026-10-18)**: every pool
   declared in `zfs_pools` on pve1 and pve2 is a single-disk vdev, so a disk
   failure loses the pool's contents (the second copies are [Backup](#backup)
@@ -995,7 +1013,17 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   `zfs_pools` entry records the new topology (the `setup_disks` role fails on
   the node until it does). The ZFS section of the
   [references page](./references.md#zfs) has the articles behind mirrors over
-  RAIDZ.
+  RAIDZ. `tank-hdd` on pve2 is the first, in the next item.
+- **Mirror `tank-hdd` with the 4 TB disk (2026-11-29)**: the disk of the machine
+  that holds the files outside Google Photos, a WD40EFRX, becomes the second
+  half of a `tank-hdd` mirror, as the
+  [NAS spec](./nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host)
+  decides. Steps, once the photo library rules release the disk: move it to
+  pve2; read its SMART counters and run a long self-test; compare its size in
+  bytes with the disk behind `tank-hdd`, since `zpool attach` refuses a smaller
+  device; attach it and wait for the resilver; record the mirror in the pool's
+  `zfs_pools` entry. Depends on: the photo library rollout ([Backup](#backup)),
+  its restore rehearsal step.
 - **Tailscale on nas-pve1: declarative device management**: manage the joined
   device via the Tailscale Terraform provider, per the
   [operational requirements](./nas-lxc-container.md#135-operational-requirements)

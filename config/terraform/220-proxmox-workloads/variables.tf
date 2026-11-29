@@ -44,6 +44,10 @@ variable "nas_container_bind_mounts" {
         host_path      = "/tank-ssd-scratch/scratch"
         container_path = "/mnt/shared/scratch-ssd"
       },
+      {
+        host_path      = "/tank-hdd/photos-import"
+        container_path = "/mnt/shared/photos-import"
+      },
     ]
   }
 }

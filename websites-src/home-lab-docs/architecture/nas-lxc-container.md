@@ -355,19 +355,31 @@ first starts; see [§11.2](#112-samba-state-directory-on-the-host) for its
 prerequisites and backup implications.
 
 > **Mount point changes force container replacement at the Terraform layer.**
-> The `bpg/proxmox` provider (through at least 0.114.0) cannot update a
+> The `bpg/proxmox` provider at the version the stacks pin cannot update a
 > container's mount points in place: any added or changed `mount_point` block
 > plans a destroy-and-recreate of the container, which would revert it to the
-> bare bootstrap template and require the GitOps handoff again (§10.1). In-place
-> management is an open upstream request
+> bare bootstrap template and require the GitOps handoff again (§10.1). From
+> 0.122.0 the provider applies a mount point appended after every existing one,
+> and the removal of the last one, in place, and restarts the container; a block
+> inserted or removed before existing ones, and a slot pointed at another host
+> path, still replace it (read in the release notes and in the source at 0.124.0
+> on 2026-11-27, not run here). The container resources render the dataset
+> mounts before the state mounts, so a new dataset mount takes the slot of the
+> first state mount, which replaces the container on those releases too. Mount
+> points are matched by their position and have no identity of their own
 > ([bpg/terraform-provider-proxmox#1392](https://github.com/bpg/terraform-provider-proxmox/issues/1392),
-> scheduled for the provider's v2.0 milestone). Until it lands, roll out mount
-> point changes by fast-forwarding reality with `pct set` on the owning node —
-> replicating exactly the mount slot order Terraform renders: the dynamic
-> dataset bind mounts first, in list order, then the static state mounts —
-> followed by one container restart. The next Terraform run then refreshes the
-> new layout into state and plans no changes (verified for the Syncthing mounts
-> on 2026-09-29).
+> scheduled for the provider's v2.0 milestone). The provider upgrade and the
+> mount order that would let Terraform apply a new mount are a
+> [todo item](./README.md#nas). Until then, roll out mount point changes by
+> fast-forwarding reality with `pct set` on the owning node — replicating
+> exactly the mount slot order Terraform renders: the dynamic dataset bind
+> mounts first, in list order, then the static state mounts — followed by one
+> container restart. The next Terraform run then refreshes the new layout into
+> state and plans no changes (verified for the Syncthing mounts on 2026-09-29,
+> and on 2026-11-29 for the staging mount of `nas-pve2`, which moved the state
+> mount one slot). On a running container `pct set` adds a new slot at once and
+> holds a changed one for the restart, as `pct pending` shows, so set every slot
+> in one command and restart right after.
 
 ## 7. SMB User Management
 
@@ -763,6 +775,20 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
   destroyed and undeclared the same day. The library remains a single copy on an
   aging drive (the ST2000DM001 has a poor reliability record); its second copy
   is a [Backup](./README.md#backup) todo item.
+- **`tank-hdd` gets the first mirror** (decided 2026-11-29). The 4 TB disk of
+  the machine that holds the files outside Google Photos joins `tank-hdd` on
+  `pve2` as the second half of a mirror, once the
+  [Photo Library](./photo-library.md#what-goes-into-the-library) rules release
+  it. On a single disk ZFS detects a corrupted block and cannot repair it, and a
+  disk failure means a restore; the mirror repairs the block, survives the
+  failure, and covers every dataset of the pool. The alternative was a pool of
+  its own for the photo library's backup repository
+  ([Backups](./backups.md#where-the-data-goes)), which would move the repository
+  off the 1 TB scratch disk and leave the library on a single disk. The cost of
+  the mirror is that the repository, with its year of monthly snapshots, stays
+  on that scratch disk. The mirror replaces neither the repository nor the
+  offsite copy: a deletion reaches both halves, and both disks are in `pve2`.
+  The steps are a [todo item](./README.md#nas).
 - **Pool lifecycle stays out of Terraform** (evaluated 2026-08). The
   `bpg/proxmox` provider offers
   [`proxmox_node_disk_zfs`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs/resources/node_disk_zfs)
