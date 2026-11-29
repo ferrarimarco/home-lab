@@ -688,6 +688,12 @@ reliability risks first, then security exposure, then automation):
   then decide what covers the containers, starting from what comin does when a
   switch inhibitor changes, in the
   [Nix development guide](../guides/development/nix.md#what-comin-does-with-a-change-that-needs-a-restart).
+- **Probe the SMB port of the NAS containers (2026-11-29)**: nothing tells that
+  Samba stopped on nas-pve1 or nas-pve2: the ping probe answers while `smbd` is
+  down, and the unit rules do not see the containers (next item). First step:
+  add port 445 of both containers to the targets of the `blackbox-tcp` job,
+  which `BlackboxTcpProbeFailed` covers. The probe of nas-pve2 fails while pve2
+  is off, like the node's own alerts: the pve2 BMC item below has that decision.
 - **Unit metrics from the NAS containers (2026-11-27)**: nas-pve1 and nas-pve2
   run no node exporter, and their inventory group turns their scrape target off
   (`enable_prometheus_node_exporter_scraping`), so the unit rules of the
@@ -896,22 +902,17 @@ reliability risks first, then security exposure, then automation):
 - **Photo library rollout (2026-11-23)**: implement the
   [Photo Library](./photo-library.md) spec, verifying each of its
   [assumptions](./photo-library.md#assumptions-the-rollout-verifies) before the
-  step that rests on it. In order: the deployment of the staging share on
-  nas-pve2, whose datasets and bind mount exist; the Google Photos export of
-  each account, one at a time, with the archive checks and the phone sample of
-  check 4; the guest, with its probe and its scrape; the backup job, with the
-  exclusion and the watched file in the backup role; the imports and the
-  remaining checks, the files of the other machine included; the restore
-  rehearsal; the phones; the deletion check; the operations guide. The offsite
-  copy is the second copy of the restic repositories item below. The first two
-  steps need no guest. The archive checks of the export step run on the node as
-  UID 1000, which has no account there (`getent passwd 1000` on pve2): that step
-  chooses between an account created through Ansible and the numeric UID.
-  Depends on: the NixOS release upgrade
-  ([Host configuration](#host-configuration)), its 26.11 step, for the guest and
-  what follows. Blocks: the Google storage item below, until its deletion check
-  step; the `tank-hdd` mirror item ([NAS](#nas)), until its restore rehearsal
-  step; the phone backup alert
+  step that rests on it. In order: the Google Photos export of each account, one
+  at a time, with the archive checks and the phone sample of check 4; the guest,
+  with its probe and its scrape; the backup job, with the exclusion and the
+  watched file in the backup role; the imports and the remaining checks, the
+  files of the other machine included; the restore rehearsal; the phones; the
+  deletion check; the operations guide. The offsite copy is the second copy of
+  the restic repositories item below. The export step needs no guest. Depends
+  on: the NixOS release upgrade ([Host configuration](#host-configuration)), its
+  26.11 step, for the guest and what follows. Blocks: the Google storage item
+  below, until its deletion check step; the `tank-hdd` mirror item
+  ([NAS](#nas)), until its restore rehearsal step; the phone backup alert
   ([Monitoring and alerting](#monitoring-and-alerting)), until its phones step.
 - **Free Google storage before the quota fills (2026-11-27)**: the account that
   holds most of the photos was at 93% of its quota on 2026-11-23, and Gmail and
@@ -925,6 +926,14 @@ reliability risks first, then security exposure, then automation):
   possible, more Google storage is what remains. Depends on: the photo library
   rollout, its deletion check step; for the bulk deletions, the second copy of
   the restic repositories.
+- **pve2's state repository is on a writable share (2026-11-29)**: the
+  repository of the `restic-backup-nas-state` job of pve2 is on
+  `tank-hdd/backups`, which nas-pve2 exports writable as the `backups` share, so
+  a client of the share can delete the node's only backup of the Samba state.
+  The node writes the repository through its own path and needs no share for it.
+  First step: decide between a dataset that no share exports, as the photo
+  library's records have, and accepting the exposure, and record the decision in
+  the [Backups specification](./backups.md).
 - **Rehearse the secret files restore on a blank workstation (2026-11-20)**: the
   script restores every snapshot it writes, but the
   [procedure](../guides/operations/backup.md#restore-on-a-blank-workstation)
@@ -966,8 +975,8 @@ reliability risks first, then security exposure, then automation):
   kept, their retention, and their backup. Photos stays out of these exports,
   which would otherwise carry the whole library again each time. First step:
   list the products and their sizes on the Takeout page of each account. The
-  design reuses the staging share and the archive integrity check that the first
-  two steps of the photo library rollout build, so it follows them.
+  design reuses the staging share and the archive integrity check that the
+  export step of the photo library rollout builds, so it follows that step.
 - Destinations for the second copies:
     - Offsite backup: deploy an offsite host, configure Tailscale, network
       shares, and the backup (repository, schedule, scheduled restic check,
@@ -1015,8 +1024,9 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   [references page](./references.md#zfs) has the articles behind mirrors over
   RAIDZ. `tank-hdd` on pve2 is the first, in the next item.
 - **Mirror `tank-hdd` with the 4 TB disk (2026-11-29)**: the disk of the machine
-  that holds the files outside Google Photos, a WD40EFRX, becomes the second
-  half of a `tank-hdd` mirror, as the
+  that holds the files outside Google Photos, a WD40EFRX (model and size stated
+  on 2026-11-29, not read from the disk), becomes the second half of a
+  `tank-hdd` mirror, as the
   [NAS spec](./nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host)
   decides. Steps, once the photo library rules release the disk: move it to
   pve2; read its SMART counters and run a long self-test; compare its size in

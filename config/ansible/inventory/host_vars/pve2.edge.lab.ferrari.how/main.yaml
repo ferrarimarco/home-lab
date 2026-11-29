@@ -57,11 +57,13 @@ zfs_datasets:
     mount_point: /tank-hdd/backups
     owner: "1000"
     group: "100"
-  # Staging for the photo library imports, exported as the photos-import share
+  # Staging for the photo library imports, exported as the photos-import share.
+  # The archives hold every photo, so the owner alone reads the dataset.
   - name: tank-hdd/photos-import
     mount_point: /tank-hdd/photos-import
     owner: "1000"
     group: "100"
+    mode: "0700"
   # The photo library's check records: no bind mount and no share, so that no
   # client of a share can delete them, and readable by their owner alone.
   - name: tank-hdd/photos-records

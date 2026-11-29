@@ -2672,7 +2672,7 @@ Syncthing offsite transport depends on (§13).</p>
 <tr>
 <td style="text-align: left;"><strong>Host Integration Tests</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Auto-discovered tests for <code>nas-pve1</code> and <code>nas-pve2</code>; passing locally.</td>
+<td style="text-align: left;">Auto-discovered tests for <code>nas-pve1</code> and <code>nas-pve2</code>; passing in CI.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Flake Registration</strong></td>
@@ -2960,7 +2960,9 @@ services<span class="o">.</span>samba<span class="o">.</span>settings<span class
 without its bind mount exports an empty path, a bind mount without its dataset
 fails to start the container (Proxmox does not create bind-mount sources), and
 a dataset without its share holds data that is never served. Add and remove
-them together.</p>
+them together. A dataset that must stay out of every share is the one
+exception, and its inventory entry says so: the records dataset of the
+<a href="../photo-library/#storage">Photo Library</a> on <code>pve2</code> is the only one.</p>
 </blockquote>
 <h2 id="6-infrastructure-provisioning-terraform">6. Infrastructure Provisioning (Terraform)</h2>
 <p>The base container resource and template upload follow the
@@ -3027,9 +3029,11 @@ mounts first, in list order, then the static state mounts — followed by one
 container restart. The next Terraform run then refreshes the new layout into
 state and plans no changes (verified for the Syncthing mounts on 2026-09-29,
 and on 2026-11-29 for the staging mount of <code>nas-pve2</code>, which moved the state
-mount one slot). On a running container <code>pct set</code> adds a new slot at once and
-holds a changed one for the restart, as <code>pct pending</code> shows, so set every slot
-in one command and restart right after.</p>
+mount one slot). On a running container <code>pct set</code> writes a new slot to the
+configuration at once and holds a changed one as pending until the restart
+(<code>pct pending</code> listed the changed slot alone); whether the new slot is also
+mounted before the restart was not read. Set every slot in one command and
+restart right after.</p>
 </blockquote>
 <h2 id="7-smb-user-management">7. SMB User Management</h2>
 <p>Samba maintains its own password database (<code>passdb.tdb</code>) separate from the Linux
@@ -3391,9 +3395,10 @@ this lives in the Ansible layer that already manages the Proxmox nodes:</p>
   destroyed and undeclared the same day. The library remains a single copy on an
   aging drive (the ST2000DM001 has a poor reliability record); its second copy
   is a <a href="../#backup">Backup</a> todo item.</li>
-<li><strong><code>tank-hdd</code> gets the first mirror</strong> (decided 2026-11-29). The 4 TB disk of
-  the machine that holds the files outside Google Photos joins <code>tank-hdd</code> on
-  <code>pve2</code> as the second half of a mirror, once the
+<li><strong><code>tank-hdd</code> gets the first mirror</strong> (decided 2026-11-29). The disk of the
+  machine that holds the files outside Google Photos, a 4 TB WD40EFRX (stated on
+  2026-11-29, not read from the disk), joins <code>tank-hdd</code> on <code>pve2</code> as the second
+  half of a mirror, once the
   <a href="../photo-library/#what-goes-into-the-library">Photo Library</a> rules release
   it. On a single disk ZFS detects a corrupted block and cannot repair it, and a
   disk failure means a restore; the mirror repairs the block, survives the
