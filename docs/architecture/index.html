@@ -2209,13 +2209,16 @@ reliability risks first, then security exposure, then automation):</p>
   trigger must not fire on a short blip (the check's <code>fails=1</code> setting is the
   current sensitivity). Depends on: the WAN check telling an ONT hang from an
   ISP outage (<a href="#networking">Networking</a>).</li>
-<li><strong>The host tests assert the guest agent on hosts that have none
-  (2026-11-29)</strong>: the test VM module of nixpkgs turns <code>services.qemuGuest</code> on in
-  every test VM (<code>qemu-vm.nix</code>, from <code>virtualisation.qemu.guestAgent.enable</code>),
-  so the generator's agent check also runs for the containers, and a container's
-  test asserts a unit the deployed container never runs. First step: make the
-  test generator assert the agent only on hosts that enable it in their own
-  configuration, then run the nas-pve2 and hl02 tests
+<li><strong>The guest agent check of the host tests has two gaps (2026-11-30)</strong>: the
+  test VM module of nixpkgs turns <code>services.qemuGuest</code> on in every test VM
+  (<code>qemu-vm.nix</code>, from <code>virtualisation.qemu.guestAgent.enable</code>), so the
+  generator's agent check also runs for the containers, and a container's test
+  asserts a unit the deployed container never runs. The check also waits only
+  for the unit to be active, which an agent that exits and restarts at once is
+  for a moment on every cycle (<code>Restart=always</code>, <code>RestartSec=0</code>), and nothing in
+  the test asks the agent to answer. First step: make the test generator assert
+  the agent only on hosts that enable it in their own configuration, and assert
+  <code>NRestarts=0</code> on the unit after the wait; then run the nas-pve2 and hl02 tests
   (<code>nix build ./config/nix#checks.x86_64-linux.host-nas-pve2-test --no-link -L</code>).</li>
 </ul>
 <h3 id="reliability-and-resilience">Reliability and resilience</h3>
