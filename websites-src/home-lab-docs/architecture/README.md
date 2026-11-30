@@ -18,6 +18,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Backups**](./backups.md)                                                 | Restic backups of the workload state on the Debian hosts: one repository per host on the NAS share, the declared-coverage model, and the verification ladder from structural checks to the monthly restore drill; and the backup of the checkout's secret files, outside the lab. | **Partially Implemented**     |
 | [**MQTT Broker**](./mqtt-broker.md)                                         | The Mosquitto broker for the smart home workloads as a NixOS module on hl02: the `mosquitto` role, its integration test check, the TCP probe, and the cutover from the raspberrypi2 Compose stack.                                                                                | **Fully Implemented**         |
 | [**OS Package Upgrades**](./os-package-upgrades.md)                         | One reviewed run of the OS packages playbook that upgrades a Debian host, reboots it when needed, and verifies it: the removal guard, the downtime silences, and the guest and pool checks on the Proxmox nodes.                                                                  | **Partially Implemented**     |
+| [**Google Account Backup**](./google-account-backup.md)                     | A copy on pve2 of what the household's Google accounts hold, fetched with read-only credentials: the scheduled Takeout exports and their pull from Drive, the Drive mirror, the mail backup, and their restic copy.                                                               | **Missing**                   |
 | [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
 
 ## Reference pages
@@ -244,7 +245,8 @@ reliability risks first, then security exposure, then automation):
       recovered. First step: decide how the stack authenticates (the operator's
       own credentials, so that a blank workstation needs no key file to reach
       the bucket) and note that its local state joins the secret files. Blocks:
-      the automatic secret files backup ([Backup](#backup)).
+      the automatic secret files backup ([Backup](#backup)); the Google account
+      backup rollout ([Backup](#backup)), until the project exists.
     - **Terraform modules for the Proxmox VMs and containers (2026-11-27)**: one
       module for the VMs and one for the containers, so that a setting every
       guest needs is declared once and the reference patterns of the
@@ -907,33 +909,59 @@ reliability risks first, then security exposure, then automation):
   own, both of which live in the Google Cloud project, then have the two scripts
   run the backup where they warn today. Depends on: the Google Cloud environment
   item ([CI/CD](#cicd-infrastructure-as-code-and-gitops)).
-- **Photo library rollout (2026-11-23)**: implement the
+- **Photo library rollout (2026-11-30)**: implement the
   [Photo Library](./photo-library.md) spec, verifying each of its
   [assumptions](./photo-library.md#assumptions-the-rollout-verifies) before the
-  step that rests on it. In order: the Google Photos export of each account, one
-  at a time, with the archive checks and the phone sample of check 4; the guest,
-  with its probe and its scrape; the backup job, with the exclusion and the
-  watched file in the backup role; the imports and the remaining checks, the
-  files of the other machine included; the restore rehearsal; the phones; the
-  deletion check; the operations guide. The offsite copy is the second copy of
-  the restic repositories item below. The export step needs no guest. Depends
-  on: the NixOS release upgrade ([Host configuration](#host-configuration)), its
-  26.11 step, for the guest and what follows. Blocks: the Google storage item
+  step that rests on it. In order: the probe export, with the archive checks and
+  the phone sample of check 4; the larger storage plan and the schedule of each
+  account, whose first archive passes the archive checks; the guest, with its
+  probe and its scrape; the backup job, with the exclusion and the watched file
+  in the backup role; the imports and the remaining checks, the files of the
+  other machine included; the restore rehearsal; the phones; the imports of the
+  later archives, with the metadata step; the deletion check; the operations
+  guide. The offsite copy is the second copy of the restic repositories item
+  below. The probe export needs no guest and no credential. Depends on: the
+  NixOS release upgrade ([Host configuration](#host-configuration)), its 26.11
+  step, for the guest and what follows; the Google account backup rollout below,
+  its archive pull step, for the schedules. Blocks: the Google storage item
   below, until its deletion check step; the `tank-hdd` mirror item
   ([NAS](#nas)), until its restore rehearsal step; the phone backup alert
   ([Monitoring and alerting](#monitoring-and-alerting)), until its phones step.
-- **Free Google storage before the quota fills (2026-11-27)**: the account that
-  holds most of the photos was at 93% of its quota on 2026-11-23, and Gmail and
-  Drive share that quota with Google Photos. The phones keep uploading to Google
-  Photos, and the [Photo Library](./photo-library.md#what-goes-into-the-library)
-  spec has the rules for deleting there. Steps: delete a first set that passed
-  the spec's deletion check and read the account's storage figure, to learn
-  whether the trash of Google Photos counts toward the quota; go on with sets
-  picked item by item, among the largest videos; delete sets chosen in bulk only
-  once the offsite copy exists. If the quota fills before the first step is
-  possible, more Google storage is what remains. Depends on: the photo library
-  rollout, its deletion check step; for the bulk deletions, the second copy of
-  the restic repositories.
+- **Google account backup rollout (2026-11-30)**: implement the
+  [Google Account Backup](./google-account-backup.md) spec, verifying each of
+  its [assumptions](./google-account-backup.md#assumptions-the-rollout-verifies)
+  before the step that rests on it. In order: the sizes of the products of each
+  account, read on its Takeout and storage pages; the Drive half of the probe
+  export; the OAuth client; the vault variables and the consent of each owner;
+  the accounts dataset; the archive pull, with its metrics; the two schedules of
+  each account; the Drive mirror; the mail backup; the backup job; the alert
+  rules; the operations guide. Depends on: the Google Cloud environment item
+  ([CI/CD](#cicd-infrastructure-as-code-and-gitops)), for the project that holds
+  the OAuth client. Blocks: the photo library rollout above, until its archive
+  pull step.
+- **Decide the cleanup of pulled Takeout archives (2026-11-30)**: the lab cannot
+  delete an archive in Drive, so each owner deletes the pulled ones by hand
+  ([transit](./google-account-backup.md#transit-of-the-takeout-archives)). First
+  step: read what the second archive of a Photos schedule holds and how long an
+  archive can wait in Drive, then decide between the manual cleanup and a script
+  inside the account, and record the decision in the spec. Waits on: the second
+  archive of the first Photos schedule.
+- **Free Google storage before the quota fills (2026-11-30)**: the account that
+  holds most of the photos was at 93% of its quota on 2026-11-23, a plan of 200
+  GB that the household's accounts share, and Gmail and Drive count toward it
+  with Google Photos. The phones keep uploading to Google Photos, and the
+  [Photo Library](./photo-library.md#what-goes-into-the-library) spec has the
+  rules for deleting there. Steps: enlarge the plan for the first archives of
+  the photo library rollout
+  ([transit](./google-account-backup.md#transit-of-the-takeout-archives)), and
+  return to the smaller one once those archives are deleted from Drive and the
+  plan has room for a month of archives; delete a first set that passed the
+  spec's deletion check and read the account's storage figure, to learn whether
+  the trash of Google Photos counts toward the quota, which Google states for
+  Drive and Gmail only; go on with sets picked item by item, among the largest
+  videos; delete sets chosen in bulk only once the offsite copy exists. Depends
+  on: the photo library rollout, its deletion check step; for the bulk
+  deletions, the second copy of the restic repositories.
 - **pve2's state repository is on a writable share (2026-11-29)**: the
   repository of the `restic-backup-nas-state` job of pve2 is on
   `tank-hdd/backups`, which nas-pve2 exports writable as the `backups` share, so
@@ -952,14 +980,17 @@ reliability risks first, then security exposure, then automation):
   repositories on the nas-pve1 `backups` share are the only copy of the Debian
   hosts' state backups, and the share's `rpool-sata` pool is a single-disk vdev
   ([NAS](#nas)), so a disk failure on pve1 loses every backup along with the
-  share. Give the offsite or cloud destination of the Destinations item below a
+  share. Give the offsite or cloud destination of the destination item below a
   copy of the repositories as well, either `restic copy` into a second
   repository (which keeps restic's integrity checks on both copies) or a
   replicated dataset, and extend the verification ladder of the
-  [Backups specification](./backups.md) to the copy. The photo library's
-  repository, on pve2, gets its copy at the same destination: it is the offsite
-  copy of the [Photo Library](./photo-library.md#copies-and-backup) spec.
-  Blocks: the bulk deletions of the Google storage item above.
+  [Backups specification](./backups.md) to the copy. The repositories of the
+  photo library and of the Google accounts, on pve2, get their copies at the
+  same destination: they are the offsite copies of the
+  [Photo Library](./photo-library.md#copies-and-backup) and
+  [Google Account Backup](./google-account-backup.md#backup) specs. Depends on:
+  the destination item below. Blocks: the bulk deletions of the Google storage
+  item above.
 - **Second copy of the media library (2026-10-10)**: the library on
   `rpool-usb-2/media` is a single copy on an aging USB disk, and the previous
   copy died with the raspberrypi2 data disk. Media is replaceable and mostly
@@ -975,17 +1006,13 @@ reliability risks first, then security exposure, then automation):
   with route re-approval nor `smbpasswd` runs. Both hold secret material; the
   Samba password automation item ([NAS](#nas)) describes a mechanism that keeps
   it out of the repository.
-- **Specify the Google account backup (2026-11-27)**: the lab holds no copy of
-  what the household's Google accounts hold besides the photos, which the
-  [Photo Library](./photo-library.md) spec covers. Write a specification for the
-  rest (mail, Drive, calendar, contacts, and what else an account holds): for
-  each product, Takeout or a tool of its own, how often, where the archives are
-  kept, their retention, and their backup. Photos stays out of these exports,
-  which would otherwise carry the whole library again each time. First step:
-  list the products and their sizes on the Takeout page of each account. The
-  design reuses the staging share and the archive integrity check that the
-  export step of the photo library rollout builds, so it follows that step.
-- Destinations for the second copies:
+- **Choose the destination of the second copies (2026-11-30)**: the second copy
+  of the restic repositories and the offsite copies of the photo library and of
+  the Google accounts have no destination. First step: size the set (the photo
+  repository, the accounts repository, the state repositories), price each
+  candidate for a year of storage and for one full restore, and record the
+  decision in the [Backups specification](./backups.md#where-the-data-goes).
+  Blocks: the second copy of the restic repositories above. Candidates:
     - Offsite backup: deploy an offsite host, configure Tailscale, network
       shares, and the backup (repository, schedule, scheduled restic check,
       retention).
@@ -993,8 +1020,9 @@ reliability risks first, then security exposure, then automation):
       restic
       ([VFS caching](https://rclone.org/commands/rclone_mount/#vfs-file-caching)
       to keep retrieval costs down); providers to evaluate: Google Cloud,
-      Backblaze, Amazon Glacier, Google Drive; then configure the backup
-      (repository, schedule, scheduled restic check, retention).
+      Backblaze, Amazon Glacier, and Google Drive, which counts toward the
+      storage plan that the Google storage item above frees; then configure the
+      backup (repository, schedule, scheduled restic check, retention).
 
 ### NAS
 

@@ -351,6 +351,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../google-account-backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Google Account Backup
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../home-lab-bootstrapping/" class="md-nav__link">
         
   
@@ -1989,7 +2012,7 @@
 <tr>
 <td style="text-align: left;"><strong>Google Photos exports</strong></td>
 <td style="text-align: left;"><strong>Missing</strong></td>
-<td style="text-align: left;">One export per account; none requested yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID.</td>
+<td style="text-align: left;">One schedule per account, whose archives arrive through the pull of the <a href="../google-account-backup/">Google Account Backup</a>; none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Photo guest (<code>photos-pve2</code>)</strong></td>
@@ -1999,7 +2022,17 @@
 <tr>
 <td style="text-align: left;"><strong>Database dump</strong></td>
 <td style="text-align: left;"><strong>Missing</strong></td>
-<td style="text-align: left;">Whether Immich's own dump job runs with the database role the NixOS module creates is unverified (<a href="#assumptions-the-rollout-verifies">assumptions</a>).</td>
+<td style="text-align: left;">Immich's own dump job is expected to run with the database role the NixOS module creates: read in the sources on 2026-11-30, not run (<a href="#assumptions-the-rollout-verifies">assumptions</a>).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Probe export</strong></td>
+<td style="text-align: left;"><strong>Missing</strong></td>
+<td style="text-align: left;">A small album, exported before the first schedule is set up (<a href="#assumptions-the-rollout-verifies">assumptions</a>).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Later archives and metadata step</strong></td>
+<td style="text-align: left;"><strong>Missing</strong></td>
+<td style="text-align: left;">The step that writes the edits made in Google Photos to assets that the library already holds; no code yet.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Imports and export checks</strong></td>
@@ -2049,8 +2082,10 @@ photos are exported and checked, how a deletion in Google Photos is checked, how
 the phones back up, where the copies are, and what is monitored. The procedures
 (the export request, the import commands, the phone setup) belong in an
 operations guide written with the rollout.</p>
-<p>What the Google accounts hold besides the photos is not part of this design: a
-<a href="../#backup">Backup</a> todo item has the specification to write for it.</p>
+<p>How a Takeout archive travels from Google to pve2, and what the Google accounts
+hold besides the photos, are the subject of the
+<a href="../google-account-backup/">Google Account Backup</a> specification. This design
+starts where an archive is on the staging dataset.</p>
 <p>Account names, people's names, and directory names that carry them stay out of
 the repository.</p>
 <h2 id="what-goes-into-the-library">What goes into the library</h2>
@@ -2100,15 +2135,19 @@ Google Photos alone, but the household keeps Google Photos for its convenience.<
   (<a href="https://developers.google.com/photos/library/guides/access-media-items">access media items</a>).</li>
 </ul>
 <p><a href="https://support.google.com/accounts/answer/3024190">Google Takeout</a> is
-therefore the export path. Three of its properties shape the import:</p>
+therefore the export path. Four of its properties shape the import:</p>
 <ul>
 <li>What was edited in Google Photos (dates, locations, descriptions, favorites,
   album membership) is in a JSON sidecar file beside each media file, not in the
   media file.</li>
 <li>An album is a folder holding copies of files that the year folders also hold.</li>
 <li>Takeout documents no manifest and no item count for an archive. An archive
-  expires about seven days after it is created and can be downloaded five times,
-  which bounds the retries of a failed download.</li>
+  behind a download link expires about seven days after it is created and can be
+  downloaded five times, which bounds the retries of a failed download.</li>
+<li>A scheduled export of Google Photos alone has a differential option, whose
+  archives hold only the difference since the last export. The
+  <a href="../google-account-backup/#streams">Google Account Backup</a> specification has
+  what the Takeout page states about it and what is only reported.</li>
 </ul>
 <h2 id="placement">Placement</h2>
 <p>Immich runs as a NixOS module in an unprivileged NixOS LXC container on pve2,
@@ -2228,6 +2267,12 @@ in the web interface and live in the database.</p>
   its API over the node's bridge. The archives therefore do not leave pve2, and
   the service that parses every upload never sees them. Each account's API key
   is given to the tools when they run and is not stored on the node.</li>
+<li>The node has no account for the user that owns the staging files, and systemd
+  does not start a unit whose <code>User=</code> is a numeric ID with no account (observed
+  on pve2 on 2026-11-30, with systemd 257: "Failed to determine user
+  credentials"). The tools therefore need either an account on the node or a
+  unit that starts as root and leaves it for the numeric user before the tool
+  starts.</li>
 </ul>
 <p>Decisions:</p>
 <ul>
@@ -2243,16 +2288,20 @@ in the web interface and live in the database.</p>
   reads the backup repository on the node, so neither has to run in the guest.</li>
 </ul>
 <h2 id="exports-and-imports">Exports and imports</h2>
-<p>Each Google account is handled on its own, one after the other, because an
-archive expires in about seven days:</p>
+<p>Each Google account has a monthly export schedule of its own. The first archive
+of a schedule is the account's whole library, and it is handled in these steps,
+one account after the other:</p>
 <ol>
 <li>Items in the Locked Folder that must be kept are moved out of it: Google's
    <a href="https://support.google.com/accounts/answer/9666875">transfer documentation</a>
    excludes them, and the export is assumed to do the same.</li>
-<li>The export is requested for Google Photos alone, with every album and every
-   year, as ZIP parts of 50 GB, delivered as download links. Delivery to Google
-   Drive is not an option: Drive shares the storage quota that is nearly full.</li>
-<li>The parts are downloaded to the staging share, in a directory per account.</li>
+<li>The schedule is set up for Google Photos alone, with its new and updated
+   data, every album and every year, as ZIP parts of 50 GB, delivered to the
+   account's Drive. The storage plan is enlarged first, since an archive in
+   Drive counts toward it
+   (<a href="../google-account-backup/#transit-of-the-takeout-archives">transit</a>).</li>
+<li>The pull job of that specification copies the parts to the staging dataset,
+   in a directory per account, and tests each one as an archive.</li>
 <li>Checks 1 and 2 below run on the archives, and the sample of check 4 is
    compared with them. They need no server, so they can run before the guest
    exists.</li>
@@ -2286,13 +2335,105 @@ archive expires in about seven days:</p>
    copy of anything: they stay on the staging share while the space allows, and
    no backup holds them.</li>
 </ol>
+<p>Each later archive of a schedule holds what changed in Google Photos since the
+one before, and goes through steps 3 to 7 with checks 1 to 3, then through the
+metadata step below. Check 5 does not run on it: an album folder of such an
+archive is expected to hold the changed items only. These archives bring into
+the library, about a month later, what reached Google Photos without passing
+through the Immich app (<a href="#phone-backup">Phone backup</a>) and what the household
+edited in Google Photos.</p>
+<p>The import alone does not carry an edit to an item that the library already
+holds: immich-go skips a file whose content the server has, and only adds the
+asset to the albums that the archive lists for it (read in its source at release
+0.32.0 on 2026-11-30, not from a run). The metadata step covers the rest:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Edit in Google Photos</th>
+<th style="text-align: left;">The import</th>
+<th style="text-align: left;">The metadata step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">An item is added to an album</td>
+<td style="text-align: left;">Adds the asset to the album</td>
+<td style="text-align: left;">Nothing</td>
+</tr>
+<tr>
+<td style="text-align: left;">An item is removed from an album</td>
+<td style="text-align: left;">Nothing</td>
+<td style="text-align: left;">Nothing</td>
+</tr>
+<tr>
+<td style="text-align: left;">The image is edited (a crop, a filter)</td>
+<td style="text-align: left;">Uploads the edited file as an asset of its own</td>
+<td style="text-align: left;">Nothing</td>
+</tr>
+<tr>
+<td style="text-align: left;">The description, the date, the location</td>
+<td style="text-align: left;">Nothing</td>
+<td style="text-align: left;">Writes them to the asset</td>
+</tr>
+<tr>
+<td style="text-align: left;">The favorite status</td>
+<td style="text-align: left;">Nothing</td>
+<td style="text-align: left;">Writes it to the asset</td>
+</tr>
+</tbody>
+</table>
+<p>The metadata step runs after the import, on every item of the archive. Where the
+capture time, the location, the description, or the favorite status of an item's
+sidecar differs from the asset that holds its file, it writes the sidecar's
+value to the asset through the Immich API. The comparison is the one of the
+<a href="#deletion-check">deletion check</a>'s second condition, and the script of the
+export checks runs it: first in a mode that lists the differences and writes
+nothing, then, started by a person with the account's API key, in the mode that
+writes. The record holds every value that it replaced, with the value before.</p>
+<p>Google Photos wins for those four fields (decided on 2026-11-30), because the
+household edits there: an edit made in Immich to one of them is overwritten when
+the item next arrives in an archive with another value.</p>
+<p>Four limits apply:</p>
+<ul>
+<li>An item that a phone uploaded to both services is skipped by the import only
+  if Takeout returns the uploaded bytes, which check 4 measures. If it does not,
+  no later archive is imported before this specification is revised.</li>
+<li>The library only gains. A removal from an album is not applied, and neither is
+  a deletion in Google Photos, which is the intent for a deletion
+  (<a href="#what-goes-into-the-library">What goes into the library</a>).</li>
+<li>An edited image is a second asset, and nothing links it to the original.</li>
+<li>The Takeout page says that a later archive holds the difference since the last
+  export, and nothing states whether an edit of the metadata alone puts an item
+  into the next one. The deletion check stays the condition for every deletion,
+  so an archive that holds less than expected delays a deletion and loses
+  nothing.</li>
+</ul>
 <p>The files from the other machine are copied to the staging share and imported as
 a folder into their owner's account; check 3 applies to them.</p>
-<p>Decision:</p>
+<p>Decisions:</p>
 <ul>
 <li><strong>Partner items are stored once.</strong> Importing them into each account, which is
   the default of immich-go, needs no assumption about the other account, but
   stores every shared item twice.</li>
+<li><strong>A schedule delivered to Drive, not a one-time export behind download links</strong>
+  (2026-11-30, which reverses the choice of the first design). Drive was
+  excluded because it shares the storage plan that is nearly full, and a larger
+  plan for the month of the first archives removes that reason. A schedule
+  brings the later archives with no request, and its first archive is the full
+  export that the import needs in any case. The
+  <a href="../google-account-backup/#transit-of-the-takeout-archives">Google Account Backup</a>
+  specification has the costs: the larger plan, a credential on pve2 that reads
+  the account's Drive, and the cleanup in Drive.</li>
+<li><strong>The later archives stay once the phones back up to Immich</strong> (2026-11-30). No
+  deletion depends on them, since the deletion check is its condition, and they
+  cost the larger plan at each new schedule, the cleanup in Drive, and an import
+  every month. They stay because the household edits and organizes in Google
+  Photos, and nothing else brings those edits to the library.</li>
+<li><strong>A metadata step, not the import alone</strong> (2026-11-30). immich-go has no mode
+  that refreshes the metadata of an asset that the server holds, so the edits of
+  the table would stay in Google Photos and in the sidecar files of the records
+  dataset. The step's cost is code that writes to the library, where the checks
+  only read.</li>
 </ul>
 <h2 id="export-checks">Export checks</h2>
 <p>No single check proves that an export is complete, at full resolution, with its
@@ -2312,7 +2453,7 @@ the rollout, runs checks 1 to 3 and 5 and writes the record; the
 <tbody>
 <tr>
 <td style="text-align: left;">1. Archive integrity</td>
-<td style="text-align: left;">Every part the export page lists is present and every ZIP passes its integrity test</td>
+<td style="text-align: left;">Every part that the export lists (on its page, or in its Drive folder for an archive that was pulled) is present and every ZIP passes its integrity test</td>
 <td style="text-align: left;">That Takeout put every item in the archive</td>
 </tr>
 <tr>
@@ -2337,6 +2478,13 @@ the rollout, runs checks 1 to 3 and 5 and writes the record; the
 </tr>
 </tbody>
 </table>
+<p>The import applies a sidecar only to the media files that immich-go pairs with
+it by name, through four rules (read in its source at release 0.32.0). Two of
+them, the one for edited files and the one for duplicates, accept a media file
+whose name starts with the sidecar's name, so they can pair a sidecar with the
+file of another item and hide a file that is missing. Check 2 pairs by the same
+rules, and lists the pairs that those two made, so that they are reviewed before
+it counts as passed.</p>
 <p>Check 4 uses the app's deduplication: it computes a checksum of each local file
 and skips the ones the server already holds
 (<a href="https://docs.immich.app/features/mobile-backup">mobile backup</a>), so a skipped
@@ -2348,7 +2496,10 @@ describes no view of what the app is about to upload: without the sample, a
 mismatch shows only once every earlier file of the phone was uploaded as a
 second copy beside the one of Takeout. If the sample does not match, no phone is
 enabled and this specification is revised first, since the matching of the
-<a href="#deletion-check">deletion check</a> depends on the same answer.</p>
+<a href="#deletion-check">deletion check</a> depends on the same answer. The sample is
+compared for the first time on the probe export of
+<a href="#assumptions-the-rollout-verifies">the assumptions</a>, whose album holds the
+sampled files, so a mismatch is known before a full archive is requested.</p>
 <p>The rest of check 4 is read from the library after the phone's first backup: the
 assets of the account that the phone uploaded and that were captured before the
 export was requested. Each one goes into the record with what explains it (a
@@ -2364,8 +2515,9 @@ code of the export checks on a small archive, in this order:</p>
 <ol>
 <li>The items to delete are put in a new album in Google Photos, made for this
    set.</li>
-<li>That album alone is exported with Takeout and downloaded to the staging
-   share, and export checks 1 and 2 run on the archive.</li>
+<li>That album alone is exported with Takeout, once and behind a download link,
+   beside the account's schedule. The archive is downloaded to the staging
+   share, and export checks 1 and 2 run on it.</li>
 <li>The count of items that the album shows in Google Photos equals the count of
    items in the archive, counted by their sidecar files. A difference stops the
    whole set until it is explained: it is how an item that the export left out
@@ -2414,7 +2566,9 @@ it holds, that a step run as root writes for the check.</p>
 and the result of every run goes into the records dataset, with the files of the
 set's archive that step 7 of <a href="#exports-and-imports">Exports and imports</a> keeps:
 after the deletion, its sidecar files are the last record of what Google Photos
-held.</p>
+held. For an item that fails the second condition, the metadata step of that
+section, run on the set's archive, writes the sidecar's values to the asset, and
+the item passes once a snapshot holds a dump made after that.</p>
 <p>Limits:</p>
 <ul>
 <li>A file that a phone uploaded to both services has the same hash in the archive
@@ -2466,7 +2620,9 @@ held.</p>
   backup apps, and the <a href="../#backup">Backup</a> todo items cover the quota.
   Two cases leave an item in Google Photos and not in the library, where a
   deletion in Google Photos then loses it. The <a href="#deletion-check">deletion check</a>
-  finds both before a deletion, and nothing reports them earlier:<ul>
+  finds both before a deletion. Before that, nothing reports them, and the next
+  monthly archive brings the item into the library once it is imported
+  (<a href="#exports-and-imports">Exports and imports</a>):<ul>
 <li>The Immich backup of a phone stalls, or pve2 is off, and the file leaves
   the phone before the Immich app uploads it: its owner frees the space of
   what Google Photos has backed up, or deletes the item in the Google Photos
@@ -2627,6 +2783,9 @@ restic repositories, which the same items describe.</p>
 <li>The backup job's rules and exporter come with its declaration in pve2's
   <code>restic_backup_jobs</code>, from which the set that the coverage alert expects
   derives.</li>
+<li>The pull of the archives, an export that is overdue, and an archive that waits
+  for its import are reported by the rules of the
+  <a href="../google-account-backup/#monitoring">Google Account Backup</a> specification.</li>
 </ul>
 <p>While pve2 is off, the probe and the backup staleness rules fire, as the node's
 own alerts do; whether a host that is off on purpose keeps them firing is the
@@ -2644,17 +2803,36 @@ it:</p>
 <li>The module's hardened units start in an unprivileged container, tried on a
   scratch container (<a href="#placement">Placement</a>).</li>
 <li>Immich's own dump job runs with the database role that the module creates,
-  tried on the same scratch container. The Postgres backup service of NixOS is
-  the alternative.</li>
+  tried on the same scratch container. The sources say that it does (read on
+  2026-11-30, nothing run): Immich 3.4.2, the version of the 26.11 branch, dumps
+  its one database with <code>pg_dump</code> as the service user, and the module makes that
+  user the owner of the database and puts the client tools on the unit's path.
+  The Postgres backup service of NixOS is the fallback.</li>
+<li>The dump holds one database and no roles. How it restores into a guest whose
+  module has already created the role, the database, and the extensions is read
+  from the first restore rehearsal.</li>
 <li>The disk of the <code>tank-hdd-scratch</code> pool, which was made for temporary files,
   is fit to hold the backup repository: its health counters are read before the
   repository is created.</li>
-<li>The probe's path, and the operations that the checks need from Immich's API,
-  exist on the deployed version (<a href="#deletion-check">Deletion check</a>).</li>
+<li>The path of the HTTP probe, and the operations that the checks and the
+  metadata step need from Immich's API, exist on the deployed version
+  (<a href="#deletion-check">Deletion check</a>).</li>
+<li>immich-go treats an item that the library already holds as its source says
+  (<a href="#exports-and-imports">Exports and imports</a>), observed on the first later
+  archive, together with whether an edit of the metadata alone put an item into
+  that archive.</li>
+</ul>
+<p>Those about Takeout are read from a probe export before the first schedule is
+set up: a small album that holds the files of check 4's sample, a motion photo,
+and an item edited in Google Photos, exported once behind a download link and
+once to Drive. It needs no guest and no credential, and the archive checks run
+on it as on a full archive:</p>
+<ul>
 <li>Takeout returns the bytes that a phone uploaded, which the sample of export
   check 4 measures.</li>
-<li>How Takeout delivers a motion photo and an item edited in Google Photos, read
-  from the first archive.</li>
+<li>How Takeout delivers a motion photo and an item edited in Google Photos.</li>
+<li>Whether a one-time export, such as the album of a deletion check, moves the
+  point from which a schedule's next archive starts.</li>
 </ul>
 
 

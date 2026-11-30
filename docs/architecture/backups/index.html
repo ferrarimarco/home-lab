@@ -447,6 +447,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../google-account-backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Google Account Backup
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../home-lab-bootstrapping/" class="md-nav__link">
         
   
@@ -1860,6 +1883,11 @@
 <td style="text-align: left;"><code>restic-backup-photos</code> job of the backup role on pve2, for the <a href="../photo-library/">Photo Library</a>; the role has neither the exclusion nor the watched file that the job needs, and the repository's dataset does not exist.</td>
 </tr>
 <tr>
+<td style="text-align: left;"><strong>Google accounts backup job</strong></td>
+<td style="text-align: left;"><strong>Missing</strong></td>
+<td style="text-align: left;"><code>restic-backup-accounts</code> job of the backup role on pve2, for the <a href="../google-account-backup/">Google Account Backup</a>; neither the dataset that it covers nor its repository exists.</td>
+</tr>
+<tr>
 <td style="text-align: left;"><strong>Media manifest</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
 <td style="text-align: left;">Nightly list of the files on the media share (path, size, modification time), written by the <code>media-manifest</code> stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and <code>MediaManifestShrunk</code> warns when the count falls below half. Applied on hl01 on 2026-11-18: the first run listed 705 files, and the snapshot taken after it holds the manifest.</td>
@@ -1953,6 +1981,11 @@ can use:</p>
   by the one of a dump in progress. A rule, <code>ResticWatchedFileStale</code>, warns when
   the newest is older than three days.</li>
 </ul>
+<p>The copies of the household's Google accounts (the mail, the Drive mirror, and
+the Takeout archives of the other products) are backed up from pve2 as well,
+through a <code>restic-backup-accounts</code> job of the same role. Its set is the accounts
+dataset of the
+<a href="../google-account-backup/#storage">Google Account Backup specification</a>.</p>
 <h2 id="where-the-data-goes">Where the data goes</h2>
 <p>Each host owns one restic repository on the nas-pve1 <code>backups</code> share (the
 <code>rpool-sata/backups</code> ZFS dataset on pve1), mounted over CIFS at
@@ -1983,6 +2016,13 @@ item).</p>
   its file unencrypted beside the repository.</li>
 </ul>
 <p>Its password is a vault variable of its own, as for every repository.</p>
+<p>The accounts job follows the photo job, with a repository and a password of its
+own on the same <code>backups</code> dataset. It takes the photo job's retention, because
+its snapshots are the history of the Drive mirror. It runs at 04:00 and waits
+for no fetch: a file that a fetch is still writing is in the next snapshot. Its
+monthly drill restores a marker file that the role keeps at the root of the
+accounts dataset for that purpose, since every other file of the set is
+personal.</p>
 <p>Which jobs a host must run is declared, not inferred from what runs: a host's
 <code>expected_backup_jobs</code> inventory list, or, by default, the restic jobs it
 configures, of either flavour. The monitoring backends render that list as a

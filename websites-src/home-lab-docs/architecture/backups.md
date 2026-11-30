@@ -12,6 +12,7 @@
 | **Restore drill**                   | **Fully Implemented** | Monthly drill of one bounded subtree with `--verify` into a scratch directory next to the repository.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **NixOS state backup**              | **Fully Implemented** | `restic-backup-nas-state` job of the backup role on pve1 (the three NAS state directories) and pve2 (the Samba state); applied on pve1 on 2026-10-27 with the former packaged-binary flavour and on 2026-11-04 with the single-flavour role (first backup and drill clean on both days, the former layout removed, exporter target up); applied on pve2 on 2026-11-16 (first backup and drill clean, exporter target up).                                                                                                                                                     |
 | **Photo library backup job**        | **Missing**           | `restic-backup-photos` job of the backup role on pve2, for the [Photo Library](./photo-library.md); the role has neither the exclusion nor the watched file that the job needs, and the repository's dataset does not exist.                                                                                                                                                                                                                                                                                                                                                  |
+| **Google accounts backup job**      | **Missing**           | `restic-backup-accounts` job of the backup role on pve2, for the [Google Account Backup](./google-account-backup.md); neither the dataset that it covers nor its repository exists.                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Media manifest**                  | **Fully Implemented** | Nightly list of the files on the media share (path, size, modification time), written by the `media-manifest` stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and `MediaManifestShrunk` warns when the count falls below half. Applied on hl01 on 2026-11-18: the first run listed 705 files, and the snapshot taken after it holds the manifest.                                                                          |
 | **Second copy of the repositories** | **Missing**           | The repositories exist only on the nas-pve1 share, a single-disk pool; the second copy is a [Backup](./README.md#backup) todo item.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Secret files backup**             | **Fully Implemented** | `scripts/backup-secrets.sh` writes the gitignored secret files of the checkout to one restic repository per destination outside the lab, and restores each snapshot to compare it with the working copy; `test/scripts/backup-secrets-test.sh` covers it. First backup written and verified on 2026-11-20. The restore on a blank workstation has not been rehearsed end-to-end ([Backup](./README.md#backup) todo item).                                                                                                                                                     |
@@ -93,6 +94,12 @@ can use:
   by the one of a dump in progress. A rule, `ResticWatchedFileStale`, warns when
   the newest is older than three days.
 
+The copies of the household's Google accounts (the mail, the Drive mirror, and
+the Takeout archives of the other products) are backed up from pve2 as well,
+through a `restic-backup-accounts` job of the same role. Its set is the accounts
+dataset of the
+[Google Account Backup specification](./google-account-backup.md#storage).
+
 ## Where the data goes
 
 Each host owns one restic repository on the nas-pve1 `backups` share (the
@@ -125,6 +132,14 @@ The photo job differs from the other jobs in four ways:
   its file unencrypted beside the repository.
 
 Its password is a vault variable of its own, as for every repository.
+
+The accounts job follows the photo job, with a repository and a password of its
+own on the same `backups` dataset. It takes the photo job's retention, because
+its snapshots are the history of the Drive mirror. It runs at 04:00 and waits
+for no fetch: a file that a fetch is still writing is in the next snapshot. Its
+monthly drill restores a marker file that the role keeps at the root of the
+accounts dataset for that purpose, since every other file of the set is
+personal.
 
 Which jobs a host must run is declared, not inferred from what runs: a host's
 `expected_backup_jobs` inventory list, or, by default, the restic jobs it
