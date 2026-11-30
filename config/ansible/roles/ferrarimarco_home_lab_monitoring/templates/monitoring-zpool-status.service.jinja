@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect ZFS pool status metrics for the node exporter
+ConditionFileIsExecutable=/usr/sbin/zpool
+# The run the timer catches up on at boot waits for the pools
+After=zfs-import.target
+
+[Service]
+Type=oneshot
+# zpool status can block on a suspended pool
+TimeoutStartSec=2min
+ExecStart={{ monitoring_zpool_status_collector_path }} {{ monitoring_node_exporter_textfile_directory_path }}/zpool_status.prom
+ProtectSystem=strict
+ReadWritePaths={{ monitoring_node_exporter_textfile_directory_path }}
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

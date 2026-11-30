@@ -782,16 +782,16 @@ reliability risks first, then security exposure, then automation):
   `SmartSectorsDegrading`, with its firing and non-firing promtool cases; the
   series exists for pve1 and for pve2's two hard disks (read on 2026-11-16). A
   link reset that produces no CRC error stays visible in the kernel log only.
-- **Alert on ZFS errors and scrub results (2026-11-18)**: `ZfsPoolNotOnline`
-  reads the pool state alone, so read, write, and checksum errors on a pool that
-  stays online, a scrub that found errors, and a scrub that stopped running
-  raise nothing: the node exporter (1.9.0 on the nodes) exports none of them,
-  and the `zfs_zpool.sh` script of Debian's collectors package reports health
-  and sizes only. First step: a textfile collector on the nodes that reads
-  `zpool status --json` (the per-device error counters and the last scrub's end
-  time and error count), with a rule on a growing counter and one on a scrub
-  older than its monthly schedule plus a margin. ZED is set to mail root on
-  these events (read on pve1); where that mail goes has not been checked.
+- **Mail to root does not leave the Proxmox nodes (2026-11-30)**: the nodes hand
+  root's mail to Proxmox's `mail-to-root` notification target, whose postfix
+  delivers straight to the recipient's mail servers with no relay, and the
+  recipient's provider rejects it (`550 5.7.1`, the sending address is not
+  authorized: nine of nine messages on pve2 in thirty days). The ZFS event
+  daemon's pool events, Proxmox's own notifications, and the output of cron jobs
+  therefore reach nobody. First step: decide between an authenticated relay for
+  postfix and a notification target that does not use mail (a webhook to the
+  Alertmanager), then send a test notification. Check with
+  `journalctl -t postfix/smtp --since -30d | grep -c status=bounced` on a node.
 - **A disabled stack leaves its service enabled (2026-11-08)**: the stacks that
   stop a service when their flag is off keep `enabled: true` on the service
   entry (the monitoring timers, Samba, the camera, the Argon case, the Sense

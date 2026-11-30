@@ -1,0 +1,35 @@
+---
+# The test instances have no ZFS. This playbook gives one of them a stand-in
+# for zpool that prints a pool status with errors, so that the verify playbook
+# can compare what the collector of the monitoring role writes with values
+# worked out by hand; the other instance keeps none, and its collector must
+# stay off.
+- name: Import the scenario's prepare playbook
+  ansible.builtin.import_playbook: prepare.yml
+
+- name: Stand in for zpool
+  hosts: proxmox
+  gather_facts: false
+  tasks:
+    - name: Copy the pool status the stand-in prints
+      ansible.builtin.copy:
+        src: monitoring/zpool-status.json
+        dest: /usr/local/share/zpool-status.json
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    # The stand-in answers the one command the collector runs, so a collector
+    # that asks for another output format fails its unit
+    - name: Write the stand-in
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          [ "$*" = "status --json --json-int" ] || exit 2
+          cat /usr/local/share/zpool-status.json
+        dest: /usr/sbin/zpool
+        owner: root
+        group: root
+        mode: "0755"
+      become: true

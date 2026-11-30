@@ -2458,7 +2458,7 @@
 <tr>
 <td style="text-align: left;"><strong>Alert Rules: ZFS Pools</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">A pool that left the online state, on the node exporter's pool state series (§6.15); applied on both replicas on 2026-11-18, the rule healthy and inactive: the four pools of pve1 report online, and pve2 was powered off.</td>
+<td style="text-align: left;">A pool that left the online state, on the node exporter's pool state series (§6.15); applied on both replicas on 2026-11-18, the rule healthy and inactive: the four pools of pve1 report online, and pve2 was powered off. Device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15): the collector and its four rules are not yet applied.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Restart Policy Migration</strong></td>
@@ -2483,7 +2483,7 @@
 <tr>
 <td style="text-align: left;"><strong>Alert Rules: Unit Tests</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>promtool test rules</code> cases for all 62 rules under <code>test/prometheus-rules/</code>, run in CI from the pinned Prometheus image by the <code>Test Prometheus rules</code> workflow (§9); passing locally and in CI since the 2026-10-21 push.</td>
+<td style="text-align: left;"><code>promtool test rules</code> cases for all 66 rules under <code>test/prometheus-rules/</code>, run in CI from the pinned Prometheus image by the <code>Test Prometheus rules</code> workflow (§9); passing locally and in CI since the 2026-10-21 push.</td>
 </tr>
 </tbody>
 </table>
@@ -3393,7 +3393,14 @@ covers the state only this service has:</p>
 <h3 id="615-zfs-pools">6.15 ZFS Pools</h3>
 <p>The Proxmox nodes keep their guests and the NAS shares on ZFS pools, each on a
 single disk. The node exporter's ZFS collector writes one series per pool and
-state, valued 1 for the state the pool is in, and this rule reads it:</p>
+state, valued 1 for the state the pool is in, which the first rule reads. The
+other rules read the textfile of the pool status collector, a script of the
+Ansible monitoring role that a timer runs every 15 minutes on the nodes: from
+<code>zpool status --json</code> it writes the read, write, and checksum error counts of
+each device (<code>zpool_vdev_errors</code>), the pool's count of data errors
+(<code>zpool_data_errors</code>) and, when the pool's last scan is a finished scrub, the
+errors it found and the time it ended (<code>zpool_scrub_errors</code>,
+<code>zpool_last_scrub_end_timestamp_seconds</code>).</p>
 <table>
 <thead>
 <tr>
@@ -3412,13 +3419,44 @@ state, valued 1 for the state the pool is in, and this rule reads it:</p>
 <td style="text-align: left;">5 m</td>
 <td style="text-align: left;">A pool that is degraded, faulted, or suspended lost a device or stopped serving I/O; on a single disk there is no redundancy to keep running on.</td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>ZfsDeviceErrors</code></td>
+<td style="text-align: left;">warning</td>
+<td style="text-align: left;"><code>zpool_vdev_errors &gt; 0</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">ZFS counted read, write, or checksum errors on a device of a pool that stays online: a failing disk, cable, or USB bridge. The counts stay until <code>zpool clear</code> or the pool's next import, so the rule holds while one is above zero; a rule on growth would resolve by itself with the errors still unread.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ZfsDataErrors</code></td>
+<td style="text-align: left;">critical</td>
+<td style="text-align: left;"><code>zpool_data_errors &gt; 0 or zpool_scrub_errors &gt; 0</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">The pool holds data it could not repair, or its last scrub found errors. On a single disk there is no second copy to repair from: the files <code>zpool status -v</code> lists come back from a backup.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ZfsScrubStale</code></td>
+<td style="text-align: left;">warning</td>
+<td style="text-align: left;"><code>time() - zpool_last_scrub_end_timestamp_seconds &gt; 40 * 86400</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">A scrub reads every block and is what finds silent corruption. The ZFS package runs it from a cron job on the second Sunday of the month, which a host that is off at that hour skips without catching up: <code>tank-hdd</code> on pve2 had gone 198 days without one on 2026-11-30. 40 days covers the longest gap between two runs (35 days) and the scrub itself.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ZfsScrubRecordMissing</code></td>
+<td style="text-align: left;">warning</td>
+<td style="text-align: left;"><code>node_zfs_zpool_state{state="online"} == 1 unless on (instance, zpool) last_over_time(zpool_last_scrub_end_timestamp_seconds[3d])</code></td>
+<td style="text-align: left;">1 h</td>
+<td style="text-align: left;">An online pool with no finished scrub on record: it was never scrubbed (the two scratch pools of pve2 on 2026-11-30), its last scrub was canceled or replaced by a resilver, or the collector never ran on the node, which the three rules above cannot see. The window bridges a scrub in progress, during which the pool reports no finished one; it counts the time a host is off too, so a scrub that a shutdown interrupted for longer raises the alert until it finishes. On the <code>AptMetricsMissing</code> pattern.</td>
+</tr>
 </tbody>
 </table>
-<p>The rule sees the pool's state only. A pool that was never imported has no
-series, and its import unit falls under the node health rules; read and checksum
-errors on a pool that stays online, and the result of a scrub, have no metric
-yet (a <a href="../#monitoring-and-alerting">todo item</a>). The SMART rules (§6.9)
-cover the disks under the pools.</p>
+<p>A pool that was never imported has no series, and its import unit falls under
+the node health rules (§6.2), as the collector does: a run that fails under the
+unit rules, a timer that stopped under <code>NodeTextfileStale</code>. The timer catches up
+on a missed run at boot, after the pools are imported, so a node that was off
+does not export the file of before its shutdown. The SMART rules (§6.9) cover
+the disks under the pools. The ZFS event daemon mails root about the same
+events, and that mail does not leave the nodes (a
+<a href="../#monitoring-and-alerting">todo item</a>).</p>
 <h2 id="7-alerting-pipeline-health">7. Alerting Pipeline Health</h2>
 <p>The pipeline must not fail silently:</p>
 <ul>

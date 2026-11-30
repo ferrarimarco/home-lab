@@ -1,0 +1,112 @@
+{
+  "output_version": {
+    "command": "zpool status",
+    "vers_major": 0,
+    "vers_minor": 1
+  },
+  "pools": {
+    "tank-errors": {
+      "name": "tank-errors",
+      "state": "ONLINE",
+      "pool_guid": 1111111111111111111,
+      "txg": 1000,
+      "spa_version": 5000,
+      "zpl_version": 5,
+      "scan_stats": {
+        "function": "SCRUB",
+        "state": "FINISHED",
+        "start_time": 1699990000,
+        "end_time": 1700000000,
+        "to_examine": 1000000,
+        "examined": 1000000,
+        "skipped": 0,
+        "processed": 0,
+        "errors": 5,
+        "bytes_per_scan": 0,
+        "pass_start": 1699990000,
+        "scrub_pause": 0,
+        "scrub_spent_paused": 0,
+        "issued_bytes_per_scan": 0,
+        "issued": 1000000
+      },
+      "vdevs": {
+        "tank-errors": {
+          "name": "tank-errors",
+          "vdev_type": "root",
+          "guid": 1111111111111111111,
+          "class": "normal",
+          "state": "ONLINE",
+          "alloc_space": 1000000,
+          "total_space": 2000000,
+          "def_space": 2000000,
+          "read_errors": 1,
+          "write_errors": 2,
+          "checksum_errors": 3,
+          "vdevs": {
+            "ata-TEST_DISK_1": {
+              "name": "ata-TEST_DISK_1",
+              "vdev_type": "disk",
+              "guid": 2222222222222222222,
+              "path": "/dev/disk/by-id/ata-TEST_DISK_1-part1",
+              "class": "normal",
+              "state": "ONLINE",
+              "alloc_space": 1000000,
+              "total_space": 2000000,
+              "def_space": 2000000,
+              "rep_dev_size": 2000000,
+              "phys_space": 2000000,
+              "read_errors": 1,
+              "write_errors": 2,
+              "checksum_errors": 3,
+              "slow_ios": 0
+            }
+          }
+        }
+      },
+      "error_count": 4
+    },
+    "tank-never-scrubbed": {
+      "name": "tank-never-scrubbed",
+      "state": "ONLINE",
+      "pool_guid": 3333333333333333333,
+      "txg": 1000,
+      "spa_version": 5000,
+      "zpl_version": 5,
+      "vdevs": {
+        "tank-never-scrubbed": {
+          "name": "tank-never-scrubbed",
+          "vdev_type": "root",
+          "guid": 3333333333333333333,
+          "class": "normal",
+          "state": "ONLINE",
+          "alloc_space": 1000000,
+          "total_space": 2000000,
+          "def_space": 2000000,
+          "read_errors": 0,
+          "write_errors": 0,
+          "checksum_errors": 0,
+          "vdevs": {
+            "ata-TEST_DISK_2": {
+              "name": "ata-TEST_DISK_2",
+              "vdev_type": "disk",
+              "guid": 4444444444444444444,
+              "path": "/dev/disk/by-id/ata-TEST_DISK_2-part1",
+              "class": "normal",
+              "state": "ONLINE",
+              "alloc_space": 1000000,
+              "total_space": 2000000,
+              "def_space": 2000000,
+              "rep_dev_size": 2000000,
+              "phys_space": 2000000,
+              "read_errors": 0,
+              "write_errors": 0,
+              "checksum_errors": 0,
+              "slow_ios": 0
+            }
+          }
+        }
+      },
+      "error_count": 0
+    }
+  }
+}

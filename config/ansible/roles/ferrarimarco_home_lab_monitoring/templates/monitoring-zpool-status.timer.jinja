@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect ZFS pool status metrics every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+# A host that was off runs the collector at boot instead of exporting the
+# file from before the shutdown until the next quarter hour
+Persistent=true
+
+[Install]
+WantedBy=timers.target

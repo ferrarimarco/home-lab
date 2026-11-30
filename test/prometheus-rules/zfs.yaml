@@ -39,3 +39,188 @@ tests:
                 minutes. Read zpool status on the host: a device failed or
                 went missing, and a pool on a single disk has no redundancy to
                 keep running on.
+
+  - name: ZfsDeviceErrors fires when a device counts an error
+    interval: 1m
+    input_series:
+      - series: 'zpool_vdev_errors{instance="pve1:9100", zpool="rpool-usb-2", vdev="usb-disk-2", type="checksum"}'
+        values: "0x2 1x2"
+      - series: 'zpool_vdev_errors{instance="pve1:9100", zpool="rpool-usb-2", vdev="usb-disk-2", type="read"}'
+        values: "0x5"
+      - series: 'zpool_vdev_errors{instance="pve1:9100", zpool="rpool-sata", vdev="ata-disk-1", type="checksum"}'
+        values: "0x5"
+    alert_rule_test:
+      # The count is zero until the fourth sample (3m)
+      - eval_time: 2m
+        alertname: ZfsDeviceErrors
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ZfsDeviceErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              zpool: rpool-usb-2
+              vdev: usb-disk-2
+              type: checksum
+            exp_annotations:
+              summary: "ZFS counted checksum errors on usb-disk-2 in pool rpool-usb-2 on pve1:9100"
+              description: >-
+                The device usb-disk-2 of the ZFS pool rpool-usb-2 on pve1:9100
+                has 1 checksum errors. Read zpool status and the disk's SMART
+                data on the host, check the cabling, and run zpool clear once
+                the cause is known.
+
+  - name: ZfsDataErrors fires for a pool with data errors and for one whose scrub found errors
+    interval: 1m
+    input_series:
+      - series: 'zpool_data_errors{instance="pve1:9100", zpool="rpool-usb-2"}'
+        values: "0x2 1x2"
+      - series: 'zpool_scrub_errors{instance="pve1:9100", zpool="rpool-usb-2"}'
+        values: "0x5"
+      - series: 'zpool_data_errors{instance="pve1:9100", zpool="rpool-usb-1"}'
+        values: "0x5"
+      - series: 'zpool_scrub_errors{instance="pve1:9100", zpool="rpool-usb-1"}'
+        values: "0x2 1x2"
+      - series: 'zpool_data_errors{instance="pve1:9100", zpool="rpool-sata"}'
+        values: "0x5"
+      - series: 'zpool_scrub_errors{instance="pve1:9100", zpool="rpool-sata"}'
+        values: "0x5"
+    alert_rule_test:
+      # Both counts are zero until the fourth sample (3m)
+      - eval_time: 2m
+        alertname: ZfsDataErrors
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ZfsDataErrors
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: pve1:9100
+              zpool: rpool-usb-2
+            exp_annotations:
+              summary: "ZFS pool rpool-usb-2 on pve1:9100 has data it could not repair"
+              description: >-
+                The ZFS pool rpool-usb-2 on pve1:9100 reports data errors, or
+                its last scrub found errors. Read zpool status -v on the host
+                for the affected files, and restore them from a backup.
+          - exp_labels:
+              severity: critical
+              instance: pve1:9100
+              zpool: rpool-usb-1
+            exp_annotations:
+              summary: "ZFS pool rpool-usb-1 on pve1:9100 has data it could not repair"
+              description: >-
+                The ZFS pool rpool-usb-1 on pve1:9100 reports data errors, or
+                its last scrub found errors. Read zpool status -v on the host
+                for the affected files, and restore them from a backup.
+
+  - name: ZfsScrubStale fires when the last scrub ended more than 40 days ago
+    interval: 1h
+    input_series:
+      # The sample value is the time the last scrub ended; the test clock
+      # starts at the Unix epoch, so a 0 value is as old as the evaluation
+      # time. A pool scrubbed every hour keeps the rule quiet.
+      - series: 'zpool_last_scrub_end_timestamp_seconds{instance="pve2:9100", zpool="tank-hdd"}'
+        values: "0x961"
+      - series: 'zpool_last_scrub_end_timestamp_seconds{instance="pve1:9100", zpool="rpool-sata"}'
+        values: "0+3600x961"
+    alert_rule_test:
+      # 40 days
+      - eval_time: 960h
+        alertname: ZfsScrubStale
+        exp_alerts: []
+      - eval_time: 961h
+        alertname: ZfsScrubStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              zpool: tank-hdd
+            exp_annotations:
+              summary: "ZFS pool tank-hdd on pve2:9100 was not scrubbed for 40 days"
+              description: >-
+                The last scrub of the ZFS pool tank-hdd on pve2:9100 finished
+                more than 40 days ago. The monthly scrub did not run or did
+                not finish: read zpool status on the host, and run zpool
+                scrub.
+
+  - name: ZfsScrubRecordMissing fires for an online pool with no finished scrub for 1 hour
+    interval: 1m
+    input_series:
+      - series: 'node_zfs_zpool_state{instance="pve2:9100", zpool="tank-hdd-scratch", state="online"}'
+        values: "1x60"
+      - series: 'node_zfs_zpool_state{instance="pve2:9100", zpool="tank-hdd", state="online"}'
+        values: "1x60"
+      - series: 'zpool_last_scrub_end_timestamp_seconds{instance="pve2:9100", zpool="tank-hdd"}'
+        values: "0x60"
+      # A pool of the same name on another host, which the record of pve2
+      # must not cover
+      - series: 'node_zfs_zpool_state{instance="pve1:9100", zpool="tank-hdd", state="online"}'
+        values: "1x60"
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ZfsScrubRecordMissing
+        exp_alerts: []
+      - eval_time: 1h
+        alertname: ZfsScrubRecordMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              zpool: tank-hdd-scratch
+              state: online
+            exp_annotations:
+              summary: "ZFS pool tank-hdd-scratch on pve2:9100 has no finished scrub on record"
+              description: >-
+                The ZFS pool tank-hdd-scratch on pve2:9100 is online, and the
+                pool status collector reports no finished scrub for it. The
+                pool was never scrubbed, its last scrub was canceled, replaced
+                by a resilver, or began more than 3 days ago and is still
+                running, or the collector never ran on the host: read zpool
+                status and the monitoring-zpool-status units.
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              zpool: tank-hdd
+              state: online
+            exp_annotations:
+              summary: "ZFS pool tank-hdd on pve1:9100 has no finished scrub on record"
+              description: >-
+                The ZFS pool tank-hdd on pve1:9100 is online, and the pool
+                status collector reports no finished scrub for it. The pool
+                was never scrubbed, its last scrub was canceled, replaced by a
+                resilver, or began more than 3 days ago and is still running,
+                or the collector never ran on the host: read zpool status and
+                the monitoring-zpool-status units.
+
+  - name: ZfsScrubRecordMissing waits 3 days for a pool whose scrub record stopped
+    interval: 1m
+    input_series:
+      - series: 'node_zfs_zpool_state{instance="pve2:9100", zpool="tank-hdd", state="online"}'
+        values: "1x4380"
+      # One sample at the start, as when a scrub begins right after it: the
+      # 3 day window leaves it behind at 3d, and the hold elapses 1 hour later
+      - series: 'zpool_last_scrub_end_timestamp_seconds{instance="pve2:9100", zpool="tank-hdd"}'
+        values: "0 _x4380"
+    alert_rule_test:
+      - eval_time: 4379m
+        alertname: ZfsScrubRecordMissing
+        exp_alerts: []
+      - eval_time: 4380m
+        alertname: ZfsScrubRecordMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              zpool: tank-hdd
+              state: online
+            exp_annotations:
+              summary: "ZFS pool tank-hdd on pve2:9100 has no finished scrub on record"
+              description: >-
+                The ZFS pool tank-hdd on pve2:9100 is online, and the pool
+                status collector reports no finished scrub for it. The pool
+                was never scrubbed, its last scrub was canceled, replaced by a
+                resilver, or began more than 3 days ago and is still running,
+                or the collector never ran on the host: read zpool status and
+                the monitoring-zpool-status units.

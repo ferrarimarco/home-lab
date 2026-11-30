@@ -194,9 +194,11 @@ Debian workload hosts and `/var/lib/prometheus/node-exporter` on the Proxmox
 nodes, which run the packaged node exporter. The Debian workload hosts write
 `apt_info.prom` (pending updates, reboot-required, written by the
 `monitoring-apt` systemd timer) and `smartctl.prom` (SMART health) there, the
-nodes `apt.prom` and `smartmon.prom`, and both add host-specific files such as
-the ONT exporter's or a restic job's. A stale modification time on one of these
-files means its producing unit is broken even if the metric still appears in
+nodes `apt.prom`, `smartmon.prom`, and `zpool_status.prom` (the error counts and
+the last scrub of each ZFS pool, written by the `monitoring-zpool-status` timer
+of the monitoring role), and both add host-specific files such as the ONT
+exporter's or a restic job's. A stale modification time on one of these files
+means its producing unit is broken even if the metric still appears in
 Prometheus.
 
 ## Grafana dashboards

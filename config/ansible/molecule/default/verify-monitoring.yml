@@ -1,0 +1,115 @@
+---
+# What the passes before this one cannot show: that the collector of the
+# monitoring role turns a pool status into the series the ZFS alerts read, and
+# that it stays off on a host without ZFS. Molecule passes the test's tag scope
+# to this playbook, and a scope without untagged would skip every assertion:
+# the plays have the always tag.
+- name: Check the metrics of the ZFS pool status collector
+  hosts: proxmox
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    # A start of the oneshot service waits for the run and fails when it fails
+    - name: Run the collector
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.service
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Read the metrics
+      ansible.builtin.slurp:
+        src: /var/lib/prometheus/node-exporter/zpool_status.prom
+      register: monitoring_test_zpool_status
+
+    # The values are the ones of files/monitoring/zpool-status.json: the disk
+    # of tank-errors and not its root vdev, which repeats the disk's counts,
+    # and no scrub series for the pool that has no scan
+    - name: Check the metrics against the pool status the stand-in prints
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_zpool_status_series == monitoring_test_zpool_status_expected_series
+      vars:
+        monitoring_test_zpool_status_series: >-
+          {{ (monitoring_test_zpool_status.content | b64decode).splitlines() | reject('match', '#') | sort }}
+        monitoring_test_zpool_status_expected_series: >-
+          {{ [
+            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="read"} 1',
+            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="write"} 2',
+            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="checksum"} 3',
+            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="read"} 0',
+            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="write"} 0',
+            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="checksum"} 0',
+            'zpool_data_errors{zpool="tank-errors"} 4',
+            'zpool_data_errors{zpool="tank-never-scrubbed"} 0',
+            'zpool_scrub_errors{zpool="tank-errors"} 5',
+            'zpool_last_scrub_end_timestamp_seconds{zpool="tank-errors"} 1700000000',
+          ] | sort }}
+
+    # A boot after the host was off: the timer's record of its last run is
+    # older than its schedule, and its start must run the collector at once
+    # instead of leaving the metrics of before the shutdown in place
+    - name: Stop the timer
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.timer
+        state: stopped
+      become: true
+      changed_when: false
+
+    - name: Remove the metrics
+      ansible.builtin.file:
+        path: /var/lib/prometheus/node-exporter/zpool_status.prom
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Date the timer's last run one hour back
+      ansible.builtin.file:
+        path: /var/lib/systemd/timers/stamp-monitoring-zpool-status.timer
+        state: touch
+        modification_time: "{{ '%Y%m%d%H%M.%S' | strftime(now(utc=true).timestamp() - 3600, utc=true) }}"
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Start the timer
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.timer
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Wait for the run that the timer caught up on
+      ansible.builtin.wait_for:
+        path: /var/lib/prometheus/node-exporter/zpool_status.prom
+        timeout: 30
+
+- name: Check that the collector stays off without ZFS
+  hosts: instance
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    - name: Start the collector
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.service
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Read the result of the unit's condition # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl show --property ConditionResult --value monitoring-zpool-status.service
+      register: monitoring_test_zpool_status_condition
+      changed_when: false
+
+    - name: Look for the metrics
+      ansible.builtin.stat:
+        path: /var/lib/prometheus/node-exporter/zpool_status.prom
+      register: monitoring_test_zpool_status_file
+
+    - name: Check that the collector did not run
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_zpool_status_condition.stdout == "no"
+          - not monitoring_test_zpool_status_file.stat.exists

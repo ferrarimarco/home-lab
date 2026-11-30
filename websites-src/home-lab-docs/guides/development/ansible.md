@@ -479,8 +479,14 @@ another argument goes into the role's task) and sets to enable the restart
 counts of the systemd collector, as the compose template does for the
 containerized exporter and the Nix `monitoring` role for the NixOS hosts: an
 exporter configured in a fourth place needs the flag too, or
-`NodeSystemdMetricsMissing` reports it. The kernel command line of the nodes is
-the Proxmox role's: a dictionary of option name to value
+`NodeSystemdMetricsMissing` reports it. The same role installs the pool status
+collector that the ZFS alerts read: a script, a oneshot service, and a timer
+(`monitoring-zpool-status`) that runs it every 15 minutes and catches up on a
+missed run at boot. The service is conditioned on `/usr/sbin/zpool`, so it stays
+off on a host without ZFS, and a change to the script or to the units runs it
+once at the end of the role, where a collector that fails on the host fails the
+play instead of the next timer run. The kernel command line of the nodes is the
+Proxmox role's: a dictionary of option name to value
 (`proxmox_kernel_command_line_options`, the IOMMU options in the group
 variables) merged into the line the host boots with, the declared options
 replacing the ones of the same name and the rest kept, written to
@@ -582,6 +588,20 @@ only when its scope includes `untagged`.
   prepare playbook seeds the user data of the first, and the verify playbook
   asserts that the seed is intact and what the role rendered for the other. The
   assertion on the seed failed in a run with the setting removed (2026-11-26).
+- `monitoring` has a prepare and a verify playbook for the pool status collector
+  of the monitoring role, since the instances have no ZFS. The prepare playbook
+  gives the node-shaped instance a stand-in for `zpool` that answers the one
+  command the collector runs with a pool status holding errors, and the verify
+  playbook compares the series the collector writes with literal values. It then
+  stands in for a boot after the host was off: it stops the timer, removes the
+  metrics, dates the timer's record of its last run
+  (`/var/lib/systemd/timers/stamp-<timer>`) one hour back, starts the timer, and
+  waits for the metrics to return. On the other instance it asserts that the
+  unit's condition kept the collector off. The comparison failed in a run with
+  the collector exporting the pool's root device too, the wait timed out in a
+  run with the timer's `Persistent` setting off, and a converge with the
+  condition removed failed on that other instance, at the role's run of the
+  collector (2026-11-30).
 - `update-os-packages` has a verify playbook for the guards of the
   [OS package upgrades spec](../../architecture/os-package-upgrades.md), which
   must fail a run, and a failed play cannot be caught by the playbook that

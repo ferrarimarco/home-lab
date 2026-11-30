@@ -715,6 +715,61 @@ groups:
             been {{ $labels.state }} for 5 minutes. Read zpool status on the
             host: a device failed or went missing, and a pool on a single
             disk has no redundancy to keep running on.
+      # The four rules below read the textfile of the pool status collector
+      # of the monitoring role. The counts of a device stay until the pool is
+      # cleared or imported again, so the rule holds while they are above
+      # zero instead of asking for growth.
+      - alert: ZfsDeviceErrors
+        expr: zpool_vdev_errors > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZFS counted {{ $labels.type }} errors on {{ $labels.vdev }} in pool {{ $labels.zpool }} on {{ $labels.instance }}"
+          description: >-
+            The device {{ $labels.vdev }} of the ZFS pool {{ $labels.zpool }}
+            on {{ $labels.instance }} has {{ $value }} {{ $labels.type }}
+            errors. Read zpool status and the disk's SMART data on the host,
+            check the cabling, and run zpool clear once the cause is known.
+      - alert: ZfsDataErrors
+        expr: zpool_data_errors > 0 or zpool_scrub_errors > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} has data it could not repair"
+          description: >-
+            The ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} reports
+            data errors, or its last scrub found errors. Read zpool status -v
+            on the host for the affected files, and restore them from a
+            backup.
+      - alert: ZfsScrubStale
+        expr: time() - zpool_last_scrub_end_timestamp_seconds > 40 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} was not scrubbed for 40 days"
+          description: >-
+            The last scrub of the ZFS pool {{ $labels.zpool }} on
+            {{ $labels.instance }} finished more than 40 days ago. The monthly
+            scrub did not run or did not finish: read zpool status on the
+            host, and run zpool scrub.
+      - alert: ZfsScrubRecordMissing
+        # The window bridges a scrub in progress, whose pool reports no
+        # finished scrub until it ends.
+        expr: >-
+          node_zfs_zpool_state{state="online"} == 1
+          unless on (instance, zpool) last_over_time(zpool_last_scrub_end_timestamp_seconds[3d])
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} has no finished scrub on record"
+          description: >-
+            The ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} is
+            online, and the pool status collector reports no finished scrub
+            for it. The pool was never scrubbed, its last scrub was canceled,
+            replaced by a resilver, or began more than 3 days ago and is
+            still running, or the collector never ran on the host: read zpool
+            status and the monitoring-zpool-status units.
 
   - name: ups
     rules:
