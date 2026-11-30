@@ -2323,12 +2323,31 @@ pkgs<span class="o">.</span>runCommand <span class="s2">&quot;proxmox-images&quo
 <span class="c1"># result/iso/nixos-minimal-&lt;label&gt;-x86_64-linux.iso</span>
 <span class="c1"># result/tarball/nixos-image-&lt;label&gt;-x86_64-linux.tar.xz</span>
 </code></pre></div>
-<p>Run this build before <code>terraform apply</code>: the Terraform lookups (§6) address the
-artifacts through literal <code>result/iso/...</code> and <code>result/tarball/...</code> path
-segments, globbing only the filename, so the directory symlinks resolve
-transparently. The individual packages stay buildable on their own, and the CI
-package matrix builds the aggregate automatically, verifying that the staging
-layout stays intact.</p>
+<p>The Terraform lookups (§6) address the artifacts through literal
+<code>result/iso/...</code> and <code>result/tarball/...</code> path segments, globbing only the
+filename, so the directory symlinks resolve transparently. The individual
+packages stay buildable on their own, and the CI package matrix builds the
+aggregate automatically, verifying that the staging layout stays intact.</p>
+<p>Stage the artifacts before every run of the workloads stack, and stage the ones
+its state holds. The state records the files it uploaded, and a build from a
+tree whose nixpkgs pin moved since then names the images differently: the plan
+then replaces the four file resources and, through <code>template_file_id</code>, every
+container created from the template (the NAS containers), and changes the CD-ROM
+of each VM. The refresh lines of a plan name the files the state holds
+(<code>id=local:iso/nixos-minimal-&lt;label&gt;-x86_64-linux.iso</code>), and the label gives the
+release, the date and the nixpkgs commit. To plan anything other than an image
+upgrade:</p>
+<ol>
+<li>Find the last commit whose <code>config/nix/flake.lock</code> pins that nixpkgs commit
+   (<code>git log -S&lt;commit&gt; -- config/nix/flake.lock</code>).</li>
+<li>Build the aggregate in a temporary worktree at that commit, with the link in
+   the main checkout:
+   <code>nix build .#proxmox-images --out-link &lt;main checkout&gt;/config/nix/result</code>
+   from the worktree's <code>config/nix</code>.</li>
+<li>Run the plan with stdin closed and confirm that it leaves the file resources
+   and the containers alone before approving anything.</li>
+</ol>
+<p>Any other <code>nix build</code> in <code>config/nix</code> moves <code>result</code>: pass <code>--no-link</code> to it.</p>
 <h2 id="6-infrastructure-provisioning-terraform">6. Infrastructure Provisioning (Terraform)</h2>
 <p>The framework's Terraform footprint is the <strong>template upload</strong> (§6.1), which it
 owns and implements. Containers themselves are not a framework component: each

@@ -527,9 +527,11 @@ existing VMs use `100` and `101`), so `nas-pve2` gets its own distinct ID (e.g.
       scripts/run-ansible.sh
     ```
 
-2. **Provision the container.** Stage the image artifacts with the
-   [`proxmox-images` package](./proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images),
-   then apply Terraform to upload the generic
+2. **Provision the container.** Stage the image artifacts as the
+   [staging procedure](./proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images)
+   describes (the ones the state holds, when the stack already has guests; the
+   command below is for a first provisioning), then apply Terraform to upload
+   the generic
    [`nixos-lxc-bootstrap`](./proxmox-lxc.md#5-lxc-template-generation) template
    (shared by every NAS container — no per-host template is built), create the
    container with hostname `nas-pveN` and the ZFS bind mounts, and start it:

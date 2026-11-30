@@ -2279,15 +2279,11 @@ set.</p>
   (<a href="../../operations/monitoring/">monitoring operations guide</a>). After every VM
   change, read the apply output for that warning and check the node with
   <code>qm pending &lt;vmid&gt;</code>. The workloads stack reads the installer ISO and the LXC
-  template from <code>config/nix/result</code>, and its state records the files it
-  uploaded: a build from a tree whose nixpkgs pin moved since then names the
-  images differently, and the plan then replaces the four file resources and,
-  through <code>template_file_id</code>, both NAS containers. To plan anything else, stage
-  the images the state holds: build <code>.#proxmox-images</code> in a temporary worktree
-  at the last commit before the pin moved, with <code>--out-link</code> set to
-  <code>config/nix/result</code> of the main checkout, and confirm that the plan leaves the
-  file resources alone before approving it (the byte counts that
-  <code>pvesm list local</code> prints on a node tell which build the state holds).</p>
+  template from <code>config/nix/result</code>: stage the images its state holds before
+  every run, as the
+  <a href="../../../architecture/proxmox-lxc/#54-artifact-staging-for-terraform-proxmox-images">LXC framework spec</a>
+  describes, since freshly built ones make the plan replace the NAS containers
+  once the nixpkgs pin has moved.</p>
 </li>
 <li>
 <p><code>scripts/backup-secrets.sh [backup | status | verify | run &lt;destination&gt; &lt;restic arguments&gt;]</code>:

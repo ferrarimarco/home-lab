@@ -15,7 +15,7 @@ locals {
 
   # Any nix build in config/nix repoints the shared 'result' symlink, so a
   # missing artifact usually means another build clobbered the staged images.
-  missing_artifact_remediation = "Stage the image artifacts by running 'nix build .#proxmox-images' from config/nix (see the proxmox-lxc spec, section 5.4), then re-run this stack."
+  missing_artifact_remediation = "Stage the image artifacts the state holds, as section 5.4 of the proxmox-lxc spec describes (a build of .#proxmox-images from the current tree replaces the NAS containers once the nixpkgs pin has moved), then re-run this stack."
 
   nixos_installer_iso_error_message = "NixOS installer ISO not found: nothing matches result/iso/nixos-minimal*x86_64-linux.iso under ${local.nix_root_path}. ${local.missing_artifact_remediation}"
   nixos_lxc_template_error_message  = "NixOS LXC template not found: nothing matches result/tarball/nixos-image-*-x86_64-linux.tar.xz under ${local.nix_root_path}. ${local.missing_artifact_remediation}"

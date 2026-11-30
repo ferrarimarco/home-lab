@@ -85,32 +85,15 @@ reliability risks first, then security exposure, then automation):
 
 ### Issues to solve
 
-- **The serial getty of hl01 and hl02 restarts every ten seconds (2026-11-27)**:
-  both kernels get `console=ttyS0` (from the `proxmox-vm` Nix role on hl02, from
-  the Debian cloud image on hl01) and neither VM has a serial device
-  (`qm config 100` and `qm config 101` on pve1), so `serial-getty@ttyS0` exits
-  and restarts; the `SystemdUnitRestartingFrequently` row of the
-  [monitoring-alerting spec](./monitoring-alerting.md) has the measurements. The
-  rule has fired for both VMs, so the loop has served as its live case.
-  Remaining: declare the serial device in both VMs' Terraform resources, list
-  the changes Proxmox holds for the next start of each VM, restart both behind
-  silences (hl01 hosts a monitoring replica), and confirm that the loop is gone
-  and the alert clears.
-- **hl02 logs a sound driver error at every boot (2026-11-26)**: Proxmox gives
-  every `q35` VM an audio controller with no codec
-  (`/usr/share/qemu-server/pve-q35-4.0.cfg` on the node), and the kernel reports
-  it once per boot (`journalctl -b -k -p err` on hl02:
-  `snd_hda_intel ... no codecs found!`), on NixOS 25.11 and 26.05 alike. It is
-  harmless and it keeps the list of boot errors from being empty. First step:
-  blacklist the module in the `proxmox-vm` Nix role and confirm on the next boot
-  that the line is gone.
-- **hl01 logs hotplug controller errors at every boot (2026-11-29)**: the kernel
-  reports `shpchp 0000:05:0N.0: pci_hp_register failed with error -16` and
-  `Slot initialization failed` for four bridges (`journalctl -b -k -p err` on
-  hl01: eight lines), which keeps its list of boot errors from being empty.
-  First step: read which bridges those addresses are (`lspci -s 05:01.0` and the
-  three after it) and whether the standard hotplug driver has anything to do on
-  a `q35` VM, before blacklisting `shpchp` on the host.
+- **Errors in the journal of a boot, host by host (2026-11-30)**:
+  `journalctl -b -p err` lists error lines on every host but hl02 (hl01 14, pve1
+  13, nas-pve2 9, raspberrypi2 6, pve2 2, and 279 on nas-pve1, nearly all from
+  the nmbd item under [NAS](#nas)), so a new error does not stand out. On hl01
+  ten are `shpchp` lines for five PCI bridges of the VM, from a driver built
+  into Debian's kernel (no module to blacklist), and one is the `snd_hda_intel`
+  line that the VM role removed from hl02. First step: on hl01, sort the lines
+  into fixed by configuration, harmless and filtered, and real; then the same on
+  each other host, with an item for each real one.
 - **Recurring cam-3 ffmpeg VAAPI decode crashes on hl01** (about 11 per hour:
   `Failed to sync surface` then `hwdownload` failures; they persist over RTSP
   TCP, so stream transport corruption is ruled out). Hardware acceleration stays
@@ -268,15 +251,15 @@ reliability risks first, then security exposure, then automation):
       resources of the two VMs and of the two containers share and where they
       differ (hl01 is a cloud-init VM with PCI passthrough, outside the VM
       framework spec), and decide whether one VM module can serve both. The
-      serial device of the getty item in [Issues to solve](#issues-to-solve) is
-      the current case of a fix repeated per guest.
+      serial device, declared once per VM on 2026-11-30, is the latest fix
+      repeated per guest.
     - **A nixpkgs bump makes the workloads stack replace the NAS containers
       (2026-11-29)**: the stack uploads the LXC template built from the current
       pin, and each container references its `template_file_id`, which forces
       the container's replacement when the file is replaced. Since the bump to
       26.05, a plan with freshly built images replaces both containers, so every
       run stages the 25.11 images again, as the
-      [operational scripts guide](../guides/development/operational-scripts.md)
+      [LXC framework spec](./proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images)
       describes. First step: decide whether a container ignores its template
       after creation (`ignore_changes` on `operating_system`) and whether a VM's
       installer ISO needs the same, then stage the 26.05 images once.
@@ -707,6 +690,15 @@ reliability risks first, then security exposure, then automation):
   add port 445 of both containers to the targets of the `blackbox-tcp` job,
   which `BlackboxTcpProbeFailed` covers. The probe of nas-pve2 fails while pve2
   is off, like the node's own alerts: the pve2 BMC item below has that decision.
+- **Alert on error lines in the journal (2026-11-30)**: no rule reads the
+  journal, so the restart loop of the serial getty and the boot errors of the
+  hosts were found by reading it by hand. First step: on one host, export the
+  count of error-priority lines of the current boot as a textfile metric (a
+  timer running `journalctl -b -p err`), decide how the lines a host is known to
+  log are left out (a pattern file per host, or a count to stay under), and
+  alert when the count grows; the "Errors in the journal of a boot" item under
+  [Issues to solve](#issues-to-solve) brings the counts down first, and the Loki
+  idea under [Ideas](#ideas) would cover this with more to run.
 - **Unit metrics from the NAS containers (2026-11-27)**: nas-pve1 and nas-pve2
   run no node exporter, and their inventory group turns their scrape target off
   (`enable_prometheus_node_exporter_scraping`), so the unit rules of the

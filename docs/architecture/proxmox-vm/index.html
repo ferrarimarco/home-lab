@@ -1960,7 +1960,7 @@
 <tr>
 <td style="text-align: left;"><strong><code>proxmox-vm</code> Role</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">QEMU guest profile, VirtIO drivers, guest agent, systemd-boot.</td>
+<td style="text-align: left;">QEMU guest profile, VirtIO drivers, guest agent, systemd-boot, consoles on the display and the serial port, no sound driver. The last two deployed on hl02 and booted on 2026-11-30: both consoles listed, no error line in the journal of the boot.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Host Structure Pattern</strong></td>
@@ -1980,7 +1980,7 @@
 <tr>
 <td style="text-align: left;"><strong>Terraform VM Pattern</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Reference VM resource shape in <code>vms-pve1.tf</code>.</td>
+<td style="text-align: left;">Reference VM resource shape in <code>vms-pve1.tf</code>. Serial device applied to both VMs on 2026-11-30 and active since their restart that day.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Host Integration Tests</strong></td>
@@ -2025,10 +2025,10 @@ Proxmox/QEMU, so host directories do not carry a hardware configuration file:</p
   Terraform rely on for IP reporting and clean shutdowns.</li>
 <li>Enables <code>boot.growPartition</code> so the root partition expands when the virtual
   disk is enlarged.</li>
-<li>Puts a console on the virtual display and on the serial port
-  (<code>console=tty0 console=ttyS0</code>), the serial one last so that it is the system
-  console: <code>qm terminal</code> and the xterm.js console of Proxmox attach to the
-  serial device that the VM resource declares
+<li>Gives the kernel a console on the virtual display and one on the serial port
+  (<code>console=tty0 console=ttyS0</code>). The serial one comes last, which makes it the
+  system console: <code>qm terminal</code> and the xterm.js console of Proxmox attach to
+  it, through the serial device that the VM resource declares
   (<a href="#7-infrastructure-provisioning-terraform">§7</a>).</li>
 <li>Blacklists <code>snd_hda_intel</code>: Proxmox gives every <code>q35</code> VM an audio controller
   with no codec, which the driver reports as an error at every boot.</li>
@@ -2125,16 +2125,18 @@ and identifiers change per host (see the
   comes from the VM role).</li>
 <li><strong>Updates never restart the guest:</strong> the provider's <code>reboot_after_update</code>
   defaults to true, so a change that Proxmox applies at the next start (the
-  agent options, a disk resize without hotplug) shuts the VM down and starts it
-  again during the apply; the trim change restarted both VMs on 2026-10-22
-  without a silence in place. The resources set it to false since that day: an
-  apply that needs the guest offline fails instead, and the operator silences
-  the alerts, restarts the guest, and applies again.</li>
+  agent options, a serial device) shuts the VM down and starts it again during
+  the apply; the trim change restarted both VMs on 2026-10-22 without a silence
+  in place. The resources set it to false since that day. An apply of such a
+  change then succeeds with the provider's warning that a reboot is required,
+  and the change waits (<code>qm pending &lt;vmid&gt;</code>); an apply that needs the guest
+  powered off (a disk resize or move) fails. Either way the operator silences
+  the alerts and restarts the guest from the node with <code>qm reboot &lt;vmid&gt;</code>, which
+  starts a new QEMU process with the pending changes.</li>
 <li><strong>Serial Device:</strong> <code>serial_device {}</code>, a socket, backs the <code>ttyS0</code> console of
   the VM role: without it the guest's serial getty exits and restarts every ten
   seconds, and <code>qm terminal</code> has nothing to attach to. hl01, whose Debian cloud
-  image passes the same kernel parameter, declares it too. Proxmox holds the
-  device of a running VM for its next start.</li>
+  image passes the same kernel parameter, declares it too.</li>
 <li><strong>Installer CDROM (<code>ide2</code>):</strong> Mounts the custom installer ISO (uploaded
   automatically as described in
   <a href="../home-lab-bootstrapping/#31-nix-native-custom-iso-confignixpackagesnixos-installernix">Bootstrapping Spec - Custom ISO</a>).</li>

@@ -36,7 +36,7 @@
 
   # The serial console is the one `qm terminal` and the xterm.js console of
   # Proxmox attach to. The kernel takes the last console listed as the system
-  # console, and the first keeps one on the virtual display too.
+  # console, and sends its messages to the one on the virtual display too.
   boot.kernelParams = [
     "console=tty0"
     "console=ttyS0"

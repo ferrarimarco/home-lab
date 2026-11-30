@@ -14,10 +14,11 @@ resource "proxmox_virtual_environment_vm" "vm_100" {
     trim = true
   }
 
-  # A change Proxmox applies at the next start (the agent options, a disk
-  # resize without hotplug) otherwise restarts the guest during the apply, with
-  # no silence in place (both VMs on 2026-10-22). The apply fails instead;
-  # silence, restart the guest deliberately, then apply again.
+  # A change Proxmox applies at the next start (the agent options, a serial
+  # device) otherwise restarts the guest during the apply, with no silence in
+  # place. The apply leaves such a change pending with a warning, and fails
+  # when the guest must be off; silence the alerts, then restart the guest
+  # from the node.
   reboot_after_update = false
 
   bios            = "ovmf"
@@ -90,7 +91,7 @@ resource "proxmox_virtual_environment_vm" "vm_100" {
 
   # The guest's kernel has a console on ttyS0. Without the device its serial
   # getty exits and restarts in a loop, and `qm terminal` has no console to
-  # attach to
+  # attach to.
   serial_device {}
 
   operating_system {
@@ -114,10 +115,11 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
     trim = true
   }
 
-  # A change Proxmox applies at the next start (the agent options, a disk
-  # resize without hotplug) otherwise restarts the guest during the apply, with
-  # no silence in place (both VMs on 2026-10-22). The apply fails instead;
-  # silence, restart the guest deliberately, then apply again.
+  # A change Proxmox applies at the next start (the agent options, a serial
+  # device) otherwise restarts the guest during the apply, with no silence in
+  # place. The apply leaves such a change pending with a warning, and fails
+  # when the guest must be off; silence the alerts, then restart the guest
+  # from the node.
   reboot_after_update = false
 
   bios            = "ovmf"
@@ -170,7 +172,7 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
 
   # The guest's kernel has a console on ttyS0. Without the device its serial
   # getty exits and restarts in a loop, and `qm terminal` has no console to
-  # attach to
+  # attach to.
   serial_device {}
 
   operating_system {

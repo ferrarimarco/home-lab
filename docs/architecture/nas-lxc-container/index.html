@@ -3155,9 +3155,11 @@ existing VMs use <code>100</code> and <code>101</code>), so <code>nas-pve2</code
 </code></pre></div>
 </li>
 <li>
-<p><strong>Provision the container.</strong> Stage the image artifacts with the
-   <a href="../proxmox-lxc/#54-artifact-staging-for-terraform-proxmox-images"><code>proxmox-images</code> package</a>,
-   then apply Terraform to upload the generic
+<p><strong>Provision the container.</strong> Stage the image artifacts as the
+   <a href="../proxmox-lxc/#54-artifact-staging-for-terraform-proxmox-images">staging procedure</a>
+   describes (the ones the state holds, when the stack already has guests; the
+   command below is for a first provisioning), then apply Terraform to upload
+   the generic
    <a href="../proxmox-lxc/#5-lxc-template-generation"><code>nixos-lxc-bootstrap</code></a> template
    (shared by every NAS container — no per-host template is built), create the
    container with hostname <code>nas-pveN</code> and the ZFS bind mounts, and start it:</p>

@@ -265,12 +265,32 @@ nix build .#proxmox-images
 # result/tarball/nixos-image-<label>-x86_64-linux.tar.xz
 ```
 
-Run this build before `terraform apply`: the Terraform lookups (§6) address the
-artifacts through literal `result/iso/...` and `result/tarball/...` path
-segments, globbing only the filename, so the directory symlinks resolve
-transparently. The individual packages stay buildable on their own, and the CI
-package matrix builds the aggregate automatically, verifying that the staging
-layout stays intact.
+The Terraform lookups (§6) address the artifacts through literal
+`result/iso/...` and `result/tarball/...` path segments, globbing only the
+filename, so the directory symlinks resolve transparently. The individual
+packages stay buildable on their own, and the CI package matrix builds the
+aggregate automatically, verifying that the staging layout stays intact.
+
+Stage the artifacts before every run of the workloads stack, and stage the ones
+its state holds. The state records the files it uploaded, and a build from a
+tree whose nixpkgs pin moved since then names the images differently: the plan
+then replaces the four file resources and, through `template_file_id`, every
+container created from the template (the NAS containers), and changes the CD-ROM
+of each VM. The refresh lines of a plan name the files the state holds
+(`id=local:iso/nixos-minimal-<label>-x86_64-linux.iso`), and the label gives the
+release, the date and the nixpkgs commit. To plan anything other than an image
+upgrade:
+
+1. Find the last commit whose `config/nix/flake.lock` pins that nixpkgs commit
+   (`git log -S<commit> -- config/nix/flake.lock`).
+2. Build the aggregate in a temporary worktree at that commit, with the link in
+   the main checkout:
+   `nix build .#proxmox-images --out-link <main checkout>/config/nix/result`
+   from the worktree's `config/nix`.
+3. Run the plan with stdin closed and confirm that it leaves the file resources
+   and the containers alone before approving anything.
+
+Any other `nix build` in `config/nix` moves `result`: pass `--no-link` to it.
 
 ## 6. Infrastructure Provisioning (Terraform)
 
