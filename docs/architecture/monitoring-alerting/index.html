@@ -2458,7 +2458,7 @@
 <tr>
 <td style="text-align: left;"><strong>Alert Rules: ZFS Pools</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">A pool that left the online state, on the node exporter's pool state series (§6.15); applied on both replicas on 2026-11-18, the rule healthy and inactive: the four pools of pve1 report online, and pve2 was powered off. Device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15): the collector and its four rules are not yet applied.</td>
+<td style="text-align: left;">A pool that left the online state, on the node exporter's pool state series (§6.15); applied on both replicas on 2026-11-18, the rule healthy and inactive: the four pools of pve1 report online, and pve2 was powered off. Device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15): the collector runs on both nodes, and its four rules on both replicas; the error rules have not fired on a pool with errors yet, and the three pools of pve2 raise the scrub alerts until they are scrubbed.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Restart Policy Migration</strong></td>
