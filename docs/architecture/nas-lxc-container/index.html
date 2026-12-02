@@ -3147,10 +3147,10 @@ required, as the
 <a href="../../guides/operations/proxmox/#run-commands-in-nixos-containers">Proxmox administration notes</a>
 explain):</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># On the Proxmox node that owns the container.</span>
-pct<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>&lt;vmid&gt;<span class="w"> </span>--<span class="w"> </span>/bin/sh<span class="w"> </span>-lc<span class="w"> </span><span class="s1">&#39;smbpasswd -a ferrarimarco&#39;</span>
+pct<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>&lt;vmid&gt;<span class="w"> </span>--<span class="w"> </span>/bin/sh<span class="w"> </span>-lc<span class="w"> </span><span class="s1">&#39;smbpasswd -a &lt;user&gt;&#39;</span>
 </code></pre></div>
 <p>or from a shell inside the container:</p>
-<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>smbpasswd<span class="w"> </span>-a<span class="w"> </span>ferrarimarco
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>smbpasswd<span class="w"> </span>-a<span class="w"> </span>&lt;user&gt;
 </code></pre></div>
 <p>This step is intentionally imperative. Because <code>/var/lib/samba</code> is mounted from
 the host's persistent storage (e.g. <code>/var/lib/samba-state/nas-pve1</code>), the Samba
@@ -3307,7 +3307,7 @@ the <code>--option</code> flag):</p>
 <li>
 <p><strong>Set the Samba password</strong> (one-time, imperative; see
    <a href="#72-imperative-part-one-time-setup">§7.2</a>):</p>
-<div class="highlight"><pre><span></span><code>pct<span class="w"> </span><span class="nb">exec</span><span class="w"> </span><span class="m">200</span><span class="w"> </span>--<span class="w"> </span>/bin/sh<span class="w"> </span>-lc<span class="w"> </span><span class="s1">&#39;smbpasswd -a ferrarimarco&#39;</span>
+<div class="highlight"><pre><span></span><code>pct<span class="w"> </span><span class="nb">exec</span><span class="w"> </span><span class="m">200</span><span class="w"> </span>--<span class="w"> </span>/bin/sh<span class="w"> </span>-lc<span class="w"> </span><span class="s1">&#39;smbpasswd -a &lt;user&gt;&#39;</span>
 </code></pre></div>
 </li>
 </ol>
@@ -3797,9 +3797,8 @@ Terraform provider (<code>tailscale_tailnet_key</code>) — was deferred: keys e
 90 days, so automation only pays off when nodes join regularly, this design adds
 one node once, and a provider-minted key would land in the Terraform state as a
 second secret location while its delivery into the comin-managed guest stays
-unsolved. The Samba password automation design remains the candidate mechanism
-if that changes
-(<a href="../#specifications-to-write-and-todos">specifications readme</a>).</p>
+unsolved. The Samba password automation design (<a href="#73-password-automation">§7.3</a>)
+remains the candidate mechanism if that changes.</p>
 <p>Tailnet device names and addresses stay out of the repository, like the
 Syncthing device IDs (§12.4): they are not authentication material, but they map
 the lab and its peers to network locations.</p>

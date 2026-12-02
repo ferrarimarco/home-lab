@@ -42,7 +42,7 @@ the lab dnsmasq that would replace it.
 
 ## Design
 
-The design follows the walkthrough of
+Reference:
 [How to totally control DNS in your home lab](https://www.virtualizationhowto.com/2025/08/how-to-totally-control-dns-in-your-home-lab/).
 
 ### Roles and placement

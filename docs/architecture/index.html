@@ -2124,12 +2124,12 @@ reference pages beside them, and the todo list for the whole lab.</p>
 <tr>
 <td style="text-align: left;"><a href="nas-lxc-container/"><strong>NAS LXC Container</strong></a></td>
 <td style="text-align: left;">NixOS LXC containers on each Proxmox node exposing host ZFS datasets as SMB shares via bind mounts, plus the Syncthing service. Builds on the <code>proxmox-lxc</code> framework.</td>
-<td style="text-align: left;"><strong>Fully Implemented</strong></td>
+<td style="text-align: left;"><strong>Partially Implemented</strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="monitoring-alerting/"><strong>Monitoring Alerting</strong></a></td>
 <td style="text-align: left;">Prometheus Alertmanager in the monitoring backend stack: Telegram notification routing, the severity model, the alert rules catalogue, and the highly available backend pair.</td>
-<td style="text-align: left;"><strong>Fully Implemented</strong></td>
+<td style="text-align: left;"><strong>Partially Implemented</strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="network-boot/"><strong>Network Boot Service</strong></a></td>
@@ -2368,16 +2368,16 @@ reliability risks first, then security exposure, then automation):</p>
   stacks and let <code>run-terraform.sh</code> select which to run; check whether the
   <code>bpg/proxmox</code> provider can defer node connectivity until a resource needs
   it.</li>
-<li><strong>Google Cloud environment (2026-11-20)</strong>: add a numbered stack under
-  <code>config/terraform/</code> that creates the project and, where the free tier
-  allows it, caps its quotas
+<li><strong>Google Cloud environment (2026-11-20)</strong>: add a numbered Terraform stack
+  that creates the project and caps its quotas where the free tier allows
   (<a href="https://cloud.google.com/docs/quota#capping_usage">capping usage</a>,
   <a href="https://cloud.google.com/billing/docs/how-to/notify#cap_disable_billing_to_stop_usage">disable billing to stop usage</a>),
-  then a Cloud Storage bucket for the secret files backup, whose versioning
-  or retention policy recovers a deleted snapshot. First step: authenticate
-  the stack with the operator's own credentials, so a blank workstation
-  needs no key file. Blocks: the automatic secret files backup and the
-  Google account backup rollout (<a href="#backup">Backup</a>), until it exists.</li>
+  then a Cloud Storage bucket for the secret files backup, versioned or
+  retained to recover a deleted snapshot. First step: decide how the stack
+  authenticates (own credentials, so a blank workstation needs no key file);
+  its local state joins the secret files. Blocks, under <a href="#backup">Backup</a>:
+  the automatic secret files backup; the Google account backup rollout,
+  until the project exists.</li>
 <li><strong>Terraform modules for the Proxmox VMs and containers (2026-11-27)</strong>: one
   module for the VMs and one for the containers, so that a setting every
   guest needs is declared once and the reference patterns of the
@@ -2511,16 +2511,16 @@ reliability risks first, then security exposure, then automation):</p>
 </ul>
 <h3 id="host-configuration">Host configuration</h3>
 <ul>
-<li><strong>Implement the OS package upgrade run (2026-11-26)</strong>: the status table of the
-  <a href="os-package-upgrades/">OS Package Upgrades</a> spec says which parts of the
-  reviewed run (upgrade, reboot, verification) no real host has run yet.
-  Remaining, in order: the first real runs, pve2 before pve1 (one guest, no
-  monitoring replica), following the
+<li><strong>Implement the OS package upgrade run (2026-11-26)</strong>: the
+  <a href="os-package-upgrades/">OS Package Upgrades</a> status table says what no real
+  host ran yet. Remaining, in order: the first real runs, pve2 before pve1 (one
+  guest, no monitoring replica), following the
   <a href="../guides/operations/linux-administration/#os-package-upgrade">procedure</a>,
   with a run where each check of the verification must fire; a last read of that
-  procedure and of the guides for what the runs showed. Waits on: a package that
-  sets the reboot-required flag on pve2, or a kernel in the plan of its check
-  run.</li>
+  procedure and the guides for what the runs showed. Until the detached
+  dist-upgrade item (<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>) lands, a
+  second run finishes a run that lost its controller. Waits on: a package that
+  sets the reboot-required flag on pve2, or a kernel in its check run's plan.</li>
 <li><strong>Remove the kernel series that Proxmox no longer protects (2026-11-26)</strong>: a
   node keeps every kernel series it installed, as the
   <a href="../guides/operations/proxmox/#old-kernel-series-stay-installed">Proxmox administration notes</a>
@@ -2531,13 +2531,13 @@ reliability risks first, then security exposure, then automation):</p>
   <a href="os-package-upgrades/">OS Package Upgrades</a> spec and a Molecule case. Then
   report the packaging interaction to Proxmox; the reboots that the previous
   series causes remain.</li>
-<li><strong>NixOS release upgrade (2026-11-26)</strong>: the step to 26.05 is done, as the
-  <a href="../guides/development/nix/#upgrade-to-a-new-nixos-release">Nix development guide</a>
-  records with the procedure. Remaining: the step to 26.11, which sets
-  <code>boot.zfs.forceImportRoot</code> for the installer image (its default changes in
-  26.11). Dependabot's pull request 2186 (the platform inputs) comes first: its
-  deployment replaces the failed one that comin shows on hl02 and nas-pve1.
-  Waits on: a week or more after the NixOS 26.11 release
+<li><strong>NixOS release upgrade (2026-11-26)</strong>: the step to 26.05 is done
+  (<a href="../guides/development/nix/#upgrade-to-a-new-nixos-release">procedure</a>).
+  Remaining: the step to 26.11, which sets <code>boot.zfs.forceImportRoot</code> for the
+  installer image (its default changes in 26.11); the Syncthing item under
+  <a href="#nas">NAS</a> follows it. Dependabot's open pull request for the platform inputs
+  comes first: its deployment replaces the failed one that comin shows on hl02
+  and nas-pve1. Waits on: a week or more after the NixOS 26.11 release
   (<a href="https://github.com/NixOS/nixpkgs/issues/567567">planned for 2026-11-30</a>,
   read on 2026-11-23). Blocks: the photo library rollout (<a href="#backup">Backup</a>),
   until its 26.11 step.</li>
@@ -2596,14 +2596,15 @@ reliability risks first, then security exposure, then automation):</p>
 <ul>
 <li><strong>Static addresses for the servers and the address plan (decided
   2026-10-24)</strong>: the plan is in the
-  <a href="network-stack/#addressing">Network Stack</a> specification. Remaining, in
-  order:<ul>
+  <a href="network-stack/#addressing">Network Stack</a> specification. Remaining:<ul>
 <li>Record the infrastructure range and the address plan in the inventory.</li>
-<li>Give each host its static address in its own toolchain: hl02, hl01,
-  nas-pve1 (the NAS static IP migration), the Proxmox nodes, raspberrypi2.</li>
+<li>Give each host its static address in its own toolchain: hl02 and the
+  future pve2 twin, hl01, nas-pve1 (the NAS static IP migration), the
+  Proxmox nodes, raspberrypi2.</li>
 <li>Generate the server records of the CoreDNS edge zone from the inventory,
   the gateway's own name included.</li>
-<li>Reduce the reservations to pool guards, then to the cameras.</li>
+<li>Reduce the reservations to pool guards, then to the cameras; cam-1's
+  manual assignment is then no longer needed.</li>
 <li>Sequence, gated by the resolver switch rather than by the addresses: every
   static host points at Unbound in its own configuration and DHCP clients
   through option 6 before the router's LAN domain changes (network stack
@@ -2665,9 +2666,10 @@ reliability risks first, then security exposure, then automation):</p>
   <a href="network-stack/#roles-and-placement">Network Stack</a> specification. The
   work is the Nix role on hl02, then the pve2 twin. Stages:<ol>
 <li>Unbound and CoreDNS on hl02, CoreDNS owning <code>edge.lab.ferrari.how</code>
-   and the reverse zone of the infrastructure range, with the
-   <code>fallthrough</code> of the <a href="network-stack/#staged-route">staged route</a>.
-   DHCP option 6 points at hl02 with the router second.</li>
+   (server records, the gateway record, CNAME aliases for services) and
+   the reverse zone of the infrastructure range, with the <code>fallthrough</code>
+   of the <a href="network-stack/#staged-route">staged route</a>. DHCP option 6
+   points at hl02 with the router second.</li>
 <li>The twin on pve2 and the keepalived address; option 6 moves to it.
    Depends on: pve2 running 24/7, a decision the
    <a href="../guides/operations/host-power/#pve2">host power guide</a> records
@@ -2676,9 +2678,8 @@ reliability risks first, then security exposure, then automation):</p>
    <a href="network-stack/#zones-and-names">design</a> has the choices), the
    fallthrough is dropped, the pool is carved, and the reservations
    shrink to the cameras (static addresses item above).</li>
-<li>Optionally, DHCP taken over by a dnsmasq pair with split pools, as
-   the <a href="network-stack/#rejected-alternatives">rejected alternatives</a>
-   describe.</li>
+<li>Optionally, DHCP taken over by a dnsmasq pair with split pools, the
+   last stage of the <a href="network-stack/#staged-route">staged route</a>.</li>
 </ol>
 </li>
 <li>Configure network boot for the x86 Proxmox nodes: the proxy DHCP responder
@@ -2928,27 +2929,29 @@ reliability risks first, then security exposure, then automation):</p>
   When a release with the fix is pinned, start the exporter against a scratch
   repository with no snapshot to confirm, then remove that paragraph from the
   guide. Waits on: the upstream fix.</li>
-<li><strong>Run the secret files backup automatically (2026-11-20)</strong>: the two scripts
-  that change the secret files only warn on exit about a set without a backup,
-  because the first destination is too slow to wait for after every change
+<li><strong>Run the secret files backup automatically (2026-11-20)</strong>:
+  <code>scripts/backup-secrets.sh</code> runs by hand, and <code>run-ansible.sh</code> and
+  <code>run-terraform.sh</code> only warn on exit, since the first destination is too slow
   (<a href="backups/#the-secret-files-of-the-checkout">Backups specification</a>,
   <a href="../guides/operations/backup/#set-up-a-destination">measurement</a>). Steps:
   add a destination that answers in seconds, either the Cloud Storage bucket
   through restic's own backend or the rclone remote on an OAuth client of its
   own, both of which live in the Google Cloud project, then have the two scripts
-  run the backup where they warn today. Depends on: the Google Cloud environment
-  item (<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>).</li>
+  run the backup where they warn. Depends on: the Google Cloud environment item
+  (<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>).</li>
 <li>
 <p><strong>Photo library rollout (2026-11-30)</strong>: implement the
-  <a href="photo-library/">Photo Library</a> spec in this order, each of its
-  assumptions verified before the step that rests on it:</p>
+  <a href="photo-library/#assumptions-the-rollout-verifies">Photo Library</a> spec in
+  this order, each assumption verified before the step that rests on it:</p>
 <ol>
-<li>The probe export, with the archive checks and check 4's phone sample.</li>
+<li>The probe export, with the archive checks and check 4's phone sample; it
+   needs no guest and no credential.</li>
 <li>The larger storage plan and the schedule of each account, whose first
    archive passes the archive checks.</li>
 <li>The guest, with its probe and its scrape.</li>
 <li>The backup job, with the exclusion and the watched file in the backup
-   role.</li>
+   role; its offsite copy is the second copy of the restic repositories item
+   below.</li>
 <li>The imports and the remaining checks, the files of the other machine
    included.</li>
 <li>The restore rehearsal.</li>
@@ -2959,16 +2962,17 @@ reliability risks first, then security exposure, then automation):</p>
 </ol>
 <p>Depends on: the NixOS release upgrade
 (<a href="#host-configuration">Host configuration</a>), its 26.11 step, for the guest
-and what follows; the Google account backup rollout below, its archive pull
-step, for the schedules. Blocks: the Google storage item below, until its
-deletion check step; the <code>tank-hdd</code> mirror item (<a href="#nas">NAS</a>), until its
-restore rehearsal step; the phone backup alert
-(<a href="#monitoring-and-alerting">Monitoring and alerting</a>), until the phones.</p>
+onward; the Google account backup rollout below, its archive pull step, for
+the schedules. Blocks: the phone backup alert
+(<a href="#monitoring-and-alerting">Monitoring and alerting</a>), until its phones
+step; the Google storage item below, until its deletion check step; the
+<code>tank-hdd</code> mirror item (<a href="#nas">NAS</a>), until its restore rehearsal step.</p>
 </li>
 <li>
-<p><strong>Google account backup rollout (2026-11-30)</strong>: implement the
-  <a href="google-account-backup/">Google Account Backup</a> spec in this order, each
-  of its assumptions verified before the step that rests on it:</p>
+<p><strong>Google account backup rollout (2026-11-30)</strong>: implement the Google Account
+  Backup spec in this order, each of its
+  <a href="google-account-backup/#assumptions-the-rollout-verifies">assumptions</a>
+  verified before the step that rests on it:</p>
 <ol>
 <li>The sizes of the products of each account, read on its Takeout and
    storage pages.</li>
@@ -3001,7 +3005,9 @@ archive pull step.</p>
 <li>
 <p><strong>Free Google storage before the quota fills (2026-11-30)</strong>: the account that
   holds most of the photos is near the quota of the plan that the household's
-  accounts share (<a href="google-account-backup/#scope">figures</a>). Steps:</p>
+  accounts share (<a href="google-account-backup/#scope">figures</a>), and the phones
+  keep uploading there
+  (<a href="photo-library/#what-goes-into-the-library">deletion rules</a>). Steps:</p>
 <ol>
 <li>Enlarge the plan for the first archives of the photo library rollout, and
    return to the smaller one after their
@@ -3056,8 +3062,8 @@ deletions, the second copy of the restic repositories.</p>
 <li>Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
   with route re-approval nor <code>smbpasswd</code> runs. Both hold secret material; the
-  Samba password automation item (<a href="#nas">NAS</a>) describes a mechanism that keeps
-  it out of the repository.</li>
+  <a href="nas-lxc-container/#73-password-automation">Samba password automation design</a>
+  keeps it out of the repository.</li>
 <li><strong>Choose the destination of the second copies (2026-11-30)</strong>: the second copy
   of the restic repositories and the offsite copies of the photo library and of
   the Google accounts have no destination. First step: size the set (the photo

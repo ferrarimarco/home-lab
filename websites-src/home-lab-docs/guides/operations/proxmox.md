@@ -129,9 +129,11 @@ No report of this to Proxmox was found on 2026-11-26.
 pve1 boots a ZFS root through `proxmox-boot-tool` with systemd-boot, which keeps
 every ESP in sync and takes the kernel command line from `/etc/kernel/cmdline`.
 pve2 was installed on LVM with an ext4 root and boots through GRUB, so its root
-has no checksums, compression, or snapshots to roll back an upgrade. The
-[node role](../development/ansible.md#the-node-role-on-the-proxmox-nodes) reads
-the boot layout and writes the kernel command line of either variant.
+has no checksums, compression, or snapshots to roll back an upgrade. The Proxmox
+role's kernel task reads the boot layout and writes the kernel command line of
+either variant, as the
+[Ansible development guide](../development/ansible.md#the-node-role-on-the-proxmox-nodes)
+describes.
 
 A ZFS root with systemd-boot comes from choosing a ZFS root in the installer
 with Secure Boot off: Proxmox falls back to GRUB with it on. Moving pve2 to it

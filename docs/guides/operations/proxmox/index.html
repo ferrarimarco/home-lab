@@ -2026,9 +2026,11 @@ holds with <code>dpkg-query -W 'proxmox-kernel-*'</code>.</p>
 <p>pve1 boots a ZFS root through <code>proxmox-boot-tool</code> with systemd-boot, which keeps
 every ESP in sync and takes the kernel command line from <code>/etc/kernel/cmdline</code>.
 pve2 was installed on LVM with an ext4 root and boots through GRUB, so its root
-has no checksums, compression, or snapshots to roll back an upgrade. The
-<a href="../../development/ansible/#the-node-role-on-the-proxmox-nodes">node role</a> reads
-the boot layout and writes the kernel command line of either variant.</p>
+has no checksums, compression, or snapshots to roll back an upgrade. The Proxmox
+role's kernel task reads the boot layout and writes the kernel command line of
+either variant, as the
+<a href="../../development/ansible/#the-node-role-on-the-proxmox-nodes">Ansible development guide</a>
+describes.</p>
 <p>A ZFS root with systemd-boot comes from choosing a ZFS root in the installer
 with Secure Boot off: Proxmox falls back to GRUB with it on. Moving pve2 to it
 means a reinstall: the guests are re-created by Terraform, the data pools are

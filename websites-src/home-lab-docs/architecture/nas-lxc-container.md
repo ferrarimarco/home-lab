@@ -412,13 +412,13 @@ explain):
 
 ```bash
 # On the Proxmox node that owns the container.
-pct exec <vmid> -- /bin/sh -lc 'smbpasswd -a ferrarimarco'
+pct exec <vmid> -- /bin/sh -lc 'smbpasswd -a <user>'
 ```
 
 or from a shell inside the container:
 
 ```bash
-sudo smbpasswd -a ferrarimarco
+sudo smbpasswd -a <user>
 ```
 
 This step is intentionally imperative. Because `/var/lib/samba` is mounted from
@@ -595,7 +595,7 @@ existing VMs use `100` and `101`), so `nas-pve2` gets its own distinct ID (e.g.
    [§7.2](#72-imperative-part-one-time-setup)):
 
     ```bash
-    pct exec 200 -- /bin/sh -lc 'smbpasswd -a ferrarimarco'
+    pct exec 200 -- /bin/sh -lc 'smbpasswd -a <user>'
     ```
 
 ### 10.2 Configuration Updates
@@ -1125,9 +1125,8 @@ Terraform provider (`tailscale_tailnet_key`) — was deferred: keys expire withi
 90 days, so automation only pays off when nodes join regularly, this design adds
 one node once, and a provider-minted key would land in the Terraform state as a
 second secret location while its delivery into the comin-managed guest stays
-unsolved. The Samba password automation design remains the candidate mechanism
-if that changes
-([specifications readme](./README.md#specifications-to-write-and-todos)).
+unsolved. The Samba password automation design ([§7.3](#73-password-automation))
+remains the candidate mechanism if that changes.
 
 Tailnet device names and addresses stay out of the repository, like the
 Syncthing device IDs (§12.4): they are not authentication material, but they map
