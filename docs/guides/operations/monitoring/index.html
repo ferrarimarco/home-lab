@@ -1429,6 +1429,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#make-the-zfs-error-rules-fire" class="md-nav__link">
+    <span class="md-ellipsis">
+      Make the ZFS error rules fire
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-disk-without-smart-series" class="md-nav__link">
     <span class="md-ellipsis">
       A disk without SMART series
@@ -1936,6 +1945,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#make-the-zfs-error-rules-fire" class="md-nav__link">
+    <span class="md-ellipsis">
+      Make the ZFS error rules fire
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-disk-without-smart-series" class="md-nav__link">
     <span class="md-ellipsis">
       A disk without SMART series
@@ -2175,6 +2193,32 @@ alert has fired and its notification is counted (the queries of the planned
 downtime section), remove the pin, set the real hold, and deploy again.
 <code>SmartDiskUnmonitored</code> was tested this way on 2026-11-18, the collector's series
 pinned to a time before the disk had any.</p>
+<h3 id="make-the-zfs-error-rules-fire">Make the ZFS error rules fire</h3>
+<p>No real pool has errors to read, so after a change to the pool status collector
+or to the ZFS error rules, make <code>ZfsDeviceErrors</code> and <code>ZfsDataErrors</code> fire on a
+file-backed scratch pool on a Proxmox node:</p>
+<div class="highlight"><pre><span></span><code>truncate<span class="w"> </span>-s<span class="w"> </span>1G<span class="w"> </span>/var/tmp/zfs-alert-test.img
+zpool<span class="w"> </span>create<span class="w"> </span>-o<span class="w"> </span><span class="nv">cachefile</span><span class="o">=</span>none<span class="w"> </span>-o<span class="w"> </span><span class="nv">failmode</span><span class="o">=</span><span class="k">continue</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-m<span class="w"> </span>/var/tmp/zfs-alert-test<span class="w"> </span>zfs-alert-test<span class="w"> </span>/var/tmp/zfs-alert-test.img
+dd<span class="w"> </span><span class="k">if</span><span class="o">=</span>/dev/urandom<span class="w"> </span><span class="nv">of</span><span class="o">=</span>/var/tmp/zfs-alert-test/fill.bin<span class="w"> </span><span class="nv">bs</span><span class="o">=</span>1M<span class="w"> </span><span class="nv">count</span><span class="o">=</span><span class="m">600</span>
+zpool<span class="w"> </span>sync<span class="w"> </span>zfs-alert-test
+dd<span class="w"> </span><span class="k">if</span><span class="o">=</span>/dev/urandom<span class="w"> </span><span class="nv">of</span><span class="o">=</span>/var/tmp/zfs-alert-test.img<span class="w"> </span><span class="nv">bs</span><span class="o">=</span>1M<span class="w"> </span><span class="nv">seek</span><span class="o">=</span><span class="m">400</span><span class="w"> </span><span class="nv">count</span><span class="o">=</span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="nv">conv</span><span class="o">=</span>notrunc
+zpool<span class="w"> </span>scrub<span class="w"> </span>-w<span class="w"> </span>zfs-alert-test
+systemctl<span class="w"> </span>start<span class="w"> </span>monitoring-zpool-status.service
+</code></pre></div>
+<p><code>cachefile=none</code> keeps the pool out of the next boot's import, and
+<code>failmode=continue</code> keeps commands from blocking if it faults. The second <code>dd</code>
+overwrites file data, away from the labels at both ends of the image, so the
+scrub counts checksum errors on the device and reports the file as damaged. Both
+alerts fire within a minute of the collector's run. They resolve once the pool
+is gone and the collector ran again:</p>
+<div class="highlight"><pre><span></span><code>zpool<span class="w"> </span>destroy<span class="w"> </span>zfs-alert-test
+rm<span class="w"> </span>/var/tmp/zfs-alert-test.img
+systemctl<span class="w"> </span>start<span class="w"> </span>monitoring-zpool-status.service
+</code></pre></div>
+<p>The Molecule fixture of the monitoring playbook holds the status that <code>zpool</code>
+prints for such a pool.</p>
 <h3 id="a-disk-without-smart-series">A disk without SMART series</h3>
 <p>The SMART collector of the Proxmox nodes (the <code>smartmon.sh</code> script of Debian's
 collectors package) lists the disks with <code>smartctl --scan-open</code>, and the SMART

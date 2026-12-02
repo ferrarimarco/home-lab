@@ -154,6 +154,40 @@ downtime section), remove the pin, set the real hold, and deploy again.
 `SmartDiskUnmonitored` was tested this way on 2026-11-18, the collector's series
 pinned to a time before the disk had any.
 
+### Make the ZFS error rules fire
+
+No real pool has errors to read, so after a change to the pool status collector
+or to the ZFS error rules, make `ZfsDeviceErrors` and `ZfsDataErrors` fire on a
+file-backed scratch pool on a Proxmox node:
+
+```shell
+truncate -s 1G /var/tmp/zfs-alert-test.img
+zpool create -o cachefile=none -o failmode=continue \
+  -m /var/tmp/zfs-alert-test zfs-alert-test /var/tmp/zfs-alert-test.img
+dd if=/dev/urandom of=/var/tmp/zfs-alert-test/fill.bin bs=1M count=600
+zpool sync zfs-alert-test
+dd if=/dev/urandom of=/var/tmp/zfs-alert-test.img bs=1M seek=400 count=4 \
+  conv=notrunc
+zpool scrub -w zfs-alert-test
+systemctl start monitoring-zpool-status.service
+```
+
+`cachefile=none` keeps the pool out of the next boot's import, and
+`failmode=continue` keeps commands from blocking if it faults. The second `dd`
+overwrites file data, away from the labels at both ends of the image, so the
+scrub counts checksum errors on the device and reports the file as damaged. Both
+alerts fire within a minute of the collector's run. They resolve once the pool
+is gone and the collector ran again:
+
+```shell
+zpool destroy zfs-alert-test
+rm /var/tmp/zfs-alert-test.img
+systemctl start monitoring-zpool-status.service
+```
+
+The Molecule fixture of the monitoring playbook holds the status that `zpool`
+prints for such a pool.
+
 ### A disk without SMART series
 
 The SMART collector of the Proxmox nodes (the `smartmon.sh` script of Debian's

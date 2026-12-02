@@ -792,16 +792,6 @@ reliability risks first, then security exposure, then automation):
   postfix and a notification target that does not use mail (a webhook to the
   Alertmanager), then send a test notification. Check with
   `journalctl -t postfix/smtp --since -30d | grep -c status=bounced` on a node.
-- **Roll out the ZFS error and scrub alerts (2026-12-01)**: the
-  [status table](./monitoring-alerting.md#implementation-status) of the alerting
-  spec has the state of the rollout. What remains, in order: a run where the
-  error rules must fire, on a file-backed scratch pool on pve1 that is
-  corrupted, scrubbed, and destroyed, which also gives a real
-  `zpool status --json` of a pool with errors to compare with the Molecule
-  fixture; a scrub of the three pools of pve2, which raise the two scrub alerts
-  until then ([§6.15](./monitoring-alerting.md#615-zfs-pools)); at pve2's next
-  boot, a check that the collector ran at boot and `NodeTextfileStale` stayed
-  quiet. Waits on: pve2 powered on, for the last two steps.
 - **A disabled stack leaves its service enabled (2026-11-08)**: the stacks that
   stop a service when their flag is off keep `enabled: true` on the service
   entry (the monitoring timers, Samba, the camera, the Argon case, the Sense
