@@ -54,6 +54,10 @@ if [ "${LINTER_CONTAINER_LINT_COMMIT_MESSAGE:-}" == "true" ]; then
   exit 0
 fi
 
+# The shape of the documentation sources is this repository's own rule, which
+# no linter in the container knows
+test/scripts/docs-shape-test.sh status-tables
+
 LINTER_CONTAINER_NAME="super-linter"
 exit_if_container_is_running "${LINTER_CONTAINER_NAME}" "lint run or linter shell"
 

@@ -2705,37 +2705,37 @@ Syncthing offsite transport depends on (§13).</p>
 <tr>
 <td style="text-align: left;"><strong>Syncthing Service (<code>nas-pve1</code>)</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Migrated: remote peer in sync over the tailnet, raspberrypi2 instance decommissioned (2026-10-06, §12.5).</td>
+<td style="text-align: left;">Runs on nas-pve1: the remote peer syncs over the tailnet, and the raspberrypi2 instance is decommissioned (§12.5).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Syncthing Storage (dataset, bind mounts)</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Dataset and bind mounts live on pve1; Terraform plans no changes (2026-09-29).</td>
+<td style="text-align: left;">Dataset and bind mounts live on pve1; Terraform plans no changes.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Tailscale Storage (state bind mount)</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">State dir and bind mount live on pve1; Terraform plans no changes (2026-10-03).</td>
+<td style="text-align: left;">State dir and bind mount live on pve1; Terraform plans no changes.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Tailscale Service (<code>nas-pve1</code>)</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Deployed and joined (2026-10-03); declarative key expiry is a readme todo.</td>
+<td style="text-align: left;">Deployed and joined; declarative key expiry is a readme todo.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>SMB Client Boot Ordering and Mount Guard</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>x-systemd.before</code> and <code>protect_mount_point</code> on the hl01 and raspberrypi2 entries (§10.3); applied on both hosts on 2026-10-19 (mount units ordered before Docker, mount points immutable, check run idempotent); reboot verified on 2026-10-22 (both shares mounted 24 s after <code>remote-fs.target</code> and 20 ms before Docker started); Molecule renders the ordering option only, since chattr is refused on the test container's overlay filesystem.</td>
+<td style="text-align: left;"><code>x-systemd.before</code> and <code>protect_mount_point</code> on the hl01 and raspberrypi2 entries (§10.3): the mount units are ordered before Docker and the mount points are immutable; on a reboot both shares were mounted 24 s after <code>remote-fs.target</code> and 20 ms before Docker started. Molecule renders the ordering option only, since chattr is refused on the test container's overlay filesystem.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>NAS Guest Startup Order (Terraform)</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>startup</code> block on both NAS container resources (§10.3); applied on both nodes on 2026-10-22 as an in-place update that left the containers running (<code>pct config</code> shows <code>startup: order=1,up=15</code> on both).</td>
+<td style="text-align: left;"><code>startup</code> block on both NAS container resources (§10.3): <code>pct config</code> shows <code>startup: order=1,up=15</code> on both, and applying it is an in-place update that leaves the containers running.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Compose Project Units and Mount Retry</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">One <code>docker-compose-up-&lt;project&gt;.service</code> per Compose project, wanted by the mount units of its <code>required_mount_paths</code>, plus the host-wide <code>mount-retry.timer</code> of the <code>setup_disks</code> role (§10.3); applied on both hosts on 2026-10-21 (every project unit ran successfully through the playbook, the timer fires every five minutes, the rules are loaded on both backends); Molecule renders and enables the units and starts the timer; on the hl01 reboot of 2026-10-22 every project unit ran after Docker and found its containers already started by dockerd, and the timer resumed at the next five-minute mark; the NAS-down path was drilled on hl01 on 2026-10-22 with the NAS blocked by a firewall rule (the mount unit failed by timeout, the retry runs failed by dependency without failing the project unit, and the run after the block was lifted mounted the share and started the eight stopped containers within 25 s).</td>
+<td style="text-align: left;">One <code>docker-compose-up-&lt;project&gt;.service</code> per Compose project, wanted by the mount units of its <code>required_mount_paths</code>, plus the host-wide <code>mount-retry.timer</code> of the <code>setup_disks</code> role (§10.3). Molecule renders and enables the units and starts the timer. The NAS-down path has been drilled on hl01: with the NAS blocked, the mount unit failed by timeout and the retry runs failed by dependency without failing the project unit; the run after the block was lifted mounted the share and started the eight stopped containers within 25 s.</td>
 </tr>
 </tbody>
 </table>

@@ -210,7 +210,8 @@ different command inside that environment instead.
   `Fully Implemented` status row; no todo item or sub-item over ten lines of its
   own text), then prints the word change of each changed source against the last
   commit, read from the working tree, other sessions' edits included.
-  `word-count` alone runs no check. No workflow runs the script yet.
+  `word-count` alone runs no check. The lint script and the documentation
+  workflow run the `status-tables` check.
 - `test/scripts/build-python-venv-test.sh [requirements file]`: runs the node
   role's `build-python-venv.sh` script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips

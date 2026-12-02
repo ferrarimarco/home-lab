@@ -2027,7 +2027,8 @@ different command inside that environment instead.</p>
   <code>Fully Implemented</code> status row; no todo item or sub-item over ten lines of its
   own text), then prints the word change of each changed source against the last
   commit, read from the working tree, other sessions' edits included.
-  <code>word-count</code> alone runs no check. No workflow runs the script yet.</li>
+  <code>word-count</code> alone runs no check. The lint script and the documentation
+  workflow run the <code>status-tables</code> check.</li>
 <li><code>test/scripts/build-python-venv-test.sh [requirements file]</code>: runs the node
   role's <code>build-python-venv.sh</code> script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips

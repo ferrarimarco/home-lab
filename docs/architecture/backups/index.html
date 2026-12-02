@@ -1845,12 +1845,12 @@
 <tr>
 <td style="text-align: left;"><strong>Workloads backup job</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Nightly <code>restic-backup-workloads</code> job of the backup role over the two state trees and the SSH identity of each Debian workload host (identity added 2026-11-09, applied on hl01 and raspberrypi2), seven daily snapshots. The single-flavour role (2026-10-31) runs on hl01 since 2026-11-04 and on raspberrypi2 since its re-image on 2026-11-08 (first native backup clean on both, first drill clean on hl01 on 2026-11-04 and on raspberrypi2 on 2026-11-13); raspberrypi2's Compose-era snapshot group was forgotten on 2026-11-09 (<a href="../#backup">rollout item</a>).</td>
+<td style="text-align: left;">Nightly <code>restic-backup-workloads</code> job of the backup role over the two state trees and the SSH identity of each Debian workload host, seven daily snapshots; it runs on hl01 and raspberrypi2.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Per-host repositories</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">One repository per host on the nas-pve1 <code>backups</code> share; initialized only by a dedicated role task, implicit initialization refused by the job. hl01's key was rewritten in place with the unquoted password on 2026-11-04, raspberrypi2's on 2026-11-08 before its re-image.</td>
+<td style="text-align: left;">One repository per host on the nas-pve1 <code>backups</code> share; initialized only by a dedicated role task, implicit initialization refused by the job.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Coverage declaration</strong></td>
@@ -1860,7 +1860,7 @@
 <tr>
 <td style="text-align: left;"><strong>Exporter per job</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">One exporter service per declared job, on every host, scraped through targets derived from the same declarations; applied on hl01 and pve1 on 2026-11-04, on raspberrypi2 on 2026-11-08, and on pve2 on 2026-11-16 (targets up).</td>
+<td style="text-align: left;">One exporter service per declared job, on every host, scraped through targets derived from the same declarations.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Structural and pack-data checks</strong></td>
@@ -1875,7 +1875,7 @@
 <tr>
 <td style="text-align: left;"><strong>NixOS state backup</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>restic-backup-nas-state</code> job of the backup role on pve1 (the three NAS state directories) and pve2 (the Samba state); applied on pve1 on 2026-10-27 with the former packaged-binary flavour and on 2026-11-04 with the single-flavour role (first backup and drill clean on both days, the former layout removed, exporter target up); applied on pve2 on 2026-11-16 (first backup and drill clean, exporter target up).</td>
+<td style="text-align: left;"><code>restic-backup-nas-state</code> job of the backup role on pve1 (the three NAS state directories) and pve2 (the Samba state).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Photo library backup job</strong></td>
@@ -1890,7 +1890,7 @@
 <tr>
 <td style="text-align: left;"><strong>Media manifest</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Nightly list of the files on the media share (path, size, modification time), written by the <code>media-manifest</code> stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and <code>MediaManifestShrunk</code> warns when the count falls below half. Applied on hl01 on 2026-11-18: the first run listed 705 files, and the snapshot taken after it holds the manifest.</td>
+<td style="text-align: left;">Nightly list of the files on the media share (path, size, modification time), written by the <code>media-manifest</code> stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and <code>MediaManifestShrunk</code> warns when the count falls below half.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Second copy of the repositories</strong></td>
@@ -1900,7 +1900,7 @@
 <tr>
 <td style="text-align: left;"><strong>Secret files backup</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>scripts/backup-secrets.sh</code> writes the gitignored secret files of the checkout to one restic repository per destination outside the lab, and restores each snapshot to compare it with the working copy; <code>test/scripts/backup-secrets-test.sh</code> covers it. First backup written and verified on 2026-11-20. The restore on a blank workstation has not been rehearsed end-to-end (<a href="../#backup">Backup</a> todo item).</td>
+<td style="text-align: left;"><code>scripts/backup-secrets.sh</code> writes the gitignored secret files of the checkout to one restic repository per destination outside the lab, and restores each snapshot to compare it with the working copy; <code>test/scripts/backup-secrets-test.sh</code> covers it. The restore on a blank workstation has not been rehearsed end-to-end (<a href="../#backup">Backup</a> todo item).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Automatic secret files backup</strong></td>
@@ -2068,9 +2068,10 @@ coverage.</p>
   were both implemented and rejected, the first as a second package manager with
   hashes to verify by hand on every bump, the second as state that drifts from
   the host's release. The job's snapshots carry the machine hostname; the
-  Compose job's carried a container hostname, so the repositories of hl01 and
-  raspberrypi2 keep a second snapshot group until the
-  <a href="../#backup">rollout item</a> forgets it.</li>
+  Compose job's carried a container hostname, and the second snapshot group that
+  this left in the repositories of hl01 and raspberrypi2 is forgotten, as the
+  <a href="../../guides/operations/backup/#forget-a-snapshot-group">backup guide</a>
+  describes.</li>
 <li><strong>State is backed up, machines are not</strong> (2026-10-10). Configuration is code
   on every host (Ansible for Debian, Nix for NixOS), so a host is rebuilt from
   Terraform, the playbooks or the flake, and a restic restore of its state;

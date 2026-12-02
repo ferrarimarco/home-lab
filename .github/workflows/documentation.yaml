@@ -12,12 +12,14 @@ on: # yamllint disable-line rule:truthy
       - "websites-src/home-lab-docs/**"
       - "config/mkdocs/home-lab-docs/**"
       - scripts/run-mkdocs.sh
+      - test/scripts/docs-shape-test.sh
   pull_request:
     paths:
       - ".github/workflows/documentation.yaml"
       - "websites-src/home-lab-docs/**"
       - "config/mkdocs/home-lab-docs/**"
       - scripts/run-mkdocs.sh
+      - test/scripts/docs-shape-test.sh
   workflow_dispatch: null
 
 permissions:
@@ -40,6 +42,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+      - name: Check the shape of the documentation sources
+        run: test/scripts/docs-shape-test.sh status-tables
       - name: Build the home-lab-docs site
         run: |
           scripts/run-mkdocs.sh "build" "home-lab-docs" "./websites-src/home-lab-docs" "./docs"
