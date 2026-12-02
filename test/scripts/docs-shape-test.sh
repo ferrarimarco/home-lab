@@ -22,8 +22,8 @@ TODO_LIST_PATH="${SPECIFICATIONS_PATH}/README.md"
 TODO_ITEM_MAX_LINES=10
 
 usage() {
-  echo "Usage: ${SCRIPT_BASENAME} [status-tables] [todo-items] [word-count]"
-  echo "Runs the named checks, or both when none is named, then prints the word change."
+  echo "Usage: ${SCRIPT_BASENAME} [status-tables] [index-statuses] [todo-items] [word-count]"
+  echo "Runs the named checks, or all of them when none is named, then prints the word change."
   echo "word-count names no check: alone, it prints the word change only."
 }
 
@@ -42,6 +42,72 @@ check_status_tables() {
     }
     END { exit failures > 0 }
   ' {} +
+}
+
+# The index states the overall status of each specification, which follows from
+# the rows of its status table: all implemented, all missing, or partial.
+check_index_statuses() {
+  echo "Checking that each status in the specs index follows from its specification's status table"
+  # shellcheck disable=SC2016 # The awk program is not a shell expansion
+  awk -F '|' -v index_path="${TODO_LIST_PATH}" '
+    function trim(s) {
+      gsub(/^[ *]+|[ *]+$/, "", s)
+      return s
+    }
+    FNR == 1 {
+      in_index = 0
+      in_table = 0
+      spec = FILENAME
+      sub(/.*\//, "", spec)
+      path[spec] = FILENAME
+    }
+    FILENAME == index_path {
+      if (/^## Specifications Directory Index/) { in_index = 1; next }
+      if (/^## /) in_index = 0
+      if (in_index && match($2, /\]\(\.\/[^)]+\)/)) {
+        target = substr($2, RSTART + 4, RLENGTH - 5)
+        index_status[target] = trim($(NF - 1))
+        index_line[target] = FNR
+      }
+      next
+    }
+    /^## Implementation Status/ { in_table = 1; has_table[spec] = 1; next }
+    /^## / { in_table = 0 }
+    in_table && /^\|/ {
+      status = trim($3)
+      if (status == "Status" || status ~ /^:?-+:?$/) next
+      rows[spec]++
+      if (status == "Fully Implemented") full[spec]++
+      else if (status == "Missing") missing[spec]++
+      else if (status != "Partially Implemented") {
+        printf "%s:%d: unknown status \"%s\"\n", FILENAME, FNR, status
+        failures++
+      }
+    }
+    END {
+      for (target in index_status) {
+        if (!(target in has_table)) {
+          printf "%s:%d: %s has no status table\n", index_path, index_line[target], target
+          failures++
+        }
+      }
+      for (spec in has_table) {
+        if (!(spec in index_status)) {
+          printf "%s: status table without a row in the index\n", path[spec]
+          failures++
+          continue
+        }
+        expected = "Partially Implemented"
+        if (full[spec] == rows[spec]) expected = "Fully Implemented"
+        if (missing[spec] == rows[spec]) expected = "Missing"
+        if (index_status[spec] != expected) {
+          printf "%s:%d: %s is \"%s\" in the index, \"%s\" by its status table\n", index_path, index_line[spec], spec, index_status[spec], expected
+          failures++
+        }
+      }
+      exit failures > 0
+    }
+  ' "${SPECIFICATIONS_PATH}"/*.md
 }
 
 # The limit applies to the text of each item and of each sub-item, sub-items
@@ -114,13 +180,14 @@ print_word_count() {
 cd "${REPOSITORY_ROOT_PATH}"
 
 if [ "$#" -eq 0 ]; then
-  set -- status-tables todo-items
+  set -- status-tables index-statuses todo-items
 fi
 
 FAILURES=0
 for CHECK in "$@"; do
   case "${CHECK}" in
   status-tables) check_status_tables || FAILURES=1 ;;
+  index-statuses) check_index_statuses || FAILURES=1 ;;
   todo-items) check_todo_items || FAILURES=1 ;;
   word-count) ;;
   *)

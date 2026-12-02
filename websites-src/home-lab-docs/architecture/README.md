@@ -352,16 +352,6 @@ reliability risks first, then security exposure, then automation):
   release, bundled in super-linter v9.0.0) rejects the `$/` form, so the audit
   is ignored in `config/lint/zizmor.yaml` (2026-10-18). Switch the call and drop
   the ignore once actionlint accepts the syntax.
-- **Publish the docs site from CI and check the specs index (2026-12-02)**:
-  GitHub Pages serves `docs/` from `master` (`gh api repos/{owner}/{repo}/pages`
-  shows the source), so every documentation change commits the built site, and
-  two sessions that change pages conflict in the search index. Steps: confirm in
-  GitHub's documentation that the site keeps its address under the custom domain
-  when the Pages source is a workflow; deploy the site as a Pages artifact from
-  the documentation workflow on pushes to `master`, with the pull request build
-  kept as a check; switch the source, remove `docs/` from Git, and shorten the
-  site guide and the project rules. Independently, check each index status
-  against its spec's table in `test/scripts/docs-shape-test.sh`.
 
 ### Host configuration
 

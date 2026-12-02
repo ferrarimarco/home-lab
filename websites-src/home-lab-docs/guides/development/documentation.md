@@ -14,7 +14,10 @@ holds the living design specifications that guide architectural, testing, and
 deployment choices before code is modified. Its entry page is the global index:
 a table outlining the scope and the overall **Current Implementation Status** of
 each specification. Whenever a specification's status table changes, update that
-column for the specification.
+column for the specification: `Fully Implemented` when every row of the table
+is, `Missing` when every row is, and `Partially Implemented` otherwise.
+`test/scripts/docs-shape-test.sh` fails on an index status that differs, on a
+status table without an index row, and on an index row without a status table.
 
 Every specification carries an **Implementation Status** table right beneath its
 title (create it when a specification lacks one), with one row per component the
@@ -26,7 +29,8 @@ component is and where the specification describes it, plus an undated caveat
 for what a real host has not run yet (for example "not yet applied on node B"),
 removed once the deployment is verified. A verified deployment leaves no record
 in the table: the host's state is the evidence, and
-`test/scripts/docs-shape-test.sh` fails on a dated `Fully Implemented` row.
+`test/scripts/docs-shape-test.sh` fails on a dated `Fully Implemented` row and
+on a status outside the three.
 
 As soon as a change is tested and complete, or a logical sub-task is finished,
 update the `Status` and `Details` fields of the modified components (for example

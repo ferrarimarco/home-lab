@@ -225,14 +225,15 @@ different command inside that environment instead.
     synthetic alert on a replica does, as the
     [monitoring guide](../operations/monitoring.md) describes.
 
-- `test/scripts/docs-shape-test.sh [status-tables] [todo-items] [word-count]`:
+- `test/scripts/docs-shape-test.sh [status-tables] [index-statuses] [todo-items] [word-count]`:
   runs the named checks of the [documentation guide](./documentation.md) on the
-  documentation sources, or both when none is named (no dated
-  `Fully Implemented` status row; no todo item or sub-item over ten lines of its
-  own text), then prints the word change of each changed source against the last
-  commit, read from the working tree, other sessions' edits included.
+  documentation sources, or all of them when none is named (no dated
+  `Fully Implemented` status row; each status in the specs index follows from
+  its specification's status table; no todo item or sub-item over ten lines of
+  its own text), then prints the word change of each changed source against the
+  last commit, read from the working tree, other sessions' edits included.
   `word-count` alone runs no check. The lint script and the documentation
-  workflow run both checks.
+  workflow run all the checks.
 - `test/scripts/build-python-venv-test.sh [requirements file]`: runs the node
   role's `build-python-venv.sh` script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips
