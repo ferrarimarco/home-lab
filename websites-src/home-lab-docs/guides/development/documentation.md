@@ -21,18 +21,19 @@ title (create it when a specification lacks one), with one row per component the
 specification defines and a status of `Fully Implemented`,
 `Partially Implemented`, or `Missing`. A component is `Fully Implemented` only
 when it passes its tests or builds cleanly in CI. The **Status** column tracks
-implementation alone: when code is implemented but not yet applied to the real
-environment, record the pending deployment as a caveat in the **Details** column
-(for example "not yet applied", "applied on node A; node B not yet run") and
-remove it once the deployment is verified, instead of adding deployment values
-to the Status column.
+implementation alone. The **Details** column says in a sentence what the
+component is and where the specification describes it, plus an undated caveat
+for what a real host has not run yet (for example "not yet applied on node B"),
+removed once the deployment is verified. A verified deployment leaves no record
+in the table: the host's state is the evidence, and
+`test/scripts/docs-shape-test.sh` fails on a dated `Fully Implemented` row.
 
 As soon as a change is tested and complete, or a logical sub-task is finished,
-update the `Status` and `Details` fields of the modified components with
-precise, objective details (for example "MAC declared in Terraform; awaiting
-test verification"), then update the global index, so the specifications and the
-code do not drift apart. A landed step also closes or updates the todo items and
-rows that awaited it, as the todo list guide describes under "Completing items".
+update the `Status` and `Details` fields of the modified components (for example
+"MAC declared in Terraform; awaiting test verification"), then update the global
+index, so the specifications and the code do not drift apart. A landed step also
+closes or updates the todo items and rows that awaited it, as the todo list
+guide describes under "Completing items".
 
 ## The todo list
 
@@ -59,26 +60,36 @@ candidates, references) sit beside the specifications with no status table and
 no row in the specifications index table, and the index lists them.
 Forward-looking material, intentions included, goes in the todo list of the
 index, not in a page that reads as a description of the lab; procedures go in
-the guides.
+the guides. How a component or a page reached its current state (a verified
+rollout, a review round, the incident behind a rule) stays in the Git history,
+and an investigation worth keeping is a dated note in the
+[archive](../../archive/README.md).
 
 Reusable operational and development knowledge (commands, invocation patterns,
 troubleshooting workflows, verification recipes) belongs in the guides, the
 pages under `websites-src/home-lab-docs/guides/`, not in the agent instructions
 file, which carries rules and pointers only. When a task produces such
-knowledge, record the substance in the relevant guide, creating one if needed.
-Each fact has one home: a new page links to where a fact already lives (the
-backups specification holds the verification matrix, the operations guide the
-recipes) instead of restating it, and overlap between pages is removed rather
-than reworded. The one summary a specification may keep of a guide's procedure
-is its workflow list (the step order, no commands): when the guide's steps or
-their order change, update that list in the same edit.
+knowledge, record the substance in the relevant guide, creating one if needed:
+an entry is the action, its command, and one reason clause. Each fact has one
+home: a new page links to where a fact already lives (the backups specification
+holds the verification matrix, the operations guide the recipes) instead of
+restating it, and overlap between pages is removed rather than reworded. The one
+summary a specification may keep of a guide's procedure is its workflow list
+(the step order, no commands): when the guide's steps or their order change,
+update that list in the same edit.
 
 ## Style
 
 The global agent instructions carry the Markdown rules that apply everywhere
 (prose wrapped at 80 columns, no horizontal rules, no trailing punctuation in
-headings, no numbered headings). Two rules are specific to this site:
+headings, no numbered headings). These rules are specific to this site:
 
+- Write what is and what to do, in the present tense. A date appears only where
+  it is the fact: a measurement, a release identifier, the title of a todo item,
+  an archive note.
+- Replace text instead of appending to it: an edit that adds a paragraph looks
+  for the one it supersedes. `test/scripts/docs-shape-test.sh word-count` prints
+  the word change of each changed source against the last commit.
 - Format file references as Markdown links with relative paths (for example
   `[README.md](./README.md)`), so that they are navigable from the site.
 - Do not put private or personal identifiers (people's names, personal directory

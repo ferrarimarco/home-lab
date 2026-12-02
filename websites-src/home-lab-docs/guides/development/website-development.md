@@ -39,7 +39,14 @@ committing:
     verdict.
 
 4. Commit the source changes together with the regenerated `docs/` output, so
-   the published site never drifts from its sources.
+   the published site never drifts from its sources. The proposal states the
+   word change that `test/scripts/docs-shape-test.sh word-count` prints for its
+   files.
+
+MkDocs dates every sitemap entry with the day of the build. The build script
+reverts a build whose only change is the sitemap; when a page changed too, the
+first build of a day rewrites every `lastmod` line of `docs/sitemap.xml` and its
+compressed copy: commit them with the change.
 
 New pages don't need navigation configuration: MkDocs generates the navigation
 from the directory tree, which is why adding a page changes the rendered

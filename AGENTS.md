@@ -24,9 +24,16 @@ describes, never in this file.
   of restating it, and keep a procedure in one place. The agent memory store
   holds only what the repository cannot: workstation facts and private
   identifiers, each behind a one-line index entry.
+- **Pages state what is, not how it got there**, as the
+  [documentation guide](./websites-src/home-lab-docs/guides/development/documentation.md)
+  describes: no record of a verified rollout, no incident narrative, and a date
+  only where it is the fact. A review of a documentation change reports restated
+  or historical text as a finding, and its commit proposal states the word
+  change that `test/scripts/docs-shape-test.sh word-count` prints for its files.
 - **Markdown:** file references are relative Markdown links, and committed
-  documentation carries no private identifiers; the global instructions carry
-  the other style rules.
+  documentation carries no private identifiers: before editing a page on a topic
+  that a line of the memory index marks as private, read that memory. The global
+  instructions carry the other style rules.
 - **Rebuild the docs site after editing `websites-src/`** with
   `scripts/run-mkdocs.sh` and commit the regenerated `docs/` output with its
   sources, following the format, build, lint, commit pipeline of the

@@ -1832,9 +1832,15 @@ verdict.</p>
 </li>
 <li>
 <p>Commit the source changes together with the regenerated <code>docs/</code> output, so
-   the published site never drifts from its sources.</p>
+   the published site never drifts from its sources. The proposal states the
+   word change that <code>test/scripts/docs-shape-test.sh word-count</code> prints for its
+   files.</p>
 </li>
 </ol>
+<p>MkDocs dates every sitemap entry with the day of the build. The build script
+reverts a build whose only change is the sitemap; when a page changed too, the
+first build of a day rewrites every <code>lastmod</code> line of <code>docs/sitemap.xml</code> and its
+compressed copy: commit them with the change.</p>
 <p>New pages don't need navigation configuration: MkDocs generates the navigation
 from the directory tree, which is why adding a page changes the rendered
 navigation of every existing page in <code>docs/</code>.</p>

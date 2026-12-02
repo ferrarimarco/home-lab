@@ -41,9 +41,10 @@ An item is work with a next step, and reads as one:
   describes.
 - Evidence and narrative (an incident chronology, measurements, the alternatives
   weighed, the design of a postponed attempt) live in the page that owns them, a
-  guide, an archive note, or the specification, and the item links to them. An
-  item that grows past ten lines or so is carrying narrative that belongs in
-  such a page.
+  guide, an archive note, or the specification, and the item links to them. The
+  text of an item, and of each sub-item, stays within ten lines, sub-items not
+  counted, which `test/scripts/docs-shape-test.sh` checks: a longer one is
+  carrying narrative that belongs in such a page.
 - The state of a rollout goes in the Details column of the specification's
   status table, not in the item.
 - An item does not restate a fact that the code or another page holds and that
@@ -93,8 +94,7 @@ the page that owns it, or moved to an item of its own. In every case:
   that referenced it.
 - A verified change sometimes completes items as a side effect (for example, a
   rollout that also deploys an integration an item was waiting on): close those
-  items in the same pass and mention them in the commit message, so the list
-  does not drift.
+  items in the same pass, so the list does not drift.
 - Search the specifications, the guides, and this list for the words that
   described the step as pending (`until the <event>`,
   `once the <component> exists`, `Depends on:` or `Waits on: the <event>`, the

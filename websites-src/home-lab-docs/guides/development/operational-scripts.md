@@ -204,6 +204,13 @@ different command inside that environment instead.
       extrapolation is capped at zero) while one that steps from a non-zero
       baseline renders a long float: start such counters at 0, or keep `$value`
       out of the assertion.
+- `test/scripts/docs-shape-test.sh [status-tables] [todo-items] [word-count]`:
+  runs the named checks of the [documentation guide](./documentation.md) on the
+  documentation sources, or both when none is named (no dated
+  `Fully Implemented` status row; no todo item or sub-item over ten lines of its
+  own text), then prints the word change of each changed source against the last
+  commit, read from the working tree, other sessions' edits included.
+  `word-count` alone runs no check. No workflow runs the script yet.
 - `test/scripts/build-python-venv-test.sh [requirements file]`: runs the node
   role's `build-python-venv.sh` script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips
