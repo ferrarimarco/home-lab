@@ -11,6 +11,7 @@ on: # yamllint disable-line rule:truthy
       - ".github/workflows/documentation.yaml"
       - "websites-src/home-lab-docs/**"
       - "config/mkdocs/home-lab-docs/**"
+      - scripts/common.sh
       - scripts/run-mkdocs.sh
       - test/scripts/docs-shape-test.sh
   pull_request:
@@ -18,6 +19,7 @@ on: # yamllint disable-line rule:truthy
       - ".github/workflows/documentation.yaml"
       - "websites-src/home-lab-docs/**"
       - "config/mkdocs/home-lab-docs/**"
+      - scripts/common.sh
       - scripts/run-mkdocs.sh
       - test/scripts/docs-shape-test.sh
   workflow_dispatch: null
@@ -26,35 +28,48 @@ permissions:
   contents: read
 
 jobs:
-  build-push-documentation-site:
-    permissions:
-      # To commit the newly built documentation site
-      contents: write
+  build-documentation-site:
     concurrency:
       # Ref: https://docs.github.com/en/actions/learn-github-actions/contexts#github-context
       # github.head_ref: head_ref or source branch of the pull request
       # github.ref: ref of the branch that triggered the workflow
-      group: ${{ github.workflow }}-build-push-home-lab-docs-site-${{ github.event.pull_request.head.ref || github.head_ref || github.ref }}-${{ github.event_name }}
+      group: ${{ github.workflow }}-build-home-lab-docs-site-${{ github.event.pull_request.head.ref || github.head_ref || github.ref }}-${{ github.event_name }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the current repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Check the shape of the documentation sources
         run: test/scripts/docs-shape-test.sh
       - name: Build the home-lab-docs site
         run: |
           scripts/run-mkdocs.sh "build" "home-lab-docs" "./websites-src/home-lab-docs" "./docs"
-      - name: Commit and push updates to the home-lab-docs site
-        if: >
-          github.event.pull_request.user.login != 'dependabot[bot]' &&
-          github.event_name == 'pull_request' &&
-          github.ref_name != github.event.repository.default_branch
-        uses: stefanzweifel/git-auto-commit-action@v7.2.0
+      - name: Upload the home-lab-docs site as a GitHub Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          branch: "${{ github.event.pull_request.head.ref || github.head_ref || github.ref }}"
-          commit_message: "chore: update home-lab-docs site"
-          commit_user_name: github-actions[bot]
-          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          path: docs
+
+  # The github-pages environment accepts deployments from the default branch
+  # only
+  deploy-documentation-site:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build-documentation-site
+    permissions:
+      pages: write
+      # To prove to GitHub Pages that the deployment comes from this workflow
+      id-token: write
+    concurrency:
+      # A deployment in progress finishes before the next one starts
+      group: ${{ github.workflow }}-deploy-home-lab-docs-site
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy the home-lab-docs site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

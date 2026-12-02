@@ -20,7 +20,6 @@ rules:
       - build-firmware-images.yaml
       - build-mkdocs-site.yaml
       - dependency-review.yaml
-      - documentation.yaml
       - lint.yaml
       - renovate.yaml
       - scorecard.yaml
