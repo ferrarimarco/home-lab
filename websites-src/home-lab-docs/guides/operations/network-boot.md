@@ -10,8 +10,8 @@ this page holds the commands.
 ## Start and stop a rescue
 
 A host network-boots only while its toggle on hl02 is started. Starting it
-copies the payload's root tree into the host's export (19 seconds for the 1.9 GB
-tree of Raspberry Pi OS Lite on hl02) and publishes the host's boot files:
+copies the payload's root tree into the host's export and publishes the host's
+boot files:
 
 ```shell
 sudo systemctl start netboot-rescue@raspberrypi2
@@ -83,12 +83,11 @@ answers ping but never mounts its root (SSH refused, no mount request in hl02's
 a USB device that failed its cold-start enumeration: the bootloader hangs when
 it initializes USB after the network stage and the kernel hangs in
 `async_synchronize_full` waiting for the device probe, while warm reboots work
-because the devices are already initialized. On 2026-11-07 the device was a
-Coral USB accelerator on raspberrypi2's hub; unplugging everything but the boot
-disk, then adding the devices back one at a time with the Pi powered off, finds
-it. Never plug a hub into a running Raspberry Pi 4 whose boot disk is a
-bus-powered USB device: the power dip resets the disk and the root filesystem
-goes read-only.
+because the devices are already initialized. Unplug everything but the boot
+disk, then add the devices back one at a time with the Pi powered off, to find
+it (on raspberrypi2, a Coral USB accelerator on the hub). Never plug a hub into
+a running Raspberry Pi 4 whose boot disk is a bus-powered USB device: the power
+dip resets the disk and the root filesystem goes read-only.
 
 ## Read the server's state
 
@@ -174,22 +173,24 @@ check fails:
 
 ## Re-image a Raspberry Pi
 
-The workflow of the specification, with the commands of the raspberrypi2
-re-image of 2026-11-08 (about three hours with the services down, two of them
-spent on the boot failures of the SSD bridge described below). Every playbook
-run is limited to the host, and every apply is preceded by a check run; the
-first check runs on a fresh system hit two limits of check mode, which the real
-runs do not have: the repository module needs `python3-debian` on the host to
-predict anything (install it by hand first), and the Docker role's packages look
+The workflow of the specification, with its commands. The re-image of
+raspberrypi2 had the services down for about three hours, two of them spent on
+the cold-start failures of its SSD bridge, which the
+[stability notes](../../archive/raspberrypi2-stability-issues.md) describe.
+Every playbook run is limited to the host, and every apply is preceded by a
+check run. On a fresh system, check mode has two limits that the real runs do
+not have: the repository module needs `python3-debian` on the host to predict
+anything (install it by hand first), and the Docker role's packages look
 unavailable until its repository exists.
 
 1. Silence the host for four hours: its instance, the probes of its targets
    (`alertname=~"Blackbox.*ProbeFailed"` with the instance pattern), the backup
    coverage alert by its `host` label, and the replica-pair alerts.
-2. Stop the stateful projects and the backup exporter with
-   `docker compose --file <compose file> stop`, run the backup unit once
-   (`systemctl start restic-backup-workloads.service`, which also runs the
-   repository check), and record the snapshot ID from its journal.
+2. Stop the stateful projects with `docker compose --file <compose file> stop`
+   and the backup exporter with
+   `systemctl stop restic-backup-workloads-restic-exporter.service`, run the
+   backup unit once (`systemctl start restic-backup-workloads.service`, which
+   also runs the repository check), and record the snapshot ID from its journal.
 3. When the repository key still holds the quoted password of the former Compose
    job, rewrite it before the flash, while that container can still open the
    repository: `restic key passwd --new-password-file` through the job container
@@ -199,7 +200,8 @@ unavailable until its repository exists.
 4. Start the toggle, reboot into the rescue, and run the flash script with the
    image hl02 serves, its checksum, the disk by its stable ID, and the installed
    seed URL (`http://10.0.0.5/installed/<hostname>/`); the confirmation token
-   can be piped in. Then stop the toggle and reboot. The flash script writes the
+   can be piped in; the script verified and wrote the image in 81 seconds on
+   raspberrypi2. Then stop the toggle and reboot. The flash script writes the
    SSH switch file beside the seed; without it the image boots with sshd
    disabled.
 5. The new system answers SSH as `pi` with the bootstrap key after cloud-init's

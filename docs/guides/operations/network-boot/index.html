@@ -1872,8 +1872,8 @@ pin. The design, the trees, and the toggle semantics are in the specification;
 this page holds the commands.</p>
 <h2 id="start-and-stop-a-rescue">Start and stop a rescue</h2>
 <p>A host network-boots only while its toggle on hl02 is started. Starting it
-copies the payload's root tree into the host's export (19 seconds for the 1.9 GB
-tree of Raspberry Pi OS Lite on hl02) and publishes the host's boot files:</p>
+copies the payload's root tree into the host's export and publishes the host's
+boot files:</p>
 <div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>systemctl<span class="w"> </span>start<span class="w"> </span>netboot-rescue@raspberrypi2
 </code></pre></div>
 <p>The host boots the payload on its next reboot or power cycle, and keeps doing so
@@ -1929,12 +1929,11 @@ answers ping but never mounts its root (SSH refused, no mount request in hl02's
 a USB device that failed its cold-start enumeration: the bootloader hangs when
 it initializes USB after the network stage and the kernel hangs in
 <code>async_synchronize_full</code> waiting for the device probe, while warm reboots work
-because the devices are already initialized. On 2026-11-07 the device was a
-Coral USB accelerator on raspberrypi2's hub; unplugging everything but the boot
-disk, then adding the devices back one at a time with the Pi powered off, finds
-it. Never plug a hub into a running Raspberry Pi 4 whose boot disk is a
-bus-powered USB device: the power dip resets the disk and the root filesystem
-goes read-only.</p>
+because the devices are already initialized. Unplug everything but the boot
+disk, then add the devices back one at a time with the Pi powered off, to find
+it (on raspberrypi2, a Coral USB accelerator on the hub). Never plug a hub into
+a running Raspberry Pi 4 whose boot disk is a bus-powered USB device: the power
+dip resets the disk and the root filesystem goes read-only.</p>
 <h2 id="read-the-servers-state">Read the server's state</h2>
 <p>On hl02, all read-only:</p>
 <ul>
@@ -2009,22 +2008,24 @@ before the reboot.</p>
 </li>
 </ol>
 <h2 id="re-image-a-raspberry-pi">Re-image a Raspberry Pi</h2>
-<p>The workflow of the specification, with the commands of the raspberrypi2
-re-image of 2026-11-08 (about three hours with the services down, two of them
-spent on the boot failures of the SSD bridge described below). Every playbook
-run is limited to the host, and every apply is preceded by a check run; the
-first check runs on a fresh system hit two limits of check mode, which the real
-runs do not have: the repository module needs <code>python3-debian</code> on the host to
-predict anything (install it by hand first), and the Docker role's packages look
+<p>The workflow of the specification, with its commands. The re-image of
+raspberrypi2 had the services down for about three hours, two of them spent on
+the cold-start failures of its SSD bridge, which the
+<a href="../../../archive/raspberrypi2-stability-issues/">stability notes</a> describe.
+Every playbook run is limited to the host, and every apply is preceded by a
+check run. On a fresh system, check mode has two limits that the real runs do
+not have: the repository module needs <code>python3-debian</code> on the host to predict
+anything (install it by hand first), and the Docker role's packages look
 unavailable until its repository exists.</p>
 <ol>
 <li>Silence the host for four hours: its instance, the probes of its targets
    (<code>alertname=~"Blackbox.*ProbeFailed"</code> with the instance pattern), the backup
    coverage alert by its <code>host</code> label, and the replica-pair alerts.</li>
-<li>Stop the stateful projects and the backup exporter with
-   <code>docker compose --file &lt;compose file&gt; stop</code>, run the backup unit once
-   (<code>systemctl start restic-backup-workloads.service</code>, which also runs the
-   repository check), and record the snapshot ID from its journal.</li>
+<li>Stop the stateful projects with <code>docker compose --file &lt;compose file&gt; stop</code>
+   and the backup exporter with
+   <code>systemctl stop restic-backup-workloads-restic-exporter.service</code>, run the
+   backup unit once (<code>systemctl start restic-backup-workloads.service</code>, which
+   also runs the repository check), and record the snapshot ID from its journal.</li>
 <li>When the repository key still holds the quoted password of the former Compose
    job, rewrite it before the flash, while that container can still open the
    repository: <code>restic key passwd --new-password-file</code> through the job container
@@ -2034,7 +2035,8 @@ unavailable until its repository exists.</p>
 <li>Start the toggle, reboot into the rescue, and run the flash script with the
    image hl02 serves, its checksum, the disk by its stable ID, and the installed
    seed URL (<code>http://10.0.0.5/installed/&lt;hostname&gt;/</code>); the confirmation token
-   can be piped in. Then stop the toggle and reboot. The flash script writes the
+   can be piped in; the script verified and wrote the image in 81 seconds on
+   raspberrypi2. Then stop the toggle and reboot. The flash script writes the
    SSH switch file beside the seed; without it the image boots with sshd
    disabled.</li>
 <li>The new system answers SSH as <code>pi</code> with the bootstrap key after cloud-init's

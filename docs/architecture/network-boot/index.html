@@ -2097,17 +2097,17 @@
 <tr>
 <td style="text-align: left;"><strong><code>netboot-server</code> Nix role on hl02</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Trees, per-host toggle, proxy DHCP and TFTP (dnsmasq), NFSv3 exports with the rescue seed on the export's boot directory, HTTP images and installed seeds, firewall; the hl02 integration test passes; applied on hl02 on 2026-11-05 and exercised by the dry rescue of 2026-11-07; the seed placement fix of that day applied on 2026-11-07, and the old <code>seeds/</code> directory under the HTTP root, which tmpfiles does not clean up for a dropped rule, removed by hand on 2026-11-08.</td>
+<td style="text-align: left;">Trees, per-host toggle, proxy DHCP and TFTP (dnsmasq), NFSv3 exports with the rescue seed on the export's boot directory, HTTP images and installed seeds, firewall; the hl02 integration test covers it.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Server address reservation</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">hl02 is reserved at <code>10.0.0.5</code> on the gateway, rendered from the inventory by the <code>gateway-dnsmasq</code> playbook (applied and verified 2026-10-28; no CI test covers the playbook).</td>
+<td style="text-align: left;">hl02 is reserved at <code>10.0.0.5</code> on the gateway, rendered from the inventory by the <code>gateway-dnsmasq</code> playbook, which no CI test covers.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Raspberry Pi boot path</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Proxy DHCP answer, per-host TFTP directory, rendered boot configuration, covered by the test; the EEPROM configuration declared in the inventory, asserted by the node role (no CI test covers the assertion, the Molecule instance not being a Raspberry Pi), applied on raspberrypi2 on 2026-11-07 and verified by the dry rescue: network boot with the toggle started, fall-through to the SSD within 20 seconds with it stopped, on warm reboots and cold starts.</td>
+<td style="text-align: left;">Proxy DHCP answer, per-host TFTP directory, rendered boot configuration, covered by the test; the EEPROM configuration declared in the inventory and asserted by the node role (no CI test covers the assertion: the Molecule instance is not a Raspberry Pi).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>x86 PXE boot path</strong></td>
@@ -2117,22 +2117,22 @@
 <tr>
 <td style="text-align: left;"><strong>Raspberry Pi OS Lite payload</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">The 2026-10-06 Trixie release pinned, fetched and unpacked at runtime, per-host export with the fstab rewritten, the seed on its boot directory and the root-growing unit masked; booted by raspberrypi2 in the dry rescue of 2026-11-07 (NFS root, SSD visible and untouched; the seed was applied once placed on the export's boot directory by hand, which the fix of that day codifies); the test covers the path with a mock image, not the boot.</td>
+<td style="text-align: left;">The pinned Trixie release, fetched and unpacked at runtime, per-host export with the fstab rewritten, the seed on its boot directory and the root-growing unit masked; the test covers the path with a mock image, not the boot.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Flash workflow</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;"><code>flash-os</code> delivered through the rescue seed; run on raspberrypi2 on 2026-11-08 (image verified and written in 81 seconds, seed placed, the system booted and was provisioned from it). The SSH switch file was added that day, after that flash booted with sshd disabled and was repaired through the rescue, and has not yet run against a disk.</td>
+<td style="text-align: left;"><code>flash-os</code> delivered through the rescue seed. The SSH switch file it writes has not yet run against a disk.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Raspberry Pi re-provisioning</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">raspberrypi2 re-imaged to Trixie on 2026-11-08 through the workflow below (backup, key rewrite, flash, bootstrap to node role, restore of the two stateful stacks, manual follow-ups), the procedure in the network boot guide; the role fixes the first run needed (the shutdown hook directory, the serial port command) landed the same day.</td>
+<td style="text-align: left;">The workflow below, with its commands in the network boot guide.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Monitoring</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
-<td style="text-align: left;">Unit states through the node exporter's systemd collector, the lingering-rescue rule, and the HTTP and NFS probes; the rule tests and the hl02 check pass; applied on 2026-11-06; the rule rewritten on 2026-11-07 after it fired falsely for a stopped toggle, applied on both replicas the same day and seen clearing the false alert.</td>
+<td style="text-align: left;">Unit states through the node exporter's systemd collector, the lingering-rescue rule, and the HTTP and NFS probes; the rule tests and the hl02 check cover them.</td>
 </tr>
 </tbody>
 </table>
@@ -2142,12 +2142,11 @@ or for re-provisioning, with normal boot from the host's own disk as the
 default. A host network-boots only while its toggle on the server is started, so
 a host whose operating system is dead is rescued from hl02 without a physical
 visit, and re-provisioning needs no flashing station.</p>
-<p>The first consumer is raspberrypi2, whose Debian 11 installation is past end of
-life and which the archived
-<a href="../../archive/raspberrypi2-stability-issues/">stability notes</a> recommend
-re-imaging rather than upgrading in place. The target is the Lite (no desktop)
-64-bit release of Raspberry Pi OS. The Proxmox nodes are the next candidates,
-through a PXE path that is designed for but deferred.</p>
+<p>The first consumer is the re-provisioning of raspberrypi2 to the Lite (no
+desktop) 64-bit release of Raspberry Pi OS, which the archived
+<a href="../../archive/raspberrypi2-stability-issues/">stability notes</a> recommend over an
+in-place upgrade. The Proxmox nodes are the next candidates, through a PXE path
+that is designed for but deferred.</p>
 <h2 id="rationale">Rationale</h2>
 <p>The decision whether a host boots from the network or from its disk belongs on
 the server, not in the host: a host-side switch (a boot order flipped from the
@@ -2164,11 +2163,11 @@ built for a foreign architecture.</p>
 <li><strong>Boot disk first with the network as fallback.</strong> The fallback triggers only
   when the bootloader finds no bootable firmware. The failure raspberrypi2
   actually has, a root filesystem stall after the firmware stage, would not fall
-  through. Rejected on 2026-10-08.</li>
+  through.</li>
 <li><strong>A NixOS netboot payload for the Raspberry Pi hosts.</strong> An aarch64 artifact in
   a lab whose builders are x86_64: it needs a remote builder (the host being
   rescued) or emulation, plus a release pipeline, because hl02 builds its own
-  configuration through comin on two cores. Rejected on 2026-10-08.</li>
+  configuration through comin on two cores.</li>
 <li><strong>Resident rescue SD card.</strong> Written by hand, ages outside version control,
   and the first insertion needs the host's case opened. Kept only as the
   recovery path for a host whose EEPROM configuration is lost.</li>
@@ -2176,8 +2175,8 @@ built for a foreign architecture.</p>
   can take the TFTP server from its EEPROM instead of from DHCP, which leaves no
   DHCP footprint on the LAN. It bakes the server's address into every client, to
   be edited from a running system on each Pi if it ever changes, and the x86
-  path needs a proxy DHCP responder anyway. Rejected on 2026-11-05 for the
-  proxy, which the vendor's own network boot tutorial uses.</li>
+  path needs a proxy DHCP responder anyway. Rejected for the proxy, which the
+  vendor's own network boot tutorial uses.</li>
 <li><strong>HTTP boot for the Raspberry Pi hosts.</strong> Requires the boot image to be signed
   with a key stored in the EEPROM, which a public bootloader update erases;
   raspberrypi2 keeps bootloader self-update enabled.</li>
@@ -2321,23 +2320,20 @@ included; scoped runs of other stacks are unaffected. Applying it stays a manual
 step with the vendor's tooling and a reboot, which the
 <a href="../../guides/operations/network-boot/">network boot guide</a> describes. The tool
 patches a bootloader image and, without an explicit one, takes the newest image
-of its own package, so the image of the installed release is passed: on
-raspberrypi2 the Debian 11 package stops at the January 2023 image while the
-EEPROM runs the 2026-09-23 release (read on 2026-11-06), and the default would
-downgrade it.</p>
+of its own package, so the image of the installed release is passed: a package
+older than the installed bootloader would downgrade it.</p>
 <p>Bootloader releases are not this service's job: they come from the operating
 system's <code>rpi-eeprom</code> package. Its boot-time update service
 (<code>rpi-eeprom-update -s -a</code>) flashes the default channel's image, preserving the
 EEPROM configuration, only onto a bootloader older than the minimum the package
 sets (<code>BOOTLOADER_AUTO_UPDATE_MIN_VERSION</code>, a release of May 2025 for this board
 in rpi-eeprom 28.38): above it the service logs that it skips the upgrade, and
-the tool goes on reporting the newer image as available. raspberrypi2 runs the
-2026-09-23 release and kept it through two reboots with the 2026-10-30 image
-available (2026-11-26). A newer release is installed by hand, with
-<code>sudo rpi-eeprom-update -a</code> and a reboot: without the <code>-s</code> option the tool does
-not apply the minimum. The node role's assertion then shows whether the
-configuration came through, and the network boot guide has the procedure that
-applies it again. Network boot needs no newer release than the one installed.</p>
+the tool goes on reporting the newer image as available. A newer release is
+installed by hand, with <code>sudo rpi-eeprom-update -a</code> and a reboot: without the
+<code>-s</code> option the tool does not apply the minimum. The node role's assertion then
+shows whether the configuration came through, and the network boot guide has the
+procedure that applies it again. Network boot needs no newer release than the
+one installed.</p>
 <table>
 <thead>
 <tr>
@@ -2372,15 +2368,10 @@ seconds, and the kernel's own DHCP follows 20 seconds after the attempt; the
 timeout only matters while hl02 is down, when the router still answers the
 discover at once and the bootloader waits for the vendor option that never
 comes.</p>
-<p>The dry rescue of 2026-11-07 measured the path on raspberrypi2: 19 seconds for
-the toggle start on hl02 (the copy of the 1.9 GB root tree, the export, the boot
-files), 72 seconds from power-on to the rescue system answering SSH, and 43
-seconds from the reboot command on the rescue system to the installed system
-answering SSH from its SSD. It also found that a USB device that fails its
-cold-start enumeration (a Coral USB accelerator on a hub) hangs the bootloader
-after the network stage and hangs the rescue kernel before the NFS mount, while
-warm reboots work: the
-<a href="../../guides/operations/network-boot/">network boot guide</a> has the symptoms.</p>
+<p>Measured on raspberrypi2 (2026-11-07): 19 seconds for the toggle start on hl02
+(the copy of the 1.9 GB root tree, the export, the boot files), 72 seconds from
+power-on to the rescue system answering SSH, and 43 seconds from the reboot
+command on the rescue system to the installed system answering SSH from its SSD.</p>
 <h3 id="x86-pxe-deferred">x86 PXE (deferred)</h3>
 <p>An x86 firmware finds the boot server through DHCP, which the router owns. The
 responder on hl02 is the one the Raspberry Pi path uses: the x86 path adds a
@@ -2429,21 +2420,16 @@ reboot and does not touch the EEPROM.</p>
 <li>A dry rescue: start the toggle, reboot, confirm SSH access to the rescue
    system and that it sees the boot disk and the data disks, stop the toggle,
    reboot. This is the only test the payload gets before a real flash.</li>
-<li>Silence the host's availability alerts. Stop every workload stack, run the
-   backup job once with its repository check, record the snapshot ID, confirm
-   the exporter reports it.</li>
+<li>Silence the host's availability alerts. Stop every workload stack and the
+   backup exporter, run the backup job once with its repository check, and
+   record the snapshot ID.</li>
 <li>Start the toggle, reboot into the rescue system, run <code>flash-os</code> with the
    confirmation token, stop the toggle, reboot into the new system.</li>
-<li>Replace the host's entry in the control machine's known hosts (the fresh
-   system's temporary key), run the bootstrap, container engine, disks and
-   backup playbooks limited to the host, then restore the host's SSH identity
-   from the recorded snapshot with the restore playbook's paths mode: the host
-   presents its old key again (replace the entry once more) and no other peer
-   ever sees the temporary one.</li>
+<li>Run the bootstrap, container engine, disks and backup playbooks, then restore
+   the host's SSH identity from the recorded snapshot.</li>
 <li>Run the node playbook with the workload start flags disabled, so that every
    stack is rendered without starting; restore the recorded snapshot into the
-   state trees of each stack through the backup role's job script, remove the
-   start flags, run the playbook again.</li>
+   state trees of each stack, then run the playbook again without the flags.</li>
 <li>The state listed below, then verify and expire the silence.</li>
 </ol>
 <p>A rescue outside re-provisioning (a host that stopped booting) is step 4 without
@@ -2519,8 +2505,8 @@ boot and Blackbox probe sections.</p>
   it after the grace period. The proxy DHCP answer cannot be exercised without a
   PXE-class client; the test reads its presence from the dnsmasq log.</li>
 <li>Payloads cannot boot in the x86_64 test framework. The dry rescue is the
-  acceptance test, on real hardware with the boot disk untouched; it also
-  verifies the three expectations below.</li>
+  acceptance test, on real hardware with the boot disk untouched: raspberrypi2
+  passed it, on warm reboots and cold starts, and one flash has run there.</li>
 </ul>
 <h2 id="assumptions-and-constraints">Assumptions and Constraints</h2>
 <ul>
@@ -2531,15 +2517,13 @@ boot and Blackbox probe sections.</p>
   provisioning guide.</li>
 <li>When pve1 is down, raspberrypi2 is the monitoring replica still watching, and
   its own rescue waits for pve1 (see the coverage section).</li>
-<li>Three expectations checked by the dry rescue: the Lite kernel and initramfs
-  boot from an NFS root, the layout the vendor's own network boot tutorial uses
-  (verified); NetworkManager leaves the interface the kernel configured alone,
-  so the root stays mounted (verified); and the image's cloud-init accepts a
-  seed URL from the kernel command line (disproved: the image's own
-  configuration names the boot partition as the seed source and overrides the
-  command line, so the seed goes on the export's boot directory). The installed
-  system's first boot uses the same cloud-init mechanism, introduced by the
-  Trixie release for headless setup.</li>
+<li>The Lite kernel and initramfs boot from an NFS root, the layout the vendor's
+  own network boot tutorial uses, and NetworkManager leaves the interface the
+  kernel configured alone, so the root stays mounted. The image's cloud-init
+  takes no seed URL from the kernel command line: its own configuration names
+  the boot partition as the seed source. The installed system's first boot uses
+  the same cloud-init mechanism, introduced by the Trixie release for headless
+  setup.</li>
 <li>hl02 holds each pinned image, its unpacked trees, and a root copy per host in
   rescue, a few gigabytes on its 20 GB disk (about 6 GB at the peak of an
   unpack); image pins are bumped like other pinned artifacts.</li>
