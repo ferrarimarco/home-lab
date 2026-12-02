@@ -23,9 +23,14 @@
         src: /var/lib/prometheus/node-exporter/zpool_status.prom
       register: monitoring_test_zpool_status
 
-    # The values are the ones of files/monitoring/zpool-status.json: the disk
-    # of tank-errors and not its root vdev, which repeats the disk's counts,
-    # and no scrub series for the pool that has no scan
+    # The values are the ones of files/monitoring/zpool-status.json. Its
+    # tank-errors pool is written by hand, with a different count in each
+    # field, so that a collector reading the wrong one fails here, and with
+    # counts on its root vdev, which is not a device and must not be exported.
+    # Its zfs-alert-test pool is what zpool printed for a file-backed pool
+    # after a scrub that found errors: the fields a real pool adds, and a root
+    # vdev that counts none of its device's errors. The pool that has no scan
+    # gets no scrub series.
     - name: Check the metrics against the pool status the stand-in prints
       ansible.builtin.assert:
         that:
@@ -38,13 +43,19 @@
             'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="read"} 1',
             'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="write"} 2',
             'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="checksum"} 3',
+            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="read"} 0',
+            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="write"} 0',
+            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="checksum"} 68',
             'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="read"} 0',
             'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="write"} 0',
             'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="checksum"} 0',
             'zpool_data_errors{zpool="tank-errors"} 4',
+            'zpool_data_errors{zpool="zfs-alert-test"} 33',
             'zpool_data_errors{zpool="tank-never-scrubbed"} 0',
             'zpool_scrub_errors{zpool="tank-errors"} 5',
+            'zpool_scrub_errors{zpool="zfs-alert-test"} 33',
             'zpool_last_scrub_end_timestamp_seconds{zpool="tank-errors"} 1700000000',
+            'zpool_last_scrub_end_timestamp_seconds{zpool="zfs-alert-test"} 1796200018',
           ] | sort }}
 
     # A boot after the host was off: the timer's record of its last run is

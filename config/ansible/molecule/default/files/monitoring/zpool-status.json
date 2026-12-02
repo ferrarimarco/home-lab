@@ -65,6 +65,72 @@
       },
       "error_count": 4
     },
+    "zfs-alert-test": {
+      "name": "zfs-alert-test",
+      "state": "ONLINE",
+      "pool_guid": 10042179061521036419,
+      "txg": 44,
+      "spa_version": 5000,
+      "zpl_version": 5,
+      "status": "One or more devices has experienced an error resulting in data\n\tcorruption.  Applications may be affected.\n",
+      "action": "Restore the file in question if possible.  Otherwise restore the\n\tentire pool from backup.\n",
+      "msgid": "ZFS-8000-8A",
+      "moreinfo": "https://openzfs.github.io/openzfs-docs/msg/ZFS-8000-8A",
+      "scan_stats": {
+        "function": "SCRUB",
+        "state": "FINISHED",
+        "start_time": 1796200018,
+        "end_time": 1796200018,
+        "to_examine": 629807616,
+        "examined": 629761024,
+        "skipped": 69120,
+        "processed": 41984,
+        "errors": 33,
+        "bytes_per_scan": 0,
+        "pass_start": 1796200018,
+        "scrub_pause": 0,
+        "scrub_spent_paused": 0,
+        "issued_bytes_per_scan": 629691904,
+        "issued": 629691904
+      },
+      "vdevs": {
+        "zfs-alert-test": {
+          "name": "zfs-alert-test",
+          "vdev_type": "root",
+          "guid": 10042179061521036419,
+          "class": "normal",
+          "state": "ONLINE",
+          "alloc_space": 629819392,
+          "total_space": 1006632960,
+          "def_space": 1006632960,
+          "read_errors": 0,
+          "write_errors": 0,
+          "checksum_errors": 0,
+          "vdevs": {
+            "/var/tmp/zfs-alert-test.img": {
+              "name": "/var/tmp/zfs-alert-test.img",
+              "vdev_type": "file",
+              "guid": 10933630348421779165,
+              "path": "/var/tmp/zfs-alert-test.img",
+              "class": "normal",
+              "state": "ONLINE",
+              "alloc_space": 629819392,
+              "total_space": 1006632960,
+              "def_space": 1006632960,
+              "rep_dev_size": 1011351552,
+              "self_healed": 41984,
+              "phys_space": 1073741824,
+              "read_errors": 0,
+              "write_errors": 0,
+              "checksum_errors": 68,
+              "scan_processed": 41984,
+              "slow_ios": 0
+            }
+          }
+        }
+      },
+      "error_count": 33
+    },
     "tank-never-scrubbed": {
       "name": "tank-never-scrubbed",
       "state": "ONLINE",
