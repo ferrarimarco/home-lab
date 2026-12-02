@@ -6,6 +6,7 @@
 | :----------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Alertmanager Service**                   | **Fully Implemented** | `prom/alertmanager` service in the monitoring backend compose template; deployed and healthy on raspberrypi2 (§3).                                                                                                                                                                                   |
 | **Alertmanager Configuration**             | **Fully Implemented** | Severity-aware routing, the Telegram receiver, and the `WanDown` inhibition of the WAN-scoped probe alerts; end-to-end delivery verified with a synthetic alert (§4, §5).                                                                                                                            |
+| **Notification Message Template**          | **Fully Implemented** | The Telegram message template with its render test, and the fallback receiver of the delivery failure alert (§4.2, §5); not yet applied on the replicas.                                                                                                                                             |
 | **Prometheus Alerting Wiring**             | **Fully Implemented** | Rule file loading, the Alertmanager target, and the Alertmanager scrape job; scrape target healthy (§3.2, §7).                                                                                                                                                                                       |
 | **Alert Rules: Availability**              | **Fully Implemented** | `InstanceDown` deployed; surfaced real down targets on first evaluation (§6.1).                                                                                                                                                                                                                      |
 | **Alert Rules: Node Health**               | **Fully Implemented** | Unexpected reboots, textfile staleness, filesystem space and inodes, missing unit metrics, failed, repeatedly failing, restart-looping and frequently restarting systemd units, clock skew, and memory errors (§6.2); the five node exporters export the restart counts that the restart rules read. |
@@ -200,6 +201,28 @@ The rendered configuration file on the host contains the token, matching the
 existing posture of the rendered Prometheus configuration, which embeds the Home
 Assistant bearer token.
 
+### 4.2 Message Format
+
+The receiver renders its messages with a template of the node role, which the
+stack mounts into the Alertmanager container, instead of the template compiled
+into Alertmanager: that one lists every label and annotation of every alert, the
+summary last, and ends with a link that names the Prometheus container, since
+Prometheus runs without an external URL. A message is HTML, the default parse
+mode of the integration:
+
+- The first line holds a marker of the severity, or of a resolved group, and the
+  alert name.
+- A group of one firing alert shows the summary in bold, the description, the
+  labels other than the name and the severity, and the start time in the time
+  zone of the `timezone` variable, which the compose template passes to the
+  container.
+- A group of several alerts lists their summaries, each with its start time, and
+  stops at ten: Alertmanager replaces an HTML message longer than the 4096
+  characters Telegram accepts with an error text, so a long group would lose its
+  content.
+- Resolved alerts show their summary only, and the link to the expression is
+  left out.
+
 ## 5. Routing and Severities
 
 Every rule carries a `severity` label with one of two values:
@@ -209,7 +232,7 @@ Every rule carries a `severity` label with one of two values:
 - **`warning`**: degradations that need attention but not immediately (stale
   textfiles, aging backups, failing HTTP probes).
 
-Both severities route to the same Telegram receiver; the severity changes the
+Both severities route to the same Telegram chat; the severity changes the
 re-notification cadence, so chronic warnings do not drown urgent alerts:
 
 - Grouping: by alert name and instance, with a short group wait (~30 s) and a
@@ -220,6 +243,11 @@ re-notification cadence, so chronic warnings do not drown urgent alerts:
   outside the root zone), so a WAN outage is one notification instead of one per
   target. `AlertmanagerNotificationsFailing` is left alone: it is the record
   that the outage could not be reported while it lasted.
+- Fallback: `AlertmanagerNotificationsFailing` goes to a second receiver of the
+  same chat that keeps the template compiled into Alertmanager. A message
+  template that fails to render, or whose markup Telegram rejects, fails every
+  notification it renders, and the alert that reports the failure must not be
+  one of them.
 
 ### 5.1 Planned Downtime
 
@@ -582,6 +610,9 @@ A deployment of this spec is verified with read-only checks:
   the pin, as the
   [operational scripts guide](../guides/development/operational-scripts.md)
   describes.
+- The message template (§4.2) renders every case under
+  `test/alertmanager-templates/` to its expected text, with `amtool` from the
+  pinned Alertmanager image, in the same workflow.
 - The rendered rule file and Alertmanager configuration validate with the
   `promtool` and `amtool` checkers from the same pinned container images the
   stack runs.

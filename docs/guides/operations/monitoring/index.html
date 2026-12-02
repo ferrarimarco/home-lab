@@ -1441,6 +1441,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sending-a-test-alert" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sending a test alert
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1957,6 +1966,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sending-a-test-alert" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sending a test alert
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2142,6 +2160,12 @@ itself.</p>
 <p>Alerts carry a <code>severity</code> label: <code>critical</code> alerts re-notify about every 4
 hours, <code>warning</code> alerts about every 24 hours. Both route to the same Telegram
 chat.</p>
+<p>A message starts with the severity and the alert name, in the format the
+<a href="../../../architecture/monitoring-alerting/">alerting spec</a> describes. A message
+in the format compiled into Alertmanager, a list of labels and annotations under
+"Alerts Firing", is <code>AlertmanagerNotificationsFailing</code>, which bypasses the
+message template: read the failed deliveries from the Alertmanager log, as
+<a href="#did-the-alerts-reach-telegram">the section on Telegram deliveries</a> describes.</p>
 <h3 id="down-targets-are-not-necessarily-outages">Down targets are not necessarily outages</h3>
 <p>The Prometheus scrape target lists and the blackbox probe target lists are
 generated from inventory-wide defaults, so they can include services that were
@@ -2199,6 +2223,21 @@ logged when the error text changes, with the attempt count in its <code>attempts
 field; "Notify success" is logged at the default level only for a delivery that
 needed retries, so an absent line is not a missed delivery. Count the deliveries
 with <code>alertmanager_notifications_total{integration="telegram"}</code>.</p>
+<h3 id="sending-a-test-alert">Sending a test alert</h3>
+<p>To see how Telegram displays a message, or to check the delivery after a change
+to the Alertmanager configuration or to the message template, add an alert on a
+replica with the <code>amtool</code> of its Alertmanager container:</p>
+<div class="highlight"><pre><span></span><code>ssh<span class="w"> </span>pi@raspberrypi2.edge.lab.ferrari.how<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s1">&#39;docker exec alertmanager amtool alert add MessageTemplateTest \</span>
+<span class="s1">  severity=warning instance=test \</span>
+<span class="s1">  &quot;--annotation=summary=\&quot;A test alert\&quot;&quot; \</span>
+<span class="s1">  &quot;--annotation=description=\&quot;Sent by hand to check the message template.\&quot;&quot; \</span>
+<span class="s1">  --alertmanager.url=http://localhost:9093&#39;</span>
+</code></pre></div>
+<p>The message arrives after the group wait. Without an end time the alert resolves
+after five minutes, the default <code>resolve_timeout</code>, and the resolved message
+follows; with <code>--end</code> alone Alertmanager 0.34 sets the start to the same
+instant, so the alert never fires.</p>
 <h2 id="interpreting-query-results">Interpreting query results</h2>
 <ul>
 <li><strong>A gap in <code>query_range</code> samples is a state change.</strong> <code>ALERTS</code> series exist

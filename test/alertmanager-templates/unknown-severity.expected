@@ -1,0 +1,8 @@
+⚪ FIRING · ExampleAlert
+
+<b>An alert with a severity the template does not know</b>
+
+The header falls back to a neutral marker.
+
+<code>instance: hl01:9100</code>
+Since 2026-07-01 21:14 BST

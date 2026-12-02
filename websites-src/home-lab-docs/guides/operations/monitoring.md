@@ -38,6 +38,13 @@ Alerts carry a `severity` label: `critical` alerts re-notify about every 4
 hours, `warning` alerts about every 24 hours. Both route to the same Telegram
 chat.
 
+A message starts with the severity and the alert name, in the format the
+[alerting spec](../../architecture/monitoring-alerting.md) describes. A message
+in the format compiled into Alertmanager, a list of labels and annotations under
+"Alerts Firing", is `AlertmanagerNotificationsFailing`, which bypasses the
+message template: read the failed deliveries from the Alertmanager log, as
+[the section on Telegram deliveries](#did-the-alerts-reach-telegram) describes.
+
 ### Down targets are not necessarily outages
 
 The Prometheus scrape target lists and the blackbox probe target lists are
@@ -109,6 +116,26 @@ logged when the error text changes, with the attempt count in its `attempts`
 field; "Notify success" is logged at the default level only for a delivery that
 needed retries, so an absent line is not a missed delivery. Count the deliveries
 with `alertmanager_notifications_total{integration="telegram"}`.
+
+### Sending a test alert
+
+To see how Telegram displays a message, or to check the delivery after a change
+to the Alertmanager configuration or to the message template, add an alert on a
+replica with the `amtool` of its Alertmanager container:
+
+```shell
+ssh pi@raspberrypi2.edge.lab.ferrari.how \
+  'docker exec alertmanager amtool alert add MessageTemplateTest \
+  severity=warning instance=test \
+  "--annotation=summary=\"A test alert\"" \
+  "--annotation=description=\"Sent by hand to check the message template.\"" \
+  --alertmanager.url=http://localhost:9093'
+```
+
+The message arrives after the group wait. Without an end time the alert resolves
+after five minutes, the default `resolve_timeout`, and the resolved message
+follows; with `--end` alone Alertmanager 0.34 sets the start to the same
+instant, so the alert never fires.
 
 ## Interpreting query results
 

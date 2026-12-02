@@ -1,0 +1,45 @@
+{{/*
+The Telegram message of the monitoring backend, rendered as HTML (the
+parse mode of the receiver). The start time is in the container's time
+zone, which the compose file sets. A group lists summaries only, ten at
+most: a message over the Telegram length limit is replaced by an error
+text.
+*/}}
+
+{{ define "telegram.home_lab.since" }}{{ .StartsAt.Local | date "2006-01-02 15:04 MST" }}{{ end }}
+
+{{ define "telegram.home_lab.firing_summaries" -}}
+{{ range $index, $alert := . }}{{ if lt $index 10 }}• {{ $alert.Annotations.summary }} · since {{ template "telegram.home_lab.since" $alert }}
+{{ end }}{{ end }}{{ if gt (len .) 10 }}… 10 of {{ len . }} shown
+{{ end }}
+{{- end }}
+
+{{ define "telegram.home_lab.resolved_summaries" -}}
+{{ if eq (len .) 1 }}{{ (index . 0).Annotations.summary }}
+{{ else }}{{ range $index, $alert := . }}{{ if lt $index 10 }}• {{ $alert.Annotations.summary }}
+{{ end }}{{ end }}{{ if gt (len .) 10 }}… 10 of {{ len . }} shown
+{{ end }}{{ end }}
+{{- end }}
+
+{{ define "telegram.home_lab.message" -}}
+{{ $firing := .Alerts.Firing }}{{ $resolved := .Alerts.Resolved -}}
+{{ if $firing -}}
+{{ if eq .CommonLabels.severity "critical" }}🔴 CRITICAL{{ else if eq .CommonLabels.severity "warning" }}🟠 WARNING{{ else }}⚪ FIRING{{ end }} · {{ .GroupLabels.alertname }}{{ if gt (len $firing) 1 }} ({{ len $firing }} firing){{ end }}
+
+{{ if eq (len $firing) 1 }}{{ with index $firing 0 -}}
+<b>{{ .Annotations.summary }}</b>
+
+{{ .Annotations.description | trimSpace }}
+
+{{ range (.Labels.Remove (stringSlice "alertname" "severity")).SortedPairs }}<code>{{ .Name }}: {{ .Value }}</code>
+{{ end }}Since {{ template "telegram.home_lab.since" . }}
+{{ end }}{{ else }}{{ template "telegram.home_lab.firing_summaries" $firing }}{{ end }}
+{{- if $resolved }}
+✅ Resolved:
+{{ template "telegram.home_lab.resolved_summaries" $resolved }}{{ end }}
+{{- else -}}
+✅ RESOLVED · {{ .GroupLabels.alertname }}
+
+{{ template "telegram.home_lab.resolved_summaries" $resolved }}
+{{- end }}
+{{- end }}

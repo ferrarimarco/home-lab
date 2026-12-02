@@ -1,0 +1,47 @@
+{
+  "receiver": "telegram",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "nas-state"
+      },
+      "annotations": {
+        "summary": "No restic job nas-state on pve1",
+        "description": "The inventory expects pve1 to run the restic job nas-state, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "hl01",
+        "backup_job": "workloads"
+      },
+      "annotations": {
+        "summary": "No restic job workloads on hl01",
+        "description": "The inventory expects hl01 to run the restic job workloads, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "2026-07-02T06:30:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    }
+  ],
+  "groupLabels": { "alertname": "ExpectedBackupMissing" },
+  "commonLabels": {
+    "alertname": "ExpectedBackupMissing",
+    "severity": "warning"
+  },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093"
+}

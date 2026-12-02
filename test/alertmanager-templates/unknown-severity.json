@@ -1,0 +1,26 @@
+{
+  "receiver": "telegram",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExampleAlert",
+        "severity": "info",
+        "instance": "hl01:9100"
+      },
+      "annotations": {
+        "summary": "An alert with a severity the template does not know",
+        "description": "The header falls back to a neutral marker."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    }
+  ],
+  "groupLabels": { "alertname": "ExampleAlert" },
+  "commonLabels": { "alertname": "ExampleAlert", "severity": "info" },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093"
+}

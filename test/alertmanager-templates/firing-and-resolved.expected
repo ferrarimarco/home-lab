@@ -1,0 +1,12 @@
+🟠 WARNING · ExpectedBackupMissing
+
+<b>No restic job nas-state on pve1</b>
+
+The inventory expects pve1 to run the restic job nas-state, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup.
+
+<code>backup_job: nas-state</code>
+<code>host: pve1</code>
+Since 2026-07-01 21:14 BST
+
+✅ Resolved:
+No restic job workloads on hl01

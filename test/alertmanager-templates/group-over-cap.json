@@ -1,0 +1,200 @@
+{
+  "receiver": "telegram",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-1"
+      },
+      "annotations": {
+        "summary": "No restic job example-1 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-1, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-2"
+      },
+      "annotations": {
+        "summary": "No restic job example-2 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-2, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-3"
+      },
+      "annotations": {
+        "summary": "No restic job example-3 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-3, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-4"
+      },
+      "annotations": {
+        "summary": "No restic job example-4 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-4, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-5"
+      },
+      "annotations": {
+        "summary": "No restic job example-5 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-5, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-6"
+      },
+      "annotations": {
+        "summary": "No restic job example-6 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-6, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-7"
+      },
+      "annotations": {
+        "summary": "No restic job example-7 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-7, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-8"
+      },
+      "annotations": {
+        "summary": "No restic job example-8 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-8, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-9"
+      },
+      "annotations": {
+        "summary": "No restic job example-9 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-9, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-10"
+      },
+      "annotations": {
+        "summary": "No restic job example-10 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-10, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ExpectedBackupMissing",
+        "severity": "warning",
+        "host": "pve1",
+        "backup_job": "example-11"
+      },
+      "annotations": {
+        "summary": "No restic job example-11 on pve1",
+        "description": "The inventory expects pve1 to run the restic job example-11, but no job by that name has reported a run from that host: the job is not configured there, or it never completed. The state the job should cover has no backup."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    }
+  ],
+  "groupLabels": { "alertname": "ExpectedBackupMissing" },
+  "commonLabels": {
+    "alertname": "ExpectedBackupMissing",
+    "severity": "warning"
+  },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093"
+}

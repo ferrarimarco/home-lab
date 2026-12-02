@@ -1,0 +1,27 @@
+{
+  "receiver": "telegram",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "InstanceDown",
+        "severity": "critical",
+        "job": "node",
+        "instance": "host-a:9100"
+      },
+      "annotations": {
+        "summary": "Scrape target host-a:9100 is down",
+        "description": "The node target host-a:9100 has not answered scrapes for 10 minutes. The host may be down, or the exporter may have stopped."
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    }
+  ],
+  "groupLabels": { "alertname": "InstanceDown" },
+  "commonLabels": { "alertname": "InstanceDown", "severity": "critical" },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093"
+}

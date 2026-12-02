@@ -10,15 +10,21 @@ on: # yamllint disable-line rule:truthy
     paths:
       - ".github/workflows/test-prometheus-rules.yaml"
       - "config/ansible/files/dependency-updates-helper/Dockerfile"
+      - "config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/alertmanager-telegram.tmpl"
       - "config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/prometheus-alerting-rules.yaml"
+      - "test/alertmanager-templates/**"
       - "test/prometheus-rules/**"
+      - "test/scripts/alertmanager-templates-test.sh"
       - "test/scripts/prometheus-rules-test.sh"
   pull_request:
     paths:
       - ".github/workflows/test-prometheus-rules.yaml"
       - "config/ansible/files/dependency-updates-helper/Dockerfile"
+      - "config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/alertmanager-telegram.tmpl"
       - "config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/prometheus-alerting-rules.yaml"
+      - "test/alertmanager-templates/**"
       - "test/prometheus-rules/**"
+      - "test/scripts/alertmanager-templates-test.sh"
       - "test/scripts/prometheus-rules-test.sh"
 
 permissions:
@@ -43,3 +49,9 @@ jobs:
           set -o nounset
 
           test/scripts/prometheus-rules-test.sh
+      - name: Render the Alertmanager message template
+        run: |
+          set -o errexit
+          set -o nounset
+
+          test/scripts/alertmanager-templates-test.sh

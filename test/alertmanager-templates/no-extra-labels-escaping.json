@@ -1,0 +1,22 @@
+{
+  "receiver": "telegram",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": { "alertname": "ExampleAlert", "severity": "critical" },
+      "annotations": {
+        "summary": "A summary with <angle brackets> & an ampersand",
+        "description": "A description with \"double\" and 'single' quotes, <angle brackets> & an ampersand, and a trailing line break.\n"
+      },
+      "startsAt": "2026-07-01T20:14:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "0"
+    }
+  ],
+  "groupLabels": { "alertname": "ExampleAlert" },
+  "commonLabels": { "alertname": "ExampleAlert", "severity": "critical" },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093"
+}

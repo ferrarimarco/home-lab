@@ -11,6 +11,9 @@ services:
       - "--cluster.peer={{ host }}:{{ monitoring_backend_alertmanager_cluster_port }}"
 {% endif %}
 {% endfor %}
+    # The message template prints alert start times in the local time
+    environment:
+      - TZ={{ timezone }}
     image: {{ container_images_ids["alertmanager"] }}
     # Host networking so the cluster gossip advertises a routable host
     # address instead of the compose network IP, which is meaningless to
@@ -19,6 +22,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./alertmanager.yaml:/etc/alertmanager/alertmanager.yaml
+      - ./alertmanager-telegram.tmpl:/etc/alertmanager/templates/telegram.tmpl:ro
       - {{ monitoring_backend_alertmanager_data_directory }}:/alertmanager
 
   blackbox_exporter:

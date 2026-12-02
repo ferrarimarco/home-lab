@@ -1,0 +1,9 @@
+🔴 CRITICAL · InstanceDown
+
+<b>Scrape target host-a:9100 is down</b>
+
+The node target host-a:9100 has not answered scrapes for 10 minutes. The host may be down, or the exporter may have stopped.
+
+<code>instance: host-a:9100</code>
+<code>job: node</code>
+Since 2026-07-01 21:14 BST

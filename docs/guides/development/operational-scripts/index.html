@@ -2067,14 +2067,35 @@ different command inside that environment instead.</p>
   out of the assertion.</li>
 </ul>
 </li>
-<li><code>test/scripts/docs-shape-test.sh [status-tables] [todo-items] [word-count]</code>:
+<li>
+<p><code>test/scripts/alertmanager-templates-test.sh</code>: renders the Telegram message
+  template of the monitoring backend with <code>amtool template render</code>, from the
+  <code>alertmanager</code> stage of the same Dockerfile, for every case under
+  <code>test/alertmanager-templates/</code>, and compares each result with the case's
+  <code>.expected</code> file. A case is the
+  <a href="https://prometheus.io/docs/alerting/latest/notifications/#data">data of one notification</a>
+  as JSON. The script renders HTML, the parse mode of the receiver, in a time
+  zone that is one hour ahead of the UTC start times of the cases, so the
+  expected texts prove the conversion. After a change to the template or to a
+  case, write the expected texts again and review them with <code>git diff</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">UPDATE_EXPECTED_FILES</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>test/scripts/alertmanager-templates-test.sh
+</code></pre></div>
+<p>The <code>Test Prometheus rules</code> CI workflow runs the script on every change to
+the template, the cases, the script, or the pin. The render does not show
+how Telegram displays a message, or whether it accepts the markup: a
+synthetic alert on a replica does, as the
+<a href="../../operations/monitoring/">monitoring guide</a> describes.</p>
+</li>
+<li>
+<p><code>test/scripts/docs-shape-test.sh [status-tables] [todo-items] [word-count]</code>:
   runs the named checks of the <a href="../documentation/">documentation guide</a> on the
   documentation sources, or both when none is named (no dated
   <code>Fully Implemented</code> status row; no todo item or sub-item over ten lines of its
   own text), then prints the word change of each changed source against the last
   commit, read from the working tree, other sessions' edits included.
   <code>word-count</code> alone runs no check. The lint script and the documentation
-  workflow run both checks.</li>
+  workflow run both checks.</p>
+</li>
 <li><code>test/scripts/build-python-venv-test.sh [requirements file]</code>: runs the node
   role's <code>build-python-venv.sh</code> script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips

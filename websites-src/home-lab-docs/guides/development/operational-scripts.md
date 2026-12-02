@@ -204,6 +204,27 @@ different command inside that environment instead.
       extrapolation is capped at zero) while one that steps from a non-zero
       baseline renders a long float: start such counters at 0, or keep `$value`
       out of the assertion.
+- `test/scripts/alertmanager-templates-test.sh`: renders the Telegram message
+  template of the monitoring backend with `amtool template render`, from the
+  `alertmanager` stage of the same Dockerfile, for every case under
+  `test/alertmanager-templates/`, and compares each result with the case's
+  `.expected` file. A case is the
+  [data of one notification](https://prometheus.io/docs/alerting/latest/notifications/#data)
+  as JSON. The script renders HTML, the parse mode of the receiver, in a time
+  zone that is one hour ahead of the UTC start times of the cases, so the
+  expected texts prove the conversion. After a change to the template or to a
+  case, write the expected texts again and review them with `git diff`:
+
+    ```shell
+    UPDATE_EXPECTED_FILES=true test/scripts/alertmanager-templates-test.sh
+    ```
+
+    The `Test Prometheus rules` CI workflow runs the script on every change to
+    the template, the cases, the script, or the pin. The render does not show
+    how Telegram displays a message, or whether it accepts the markup: a
+    synthetic alert on a replica does, as the
+    [monitoring guide](../operations/monitoring.md) describes.
+
 - `test/scripts/docs-shape-test.sh [status-tables] [todo-items] [word-count]`:
   runs the named checks of the [documentation guide](./documentation.md) on the
   documentation sources, or both when none is named (no dated

@@ -1,0 +1,5 @@
+🟠 WARNING · ExpectedBackupMissing (3 firing)
+
+• No restic job nas-state on pve1 · since 2026-07-01 21:14 BST
+• No restic job workloads on hl01 · since 2026-07-01 21:14 BST
+• No restic job workloads on raspberrypi2 · since 2026-07-01 21:14 BST

@@ -237,6 +237,10 @@ monitoring_backend_files_to_configure:
     dest: "{{ monitoring_backend_prometheus_configuration_directory_path }}/prometheus-alerting-rules.yaml"
     state: "{{ configure_monitoring_backend | ternary('file', 'absent') }}"
     docker_compose_services_to_reload: "{{ monitoring_backend_prometheus_reload_items }}"
+  - src: "{{ monitoring_backend_configuration_source_directory_path }}/alertmanager-telegram.tmpl"
+    dest: "{{ monitoring_backend_configuration_directory_path }}/alertmanager-telegram.tmpl"
+    state: "{{ configure_monitoring_backend | ternary('file', 'absent') }}"
+    docker_compose_services_to_restart: "{{ monitoring_backend_docker_compose_up_items }}"
   # The Prometheus files lived at the stack directory root until 2026-10
   - path: "{{ monitoring_backend_configuration_directory_path }}/prometheus-alerting-rules.yaml"
     state: absent
