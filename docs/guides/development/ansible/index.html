@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -676,6 +699,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -2850,6 +2896,13 @@ update both values. The host needs only the kernel driver: Frigate's container
 ships its own EdgeTPU runtime and the Coral exporter reads the device
 temperature from sysfs, so the role removes the <code>libedgetpu1-std</code> runtime
 package that the old repository installed.</p>
+<p>Every community build of <code>gasket-dkms</code> carries the upstream version <code>1.0-18</code>,
+and the apt module skips a package file whose version is already installed, so
+the pinned build does not replace another build of the same version: on hl01 the
+pinned 2026 build never replaced the 2024 Google package, and the DKMS source
+stayed unpatched until the Debian 13 kernel failed to build it (the
+<a href="../../operations/linux-administration/#release-upgrade">release upgrade procedure</a>
+has the recovery).</p>
 
 
 

@@ -823,3 +823,11 @@ update both values. The host needs only the kernel driver: Frigate's container
 ships its own EdgeTPU runtime and the Coral exporter reads the device
 temperature from sysfs, so the role removes the `libedgetpu1-std` runtime
 package that the old repository installed.
+
+Every community build of `gasket-dkms` carries the upstream version `1.0-18`,
+and the apt module skips a package file whose version is already installed, so
+the pinned build does not replace another build of the same version: on hl01 the
+pinned 2026 build never replaced the 2024 Google package, and the DKMS source
+stayed unpatched until the Debian 13 kernel failed to build it (the
+[release upgrade procedure](../operations/linux-administration.md#release-upgrade)
+has the recovery).

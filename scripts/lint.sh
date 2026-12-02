@@ -56,7 +56,7 @@ fi
 
 # The shape of the documentation sources is this repository's own rule, which
 # no linter in the container knows
-test/scripts/docs-shape-test.sh status-tables
+test/scripts/docs-shape-test.sh
 
 LINTER_CONTAINER_NAME="super-linter"
 exit_if_container_is_running "${LINTER_CONTAINER_NAME}" "lint run or linter shell"

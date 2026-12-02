@@ -150,9 +150,10 @@ the node exporter and the firmware update alert items of the
   per-device control file naming the build Asus offers to that device under a
   staged rollout (region code, ISP, force level), left in NVRAM as
   `webs_state_info`, `webs_state_flag`, and `webs_update_ts`. On 2026-10-23 it
-  still offered 24436 while the support page had published 24437 (a DNSSEC
-  resolution fix) on 2026-10-22, so the router's signal means "installable from
-  the UI now" and the page means "published".
+  still offered 24436 while the
+  [support page](https://www.asus.com/it/networking-iot-servers/wifi-routers/asus-gaming-routers/rt-ax86u/helpdesk_bios?model2Name=RT-AX86U)
+  had published 24437 (a DNSSEC resolution fix) on 2026-10-22, so the router's
+  signal means "installable from the UI now" and the page means "published".
 - The legacy live-update manifests do not list this model, and the JSON API
   behind the support page refused direct calls on two variants, while the page
   itself is server-rendered.

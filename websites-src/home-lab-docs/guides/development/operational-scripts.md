@@ -211,7 +211,7 @@ different command inside that environment instead.
   own text), then prints the word change of each changed source against the last
   commit, read from the working tree, other sessions' edits included.
   `word-count` alone runs no check. The lint script and the documentation
-  workflow run the `status-tables` check.
+  workflow run both checks.
 - `test/scripts/build-python-venv-test.sh [requirements file]`: runs the node
   role's `build-python-venv.sh` script twice against a temporary directory to
   check that it builds a virtual environment from a requirements file and skips

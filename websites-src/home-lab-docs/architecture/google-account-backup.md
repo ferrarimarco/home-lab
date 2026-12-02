@@ -35,8 +35,9 @@ Account names, people's names, and directory names that carry them stay out of
 the repository.
 
 The household has two accounts, which share one storage plan of 200 GB (stated
-on 2026-11-30; a third account may join). The account that holds most of the
-photos was at 93% of its quota on 2026-11-23.
+on 2026-11-30; a third account may join). Gmail, Drive, and Google Photos all
+count toward it. The account that holds most of the photos was at 93% of its
+quota on 2026-11-23.
 
 ## Streams
 

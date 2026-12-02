@@ -115,13 +115,30 @@ A series that stays keeps receiving kernel updates, and each one sets the
 reboot-required flag, since the hook `zzz-proxmox-reboot-required` sets it for
 any installed kernel other than the running one. To remove a series that
 `76pveconf` does not name, purge its meta-package and its kernels by name, and
-read the simulation first: it must list those packages only.
+read the simulation first: it must list those packages only. List what a node
+holds with `dpkg-query -W 'proxmox-kernel-*'`.
 
 ```shell
 apt-get --simulate --no-auto-remove purge proxmox-kernel-<series> proxmox-kernel-<version>-pve-signed
 ```
 
 No report of this to Proxmox was found on 2026-11-26.
+
+## Root filesystem and bootloader of the nodes
+
+pve1 boots a ZFS root through `proxmox-boot-tool` with systemd-boot, which keeps
+every ESP in sync and takes the kernel command line from `/etc/kernel/cmdline`.
+pve2 was installed on LVM with an ext4 root and boots through GRUB, so its root
+has no checksums, compression, or snapshots to roll back an upgrade. The
+[node role](../development/ansible.md#the-node-role-on-the-proxmox-nodes) reads
+the boot layout and writes the kernel command line of either variant.
+
+A ZFS root with systemd-boot comes from choosing a ZFS root in the installer
+with Secure Boot off: Proxmox falls back to GRUB with it on. Moving pve2 to it
+means a reinstall: the guests are re-created by Terraform, the data pools are
+exported and imported, and the NAS container's state directories on the root
+disk are carried across. That cost is not worth a reinstall for the layout
+alone.
 
 ## Disable Secure Boot
 

@@ -25,6 +25,7 @@ Syncthing offsite transport depends on (§13).
 | **Syncthing Storage (dataset, bind mounts)** | **Fully Implemented** | Dataset and bind mounts live on pve1; Terraform plans no changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Tailscale Storage (state bind mount)**     | **Fully Implemented** | State dir and bind mount live on pve1; Terraform plans no changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Tailscale Service (`nas-pve1`)**           | **Fully Implemented** | Deployed and joined; declarative key expiry is a readme todo.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Samba Password Automation**                | **Missing**           | Designed in [§7.3](#73-password-automation); the password is set once by hand ([§7.2](#72-imperative-part-one-time-setup)).                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **SMB Client Boot Ordering and Mount Guard** | **Fully Implemented** | `x-systemd.before` and `protect_mount_point` on the hl01 and raspberrypi2 entries (§10.3): the mount units are ordered before Docker and the mount points are immutable; on a reboot both shares were mounted 24 s after `remote-fs.target` and 20 ms before Docker started. Molecule renders the ordering option only, since chattr is refused on the test container's overlay filesystem.                                                                                                                                                            |
 | **NAS Guest Startup Order (Terraform)**      | **Fully Implemented** | `startup` block on both NAS container resources (§10.3): `pct config` shows `startup: order=1,up=15` on both, and applying it is an in-place update that leaves the containers running.                                                                                                                                                                                                                                                                                                                                                                |
 | **Compose Project Units and Mount Retry**    | **Fully Implemented** | One `docker-compose-up-<project>.service` per Compose project, wanted by the mount units of its `required_mount_paths`, plus the host-wide `mount-retry.timer` of the `setup_disks` role (§10.3). Molecule renders and enables the units and starts the timer. The NAS-down path has been drilled on hl01: with the NAS blocked, the mount unit failed by timeout and the retry runs failed by dependency without failing the project unit; the run after the block was lifted mounted the share and started the eight stopped containers within 25 s. |
@@ -424,10 +425,29 @@ This step is intentionally imperative. Because `/var/lib/samba` is mounted from
 the host's persistent storage (e.g. `/var/lib/samba-state/nas-pve1`), the Samba
 user database (`passdb.tdb`) is preserved across container recreations and
 template updates, making it a true one-time setup step for the lifecycle of the
-lab. Automating it — without committing secrets, even encrypted ones, to the
-public repository — is designed but not implemented; see the Samba password
-automation item in the
-[specifications readme](./README.md#specifications-to-write-and-todos).
+lab. Automating it, without committing secrets, even encrypted ones, to the
+public repository, is designed in [§7.3](#73-password-automation) and tracked in
+the [specifications readme](./README.md#specifications-to-write-and-todos).
+
+### 7.3 Password Automation
+
+The step of [§7.2](#72-imperative-part-one-time-setup) can be automated with a
+split between the mechanism, which the repository holds, and the material, which
+it does not, so that no secret reaches the public repository:
+
+- The `nas` role ships a oneshot systemd unit that, on every activation, reads a
+  password file from a well-known path and pipes it into
+  `smbpasswd -s -a <user>`.
+- The Ansible layer that already manages the Proxmox nodes writes that file
+  (root-only, mode `0600`) to `/var/lib/samba-state/nas-pveN/smb-password` from
+  a vaulted (untracked) variable, so the container's existing `/var/lib/samba`
+  bind mount delivers it.
+
+Container recreation then self-heals the password database, rotation is an
+Ansible run plus a unit restart, and disaster recovery reduces to the local
+Ansible vault. The same mechanism could deliver the Syncthing sync topology and
+GUI credentials on nas-pve1, which are imperative for the same reason
+([§12.4](#124-device-identity-and-state-persistence)).
 
 ## 8. Security Considerations
 
@@ -964,10 +984,9 @@ Committing device IDs was therefore rejected, and the sync topology — device
 entries, folder definitions, and their sharing — is configured once via the
 GUI/API and persists in the state bind mount below, the same posture as the GUI
 credentials and the Samba password (§7.2). Automating the topology delivery
-without publishing the IDs could reuse the Samba password automation design
-tracked in the
-[specifications readme](./README.md#specifications-to-write-and-todos). The
-imperative topology has two consequences in the host configuration:
+without publishing the IDs could reuse the design of
+[§7.3](#73-password-automation). The imperative topology has two consequences in
+the host configuration:
 
 - **`overrideDevices = false` and `overrideFolders = false` are required**: the
   module defaults both to true and deletes undeclared devices and folders as

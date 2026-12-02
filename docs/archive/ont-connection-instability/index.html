@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -695,6 +718,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../asus-rt-ax86u-tim-gateway/" class="md-nav__link">
         
   
@@ -814,6 +860,21 @@
       The 2026-11-04 hang
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="The 2026-11-04 hang">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#remote-power-cycle-design-to-assess" class="md-nav__link">
+    <span class="md-ellipsis">
+      Remote power cycle, design to assess
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1774,6 +1835,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="The 2026-11-04 hang">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#remote-power-cycle-design-to-assess" class="md-nav__link">
+    <span class="md-ellipsis">
+      Remote power cycle, design to assess
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1883,10 +1959,24 @@ of the responses, as the <a href="../zte-ont-access/#log-in">access notes</a> de
 and no reboot control, so a smart plug is the only remote recovery lever; the
 ONT keeps no log and its counters restart with power, so the router log is the
 only record of an outage start. The ONT is a closed, ISP-managed device, so
-root-causing is likely not possible. The remote power cycle design is an item in
-the <a href="../../architecture/#issues-to-solve">specs todo list</a>, and the WAN
-check changes it needs are under
-<a href="../../architecture/#networking">Networking</a> there.</p>
+root-causing is likely not possible. The remote power cycle is an item in the
+<a href="../../architecture/#issues-to-solve">specs todo list</a>, with its design
+below, and the WAN check changes it needs are under
+<a href="../../architecture/#networking">Networking</a> there, with the retention of
+the router log.</p>
+<h3 id="remote-power-cycle-design-to-assess">Remote power cycle, design to assess</h3>
+<p>A Zigbee plug on the ONT (whether it sits on one of the studio plugs today is
+not recorded), switched over a path that does not need the WAN (Zigbee2MQTT on
+raspberrypi2 and the MQTT broker on hl02, from a Home Assistant automation or
+from the WAN check unit) when the check has failed for several consecutive runs
+with the gateway's Ethernet link up and no PPPoE reply, at most one cycle per
+hour. Failure modes to weigh:</p>
+<ul>
+<li>A cycle during an ISP outage is wasted but harmless.</li>
+<li>The plug, Zigbee2MQTT, and the check all depend on raspberrypi2.</li>
+<li>An ONT reboot drops the WAN for about a minute, so the trigger must not fire
+  on a short blip (the check's <code>fails=1</code> setting is the current sensitivity).</li>
+</ul>
 <h2 id="the-slow-admin-interface-of-2026-11-13">The slow admin interface of 2026-11-13</h2>
 <p>From 2026-11-12 23:42 UTC, 8.7 days after the power cycle, the exporter's logins
 started to fail, more of them by the hour (none of about 100 an hour before, 40

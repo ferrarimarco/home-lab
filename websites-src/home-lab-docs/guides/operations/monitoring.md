@@ -235,6 +235,14 @@ exporter's or a restic job's. A stale modification time on one of these files
 means its producing unit is broken even if the metric still appears in
 Prometheus.
 
+The role pins the `apt_info.py` version of 2026-02-25: the upstream version of
+the 2026-04-20 merge exports `apt_packages_obsolete`, the count of installed
+packages that no configured APT source provides, but it reads
+`Package.phasing_applied`, which python3-apt 2.6 (Debian 12) and the
+Debian-packaged collector of the Proxmox nodes lack. The nodes stay without that
+metric while they run the packaged collector. `apt_packages_per_origin` is not
+worth collecting: it is an inventory figure with no threshold.
+
 ## Grafana dashboards
 
 ### Import Grafana dashboards

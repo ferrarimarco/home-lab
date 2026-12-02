@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -676,6 +699,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -2256,6 +2302,13 @@ of the monitoring role), and both add host-specific files such as the ONT
 exporter's or a restic job's. A stale modification time on one of these files
 means its producing unit is broken even if the metric still appears in
 Prometheus.</p>
+<p>The role pins the <code>apt_info.py</code> version of 2026-02-25: the upstream version of
+the 2026-04-20 merge exports <code>apt_packages_obsolete</code>, the count of installed
+packages that no configured APT source provides, but it reads
+<code>Package.phasing_applied</code>, which python3-apt 2.6 (Debian 12) and the
+Debian-packaged collector of the Proxmox nodes lack. The nodes stay without that
+metric while they run the packaged collector. <code>apt_packages_per_origin</code> is not
+worth collecting: it is an inventory figure with no threshold.</p>
 <h2 id="grafana-dashboards">Grafana dashboards</h2>
 <h3 id="import-grafana-dashboards">Import Grafana dashboards</h3>
 <p>In its current state, Grafana doesn't support automatic import of dashboards

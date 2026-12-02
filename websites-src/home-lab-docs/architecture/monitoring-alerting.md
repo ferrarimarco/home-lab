@@ -22,6 +22,7 @@
 | **Alert Rules: ONT**                       | **Fully Implemented** | Missing ONT metrics and the GPON operation state on the ONT exporter textfile (§6.13).                                                                                                                                                                                                               |
 | **Alert Rules: Network Boot**              | **Fully Implemented** | A rescue toggle left started for a day, on the boot server's unit states, which its node exporter exports through the systemd collector of the NixOS hosts (§6.14).                                                                                                                                  |
 | **Alert Rules: ZFS Pools**                 | **Fully Implemented** | A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15).                      |
+| **Alert Rules: Router Firmware**           | **Missing**           | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                        |
 | **Restart Policy Migration**               | **Fully Implemented** | All four monitoring backend services run with `restart: unless-stopped`, verified via `docker inspect` after deployment (§8).                                                                                                                                                                        |
 | **HA Pair: Prometheus Replicas**           | **Fully Implemented** | Deployed on hl01 and raspberrypi2; cross-scrapes verified up from both replicas, hl01 seeded from the raspberrypi2 TSDB with history queryable (§3.3).                                                                                                                                               |
 | **HA Pair: Alertmanager Cluster**          | **Fully Implemented** | Gossip cluster healthy over host networking; silence replication both ways and exactly-once Telegram delivery verified (§3.3).                                                                                                                                                                       |
@@ -500,6 +501,34 @@ the disks under the pools. The ZFS event daemon mails root about the same
 events, and that mail does not leave the nodes (a
 [todo item](./README.md#monitoring-and-alerting)).
 
+### 6.16 Router Firmware
+
+The stock firmware of the gateway gives two signals of a new release, and the
+collector exports both. The router's daily firmware check receives the build
+that Asus offers to that device under a staged rollout ("installable from the UI
+now"), and the model's support page publishes earlier; the
+[gateway notes](../archive/asus-rt-ax86u-tim-gateway.md#script-launchers-and-firmware-update-signals)
+record the NVRAM variables, the log path, the page, and a measurement of the
+gap.
+
+A `monitoring-asuswrt` textfile stack runs on the host that holds the router SSH
+key (raspberrypi2, next to the ChkWAN and ONT units; it moves with them),
+modeled on the `monitoring-apt` stack. A daily timer reads the running version
+and the `webs_state_info`, `webs_state_flag`, and `webs_update_ts` values over
+SSH, takes the highest version string of the form `3.0.0.4.<build>_<number>` on
+the support page with its release date, and writes an update-available gauge
+labelled by running, offered, and published version, plus a check-timestamp
+gauge per source. Two rules, each with promtool tests:
+
+- `AsusFirmwareUpdateAvailable` fires when the published version is newer than
+  the running one, and its description says whether the router already offers
+  it.
+- A stale-check rule fires when the support page is unreachable or unparsable
+  for two days, or the router's own check is older than two days.
+
+Out of scope: triggering the router's check from the lab, and scripts on the
+router.
+
 ## 7. Alerting Pipeline Health
 
 The pipeline must not fail silently:
@@ -515,6 +544,23 @@ The pipeline must not fail silently:
   an independent channel, catching the case where Prometheus or the whole host
   is down) is deliberately out of scope for this iteration and tracked in the
   specs index.
+
+The WAN outage of 2026-11-04 is the motivating case for the dead-man's-switch:
+Telegram needs the WAN, both Alertmanager replicas gave up delivery after five
+minutes, and the alerts reached the phone after the manual recovery. Candidates:
+
+- A hosted check that expects the heartbeat and notifies on absence
+  (Healthchecks.io, UptimeRobot), which is also the cheapest mobile notification
+  for a WAN outage, saying that the lab is unreachable but not why.
+- A scheduled GitHub Actions workflow that probes the heartbeat endpoint and
+  notifies on failure, with no infrastructure beyond the repository.
+- Channels that deliver the alert content itself: the
+  [4G/5G WAN fallback](./README.md#networking), or an SMS modem with a prepaid
+  SIM behind an Alertmanager webhook.
+
+Not viable: Home Assistant companion push (relayed through the cloud), Tailscale
+(the phone cannot reach the lab without the WAN), and local sirens or lights
+(not mobile).
 
 ## 8. Restart Policy Migration
 

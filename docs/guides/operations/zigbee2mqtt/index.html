@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -676,6 +699,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -1515,6 +1561,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#coordinator-firmware-and-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      Coordinator firmware and driver
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tune-a-mmwave-presence-sensor" class="md-nav__link">
     <span class="md-ellipsis">
       Tune a mmWave presence sensor
@@ -1527,6 +1582,15 @@
   <a href="#kitchen-presence-sensor" class="md-nav__link">
     <span class="md-ellipsis">
       Kitchen presence sensor
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-descriptor-sets-of-the-dongle" class="md-nav__link">
+    <span class="md-ellipsis">
+      The two descriptor sets of the dongle
     </span>
   </a>
   
@@ -1761,6 +1825,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#coordinator-firmware-and-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      Coordinator firmware and driver
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#tune-a-mmwave-presence-sensor" class="md-nav__link">
     <span class="md-ellipsis">
       Tune a mmWave presence sensor
@@ -1773,6 +1846,15 @@
   <a href="#kitchen-presence-sensor" class="md-nav__link">
     <span class="md-ellipsis">
       Kitchen presence sensor
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-descriptor-sets-of-the-dongle" class="md-nav__link">
+    <span class="md-ellipsis">
+      The two descriptor sets of the dongle
     </span>
   </a>
   
@@ -1849,6 +1931,19 @@ without an error in the log. The device page on the Zigbee2MQTT site
 its range, and commands (a calibration start, for example) go through the same
 topic. For a setting that Home Assistant exposes as an entity, the interface is
 the higher-level route to the same call.</p>
+<h2 id="coordinator-firmware-and-driver">Coordinator firmware and driver</h2>
+<p>The coordinator is a Sonoff Zigbee 3.0 USB Dongle Plus V2 on raspberrypi2. Its
+firmware is EmberZNet 6.10.3 (EZSP v8), read from the retained bridge info on
+2026-10-16. Zigbee2MQTT 2.x drives that firmware through the deprecated <code>ezsp</code>
+driver, which the rendered configuration selects and which timed out on two of
+three starts at the 2.14.2 upgrade (2026-10-17). The <code>ember</code> driver needs
+EmberZNet 7.4 or later.</p>
+<p>The firmware builders are on the
+<a href="https://www.zigbee2mqtt.io/guide/adapters/emberznet.html">Zigbee2MQTT EmberZNet adapter page</a>.
+The coordinator backup and the restic snapshot of the data directory carry the
+network, so a reflash that loses it is recoverable. A network coordinator, which
+is a todo item, needs no flashing machine: those devices update their own
+firmware.</p>
 <h2 id="tune-a-mmwave-presence-sensor">Tune a mmWave presence sensor</h2>
 <p>The procedure below was worked out on the kitchen sensor in October 2026 and
 applies to any radar presence sensor that exposes a timeout, zones, a
@@ -1966,6 +2061,15 @@ detection lasts 47 to 48 s, a crossing 55 to 75 s (10 to 30 s of detection plus
 the hold), and a visit re-triggers for minutes.</p>
 <p>The kitchen light automations in the Home Assistant template consume this
 sensor, as the <a href="../home-assistant/">Home Assistant operations guide</a> describes.</p>
+<h2 id="the-two-descriptor-sets-of-the-dongle">The two descriptor sets of the dongle</h2>
+<p>The Sonoff dongle (USB ID <code>1a86:55d4</code>, a QinHeng serial chip) has enumerated at
+least once with the chip's default descriptors ("USB Single Serial" strings and
+another serial number) instead of ITEAD's. The <code>by-id</code> symlink that
+<code>zigbee_adapter_device_path</code> names then did not exist, and Docker refused to
+start Zigbee2MQTT. Since 2026-11-07 the project unit instead stays inactive on
+its missing required device path, and starts when the path appears, as the
+<a href="../../development/ansible/">Ansible development guide</a> describes for
+<code>required_device_paths</code>.</p>
 
 
 

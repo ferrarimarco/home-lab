@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -676,6 +699,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -1464,6 +1510,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#root-filesystem-and-bootloader-of-the-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Root filesystem and bootloader of the nodes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#disable-secure-boot" class="md-nav__link">
     <span class="md-ellipsis">
       Disable Secure Boot
@@ -1806,6 +1861,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#root-filesystem-and-bootloader-of-the-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Root filesystem and bootloader of the nodes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#disable-secure-boot" class="md-nav__link">
     <span class="md-ellipsis">
       Disable Secure Boot
@@ -1953,10 +2017,24 @@ on. The simulation shows the reason for each package:</p>
 reboot-required flag, since the hook <code>zzz-proxmox-reboot-required</code> sets it for
 any installed kernel other than the running one. To remove a series that
 <code>76pveconf</code> does not name, purge its meta-package and its kernels by name, and
-read the simulation first: it must list those packages only.</p>
+read the simulation first: it must list those packages only. List what a node
+holds with <code>dpkg-query -W 'proxmox-kernel-*'</code>.</p>
 <div class="highlight"><pre><span></span><code>apt-get<span class="w"> </span>--simulate<span class="w"> </span>--no-auto-remove<span class="w"> </span>purge<span class="w"> </span>proxmox-kernel-&lt;series&gt;<span class="w"> </span>proxmox-kernel-&lt;version&gt;-pve-signed
 </code></pre></div>
 <p>No report of this to Proxmox was found on 2026-11-26.</p>
+<h2 id="root-filesystem-and-bootloader-of-the-nodes">Root filesystem and bootloader of the nodes</h2>
+<p>pve1 boots a ZFS root through <code>proxmox-boot-tool</code> with systemd-boot, which keeps
+every ESP in sync and takes the kernel command line from <code>/etc/kernel/cmdline</code>.
+pve2 was installed on LVM with an ext4 root and boots through GRUB, so its root
+has no checksums, compression, or snapshots to roll back an upgrade. The
+<a href="../../development/ansible/#the-node-role-on-the-proxmox-nodes">node role</a> reads
+the boot layout and writes the kernel command line of either variant.</p>
+<p>A ZFS root with systemd-boot comes from choosing a ZFS root in the installer
+with Secure Boot off: Proxmox falls back to GRUB with it on. Moving pve2 to it
+means a reinstall: the guests are re-created by Terraform, the data pools are
+exported and imported, and the NAS container's state directories on the root
+disk are carried across. That cost is not worth a reinstall for the layout
+alone.</p>
 <h2 id="disable-secure-boot">Disable Secure Boot</h2>
 <p>Either enter the UEFI console and disable Secure Boot manually, or delete the
 EFI disk, and recreate it without the <code>pre-enrolled-keys=1</code> option.</p>

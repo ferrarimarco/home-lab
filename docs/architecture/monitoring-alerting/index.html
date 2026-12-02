@@ -732,6 +732,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#616-router-firmware" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.16 Router Firmware
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -832,6 +841,29 @@
   
   <span class="md-ellipsis">
     Design Spec: Network Boot Service
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
     
   </span>
   
@@ -1038,6 +1070,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -2308,6 +2363,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#616-router-firmware" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.16 Router Firmware
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2459,6 +2523,11 @@
 <td style="text-align: left;"><strong>Alert Rules: ZFS Pools</strong></td>
 <td style="text-align: left;"><strong>Fully Implemented</strong></td>
 <td style="text-align: left;">A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Alert Rules: Router Firmware</strong></td>
+<td style="text-align: left;"><strong>Missing</strong></td>
+<td style="text-align: left;">The Asus firmware update collector and its two rules (§6.16).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Restart Policy Migration</strong></td>
@@ -3457,6 +3526,31 @@ does not export the file of before its shutdown. The SMART rules (§6.9) cover
 the disks under the pools. The ZFS event daemon mails root about the same
 events, and that mail does not leave the nodes (a
 <a href="../#monitoring-and-alerting">todo item</a>).</p>
+<h3 id="616-router-firmware">6.16 Router Firmware</h3>
+<p>The stock firmware of the gateway gives two signals of a new release, and the
+collector exports both. The router's daily firmware check receives the build
+that Asus offers to that device under a staged rollout ("installable from the UI
+now"), and the model's support page publishes earlier; the
+<a href="../../archive/asus-rt-ax86u-tim-gateway/#script-launchers-and-firmware-update-signals">gateway notes</a>
+record the NVRAM variables, the log path, the page, and a measurement of the
+gap.</p>
+<p>A <code>monitoring-asuswrt</code> textfile stack runs on the host that holds the router SSH
+key (raspberrypi2, next to the ChkWAN and ONT units; it moves with them),
+modeled on the <code>monitoring-apt</code> stack. A daily timer reads the running version
+and the <code>webs_state_info</code>, <code>webs_state_flag</code>, and <code>webs_update_ts</code> values over
+SSH, takes the highest version string of the form <code>3.0.0.4.&lt;build&gt;_&lt;number&gt;</code> on
+the support page with its release date, and writes an update-available gauge
+labelled by running, offered, and published version, plus a check-timestamp
+gauge per source. Two rules, each with promtool tests:</p>
+<ul>
+<li><code>AsusFirmwareUpdateAvailable</code> fires when the published version is newer than
+  the running one, and its description says whether the router already offers
+  it.</li>
+<li>A stale-check rule fires when the support page is unreachable or unparsable
+  for two days, or the router's own check is older than two days.</li>
+</ul>
+<p>Out of scope: triggering the router's check from the lab, and scripts on the
+router.</p>
 <h2 id="7-alerting-pipeline-health">7. Alerting Pipeline Health</h2>
 <p>The pipeline must not fail silently:</p>
 <ul>
@@ -3472,6 +3566,22 @@ events, and that mail does not leave the nodes (a
   is down) is deliberately out of scope for this iteration and tracked in the
   specs index.</li>
 </ul>
+<p>The WAN outage of 2026-11-04 is the motivating case for the dead-man's-switch:
+Telegram needs the WAN, both Alertmanager replicas gave up delivery after five
+minutes, and the alerts reached the phone after the manual recovery. Candidates:</p>
+<ul>
+<li>A hosted check that expects the heartbeat and notifies on absence
+  (Healthchecks.io, UptimeRobot), which is also the cheapest mobile notification
+  for a WAN outage, saying that the lab is unreachable but not why.</li>
+<li>A scheduled GitHub Actions workflow that probes the heartbeat endpoint and
+  notifies on failure, with no infrastructure beyond the repository.</li>
+<li>Channels that deliver the alert content itself: the
+  <a href="../#networking">4G/5G WAN fallback</a>, or an SMS modem with a prepaid
+  SIM behind an Alertmanager webhook.</li>
+</ul>
+<p>Not viable: Home Assistant companion push (relayed through the cloud), Tailscale
+(the phone cannot reach the lab without the WAN), and local sirens or lights
+(not mobile).</p>
 <h2 id="8-restart-policy-migration">8. Restart Policy Migration</h2>
 <p>All services in the monitoring backend Compose stack (Prometheus, Grafana, the
 Blackbox exporter, and the new Alertmanager) use <code>restart: unless-stopped</code>

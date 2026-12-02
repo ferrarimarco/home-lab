@@ -690,6 +690,29 @@
   
   
     <li class="md-nav__item">
+      <a href="network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="os-package-upgrades/" class="md-nav__link">
         
   
@@ -879,6 +902,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../archive/architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -2111,6 +2157,11 @@ reference pages beside them, and the todo list for the whole lab.</p>
 <td style="text-align: left;"><strong>Missing</strong></td>
 </tr>
 <tr>
+<td style="text-align: left;"><a href="network-stack/"><strong>Network Stack</strong></a></td>
+<td style="text-align: left;">The lab's DNS and addressing design: Unbound and CoreDNS as a resolver pair on hl02 and pve2 behind a VRRP address, the static address plan, and the staged route that moves the router's LAN domain to a client zone.</td>
+<td style="text-align: left;"><strong>Partially Implemented</strong></td>
+</tr>
+<tr>
 <td style="text-align: left;"><a href="photo-library/"><strong>Photo Library</strong></a></td>
 <td style="text-align: left;">The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.</td>
 <td style="text-align: left;"><strong>Partially Implemented</strong></td>
@@ -2221,46 +2272,30 @@ reliability risks first, then security exposure, then automation):</p>
 </ul>
 </li>
 <li><strong>ONT hang and power cycle (2026-11-04)</strong>: the ZTE ONT hangs in a state that
-  only a power cycle clears, as the
-  <a href="../archive/ont-connection-instability/">ONT notes</a> record; its admin
-  interface has no reboot control and the device keeps no log, so a smart plug
-  is the only remote recovery lever and the router log the only record of an
-  outage start (<a href="#networking">Networking</a> has the log retention item). Design to
-  assess: a Zigbee plug on the ONT (whether it sits on one of the studio plugs
-  today is not recorded), switched over a path that does not need the WAN
-  (Zigbee2MQTT on raspberrypi2 and the MQTT broker on hl02, from a Home
-  Assistant automation or from the WAN check unit) when the check has failed for
-  several consecutive runs with the gateway's Ethernet link up and no PPPoE
-  reply, at most one cycle per hour. Failure modes to weigh: a cycle during an
-  ISP outage is wasted but harmless; the plug, Zigbee2MQTT, and the check all
-  depend on raspberrypi2; an ONT reboot drops the WAN for about a minute, so the
-  trigger must not fire on a short blip (the check's <code>fails=1</code> setting is the
-  current sensitivity). Depends on: the WAN check telling an ONT hang from an
-  ISP outage (<a href="#networking">Networking</a>).</li>
+  only a power cycle clears, and a smart plug is its only remote recovery lever.
+  The design to assess and its failure modes are in the
+  <a href="../archive/ont-connection-instability/#remote-power-cycle-design-to-assess">ONT notes</a>.
+  First step: find out whether the ONT sits on one of the studio plugs today.
+  Depends on: the WAN check telling an ONT hang from an ISP outage
+  (<a href="#networking">Networking</a>).</li>
 <li><strong>The guest agent check of the host tests has two gaps (2026-11-30)</strong>: the
-  test VM module of nixpkgs turns <code>services.qemuGuest</code> on in every test VM
-  (<code>qemu-vm.nix</code>, from <code>virtualisation.qemu.guestAgent.enable</code>), so the
-  generator's agent check also runs for the containers, and a container's test
-  asserts a unit the deployed container never runs. The check also waits only
-  for the unit to be active, which an agent that exits and restarts at once is
-  for a moment on every cycle (<code>Restart=always</code>, <code>RestartSec=0</code>), and nothing in
-  the test asks the agent to answer. First step: make the test generator assert
-  the agent only on hosts that enable it in their own configuration, and assert
-  <code>NRestarts=0</code> on the unit after the wait; then run the nas-pve2 and hl02 tests
+  test VM module of nixpkgs enables <code>services.qemuGuest</code> in every test VM
+  (<code>virtualisation.qemu.guestAgent.enable</code> in <code>qemu-vm.nix</code>), so a container's
+  test asserts a unit the deployed container never runs. The check also waits
+  only for the unit to be active, which an agent that exits and restarts at once
+  is on every cycle (<code>Restart=always</code>, <code>RestartSec=0</code>), and nothing asks the
+  agent to answer. First step: assert the agent only on hosts that enable it in
+  their own configuration, and <code>NRestarts=0</code> after the wait; then run the
+  nas-pve2 and hl02 tests
   (<code>nix build ./config/nix#checks.x86_64-linux.host-nas-pve2-test --no-link -L</code>).</li>
 </ul>
 <h3 id="reliability-and-resilience">Reliability and resilience</h3>
 <ul>
 <li><strong>raspberrypi2 root filesystem stall watchdog (postponed 2026-10-13)</strong>: the
   armed hardware watchdog only resets a hung kernel, while the host's failure is
-  a root I/O stall that PID 1 survives. The design reviewed on 2026-10-12 is
-  recorded in the
-  <a href="../archive/raspberrypi2-stability-issues/#root-filesystem-stall-watchdog-design">stability notes</a>,
-  so the next attempt starts from it. Postponed because a rehearsal only proves
-  that the unit reboots the host when its own probe hangs; whether the probe
-  sees the real failure needs a way to trigger the stall deliberately (a
-  controlled reset or power cut of the USB bridge), and a watchdog that can
-  reboot the alerting backend's host for the wrong reason is worse than none.
+  a root I/O stall that PID 1 survives. The reviewed design and the reason for
+  the postponement are in the
+  <a href="../archive/raspberrypi2-stability-issues/#root-filesystem-stall-watchdog-design">stability notes</a>.
   Depends on: a reproducible trigger for the stall, to be designed with the UAS
   quirk (<a href="#host-configuration">Host configuration</a>). Until then a stall means a
   power cycle.</li>
@@ -2333,29 +2368,26 @@ reliability risks first, then security exposure, then automation):</p>
   stacks and let <code>run-terraform.sh</code> select which to run; check whether the
   <code>bpg/proxmox</code> provider can defer node connectivity until a resource needs
   it.</li>
-<li><strong>Google Cloud environment (2026-11-20)</strong>: no stack declares anything on
-  Google Cloud yet. Add a numbered stack under <code>config/terraform/</code> that
-  creates the project and, where the free tier allows it, caps its quotas
+<li><strong>Google Cloud environment (2026-11-20)</strong>: add a numbered stack under
+  <code>config/terraform/</code> that creates the project and, where the free tier
+  allows it, caps its quotas
   (<a href="https://cloud.google.com/docs/quota#capping_usage">capping usage</a>,
   <a href="https://cloud.google.com/billing/docs/how-to/notify#cap_disable_billing_to_stop_usage">disable billing to stop usage</a>),
-  then a Cloud Storage bucket for the secret files backup, with object
-  versioning or a retention policy, so that a deleted snapshot can be
-  recovered. First step: decide how the stack authenticates (the operator's
-  own credentials, so that a blank workstation needs no key file to reach
-  the bucket) and note that its local state joins the secret files. Blocks:
-  the automatic secret files backup (<a href="#backup">Backup</a>); the Google account
-  backup rollout (<a href="#backup">Backup</a>), until the project exists.</li>
+  then a Cloud Storage bucket for the secret files backup, whose versioning
+  or retention policy recovers a deleted snapshot. First step: authenticate
+  the stack with the operator's own credentials, so a blank workstation
+  needs no key file. Blocks: the automatic secret files backup and the
+  Google account backup rollout (<a href="#backup">Backup</a>), until it exists.</li>
 <li><strong>Terraform modules for the Proxmox VMs and containers (2026-11-27)</strong>: one
   module for the VMs and one for the containers, so that a setting every
   guest needs is declared once and the reference patterns of the
   <a href="proxmox-vm/">VM</a> and <a href="proxmox-lxc/">LXC</a> framework specs are
-  enforced by code rather than by convention; today each fix is repeated in
-  every guest's resource in the workloads stack. First step: list what the
-  resources of the two VMs and of the two containers share and where they
-  differ (hl01 is a cloud-init VM with PCI passthrough, outside the VM
-  framework spec), and decide whether one VM module can serve both. The
-  serial device, declared once per VM on 2026-11-30, is the latest fix
-  repeated per guest.</li>
+  enforced by code rather than by convention; today each fix, the serial
+  device the latest, is repeated in every guest's resource in the workloads
+  stack. First step: list what the resources of the two VMs and of the two
+  containers share and where they differ (hl01, a cloud-init VM with PCI
+  passthrough, is outside the VM framework spec), and decide whether one VM
+  module can serve both.</li>
 <li><strong>A nixpkgs bump makes the workloads stack replace the NAS containers
   (2026-11-29)</strong>: the stack uploads the LXC template built from the current
   pin, and each container references its <code>template_file_id</code>, which forces
@@ -2400,16 +2432,13 @@ reliability risks first, then security exposure, then automation):</p>
   <code>permitrootlogin</code> and <code>allowusers</code> against the declaration, or insert the
   directives before the first <code>Match</code> line.</li>
 <li><strong>The Coral role cannot tell the gasket package builds apart
-  (2026-11-04)</strong>: the community builds of <code>gasket-dkms</code> all carry the
-  upstream version <code>1.0-18</code>, and the apt module skips a package file whose
-  version is already installed, so the pinned 2026 build never replaced the
-  2024 Google package on hl01 and the DKMS source stayed unpatched until the
-  Debian 13 kernel failed to build it (the release upgrade procedure of the
-  <a href="../guides/operations/linux-administration/">Linux administration notes</a>
-  has the recovery). Compare the installed source with the pinned package
-  (the package's <code>md5sums</code> against <code>/usr/src/gasket-1.0</code>, or a marker
-  holding the installed file's checksum) and reinstall through <code>dpkg -i</code> on
-  a mismatch.</li>
+  (2026-11-04)</strong>: every community build of <code>gasket-dkms</code> carries version
+  <code>1.0-18</code>, so the apt module skips a pinned file when another build is
+  installed, as
+  <a href="../guides/development/ansible/#coral-driver-delivery">Coral driver delivery</a>
+  explains. Compare the installed source with the pinned package (the
+  package's <code>md5sums</code> against <code>/usr/src/gasket-1.0</code>, or a marker holding the
+  installed file's checksum) and reinstall through <code>dpkg -i</code> on a mismatch.</li>
 <li><strong>The detached dist-upgrade task does not protect the controller side
   (2026-11-04)</strong>: on hl01's release upgrade the async job finished on the
   host, but the controller's worker process died after the first polls and
@@ -2482,46 +2511,36 @@ reliability risks first, then security exposure, then automation):</p>
 </ul>
 <h3 id="host-configuration">Host configuration</h3>
 <ul>
-<li><strong>Implement the OS package upgrade run (2026-11-26)</strong>: the
-  <a href="os-package-upgrades/">OS Package Upgrades</a> spec extends the OS packages
-  playbook so that one reviewed run upgrades, reboots, and verifies a Debian
-  host; its status table has what landed, the reboot, the silences, and the
-  verification included, none of them run on a real host yet. Remaining, in
-  order: the first real runs, pve2 before pve1 (one guest, no monitoring
-  replica), following the procedure of the
-  <a href="../guides/operations/linux-administration/#os-package-upgrade">Linux administration notes</a>,
+<li><strong>Implement the OS package upgrade run (2026-11-26)</strong>: the status table of the
+  <a href="os-package-upgrades/">OS Package Upgrades</a> spec says which parts of the
+  reviewed run (upgrade, reboot, verification) no real host has run yet.
+  Remaining, in order: the first real runs, pve2 before pve1 (one guest, no
+  monitoring replica), following the
+  <a href="../guides/operations/linux-administration/#os-package-upgrade">procedure</a>,
   with a run where each check of the verification must fire; a last read of that
-  procedure and of the guides for what the runs showed. The item on the detached
-  dist-upgrade task under
-  <a href="#cicd-infrastructure-as-code-and-gitops">CI/CD, infrastructure-as-code, and GitOps</a>
-  concerns the same task: until it lands, a second run finishes a run whose
-  controller lost the job. Waits on: a package that sets the reboot-required
-  flag on pve2, or a kernel in the plan of its check run.</li>
+  procedure and of the guides for what the runs showed. Waits on: a package that
+  sets the reboot-required flag on pve2, or a kernel in the plan of its check
+  run.</li>
 <li><strong>Remove the kernel series that Proxmox no longer protects (2026-11-26)</strong>: a
   node keeps every kernel series it installed, as the
   <a href="../guides/operations/proxmox/#old-kernel-series-stay-installed">Proxmox administration notes</a>
-  explain, and an update to one of them costs the node a reboot that changes
-  nothing. First step: a task of the OS packages role that, on a node and after
+  explain. First step: a task of the OS packages role that, on a node and after
   the autoremove, purges the installed kernel packages that
   <code>/etc/apt/apt.conf.d/76pveconf</code> does not name, behind a simulation that fails
   the host when the purge would take any other package, with a section in the
   <a href="os-package-upgrades/">OS Package Upgrades</a> spec and a Molecule case. Then
-  report the packaging interaction to Proxmox. The previous series stays by
-  Proxmox's design, so the reboots it causes remain. Check what a node holds
-  with <code>dpkg-query -W 'proxmox-kernel-*'</code>.</li>
-<li><strong>NixOS release upgrade (2026-11-26)</strong>: the first of two steps is done: the
-  flake follows <code>nixos-26.05</code> and hl02 and both NAS containers run it, as the
+  report the packaging interaction to Proxmox; the reboots that the previous
+  series causes remain.</li>
+<li><strong>NixOS release upgrade (2026-11-26)</strong>: the step to 26.05 is done, as the
   <a href="../guides/development/nix/#upgrade-to-a-new-nixos-release">Nix development guide</a>
-  records together with the procedure. Remaining: the step to 26.11, a week or
-  more after its release, following that procedure; it sets
-  <code>boot.zfs.forceImportRoot</code> for the installer image, whose default changes in
-  26.11, and the Syncthing item under <a href="#nas">NAS</a> follows it. Dependabot's pull
-  request 2186 (the platform inputs) is open and comes first: its deployment
-  also replaces the failed deployment that comin still shows on hl02 and
-  nas-pve1. Waits on: the NixOS 26.11 release (planned for 2026-11-30 in the
-  <a href="https://github.com/NixOS/nixpkgs/issues/567567">release schedule</a>, read on
-  2026-11-23). Blocks: the photo library rollout (<a href="#backup">Backup</a>), until its
-  26.11 step.</li>
+  records with the procedure. Remaining: the step to 26.11, which sets
+  <code>boot.zfs.forceImportRoot</code> for the installer image (its default changes in
+  26.11). Dependabot's pull request 2186 (the platform inputs) comes first: its
+  deployment replaces the failed one that comin shows on hl02 and nas-pve1.
+  Waits on: a week or more after the NixOS 26.11 release
+  (<a href="https://github.com/NixOS/nixpkgs/issues/567567">planned for 2026-11-30</a>,
+  read on 2026-11-23). Blocks: the photo library rollout (<a href="#backup">Backup</a>),
+  until its 26.11 step.</li>
 <li><strong>Refresh hl01's cloud-init seed at its next planned restart (2026-11-26)</strong>:
   the user data snippet of hl01 on pve1 is older than its template, as the
   Proxmox playbook reports at every run, so a rebuilt hl01 would be provisioned
@@ -2530,32 +2549,22 @@ reliability risks first, then security exposure, then automation):</p>
   <a href="../guides/operations/proxmox/#a-changed-cloud-init-snippet-provisions-the-vm-again">Proxmox administration notes</a>
   describe.</li>
 <li><strong>Converge pve2's root filesystem and bootloader with pve1's (2026-10-22)</strong>:
-  pve1 boots a ZFS root through <code>proxmox-boot-tool</code> with systemd-boot, which
-  keeps every ESP in sync and takes the kernel command line from
-  <code>/etc/kernel/cmdline</code>; pve2 was installed on LVM with an ext4 root and boots
-  through GRUB, so its root has no checksums, compression, or snapshots to roll
-  back an upgrade. The Proxmox role's kernel task reads the boot layout and
-  writes the GRUB variant, which ran on pve2 on 2026-11-16 (the IOMMU options
-  are on its command line). Align at pve2's next reinstall by choosing a ZFS
-  root in the installer with Secure Boot off (Proxmox falls back to GRUB with it
-  on); a reinstall only for this is not worth its cost (guests re-created by
-  Terraform, the data pools exported and imported, the NAS container's state
-  directories on the root disk carried across).</li>
+  pve2 boots GRUB from an ext4 root on LVM, where pve1 has a ZFS root and
+  systemd-boot, as the
+  <a href="../guides/operations/proxmox/#root-filesystem-and-bootloader-of-the-nodes">Proxmox administration notes</a>
+  describe together with the cost of a reinstall. Align at pve2's next reinstall
+  by choosing a ZFS root in the installer with Secure Boot off; a reinstall only
+  for this is not worth that cost.</li>
 <li><strong>Prometheus node exporter on the Asus RT-AX86U</strong>: copy the node public key to
   the router, trust its host key on the connecting node, run the arm64 release
   binary from USB storage, relaunch it when not running from a <code>cru</code> cron entry,
   add the router to the <code>node</code> scrape job, and verify the netdev collector
-  reports the interface counters, since some exporter releases failed on this
-  firmware
-  (<a href="https://www.snbforums.com/threads/successfully-got-node_exporter-on-rt-ax58u.64683/">reference</a>).
-  The stock firmware has no <code>init-start</code> hook and its <code>script_usbmount</code> variable
-  is blocked on recent builds (checked 2026-10-23; the
+  reports the interface counters, since
+  <a href="https://www.snbforums.com/threads/successfully-got-node_exporter-on-rt-ax58u.64683/">some exporter releases failed on this firmware</a>.
+  The stock firmware has no <code>init-start</code> hook, so the launcher is a USB stick
+  with a fake Download Master package, as the
   <a href="../archive/asus-rt-ax86u-tim-gateway/#script-launchers-and-firmware-update-signals">gateway notes</a>
-  have the evidence), so the known launcher is the one
-  <a href="https://github.com/jacklul/asuswrt-scripts">jacklul/asuswrt-scripts</a> uses: a
-  USB stick carrying a fake Download Master package whose init script starts the
-  scripts after the mount. No USB storage is attached to the router today, so
-  this item starts with that stick.</li>
+  describe. No USB storage is attached to the router, so start with that stick.</li>
 <li>raspberrypi2:<ul>
 <li>Enable TRIM on the external SSD
   (<a href="https://www.jeffgeerling.com/blog/2020/enabling-trim-on-external-ssd-on-raspberry-pi">reference</a>).</li>
@@ -2573,13 +2582,10 @@ reliability risks first, then security exposure, then automation):</p>
   confirm the case's LED and fan stop, and record the outcome in the
   <a href="../archive/raspberrypi2-stability-issues/">stability notes</a>.</li>
 <li>Stable device path for the Zigbee dongle: the Sonoff dongle (USB ID
-  <code>1a86:55d4</code>, a QinHeng serial chip) has enumerated at least once with the
-  chip's default descriptors ("USB Single Serial" strings and another serial
-  number) instead of ITEAD's, so the <code>by-id</code> symlink that
-  <code>zigbee_adapter_device_path</code> names did not exist and Docker refused to
-  start Zigbee2MQTT; since 2026-11-07 the project unit would stay inactive
-  on its missing required device path instead. Add a udev rule matching the
-  vendor and product IDs
+  <code>1a86:55d4</code>) has enumerated at least once with another descriptor set, so
+  the <code>by-id</code> symlink that <code>zigbee_adapter_device_path</code> names can be missing
+  (<a href="../guides/operations/zigbee2mqtt/#the-two-descriptor-sets-of-the-dongle">details</a>).
+  Add a udev rule matching the vendor and product IDs
   (<code>SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", SYMLINK+="zigbee_dongle"</code>),
   which exists under either enumeration, and point the inventory variable at
   its symlink.</li>
@@ -2589,43 +2595,20 @@ reliability risks first, then security exposure, then automation):</p>
 <h3 id="networking">Networking</h3>
 <ul>
 <li><strong>Static addresses for the servers and the address plan (decided
-  2026-10-24)</strong>: infrastructure addressing is declared where each host is
-  declared, and the DHCP server serves ephemeral clients only. The original
-  motivation (after a router reboot, dnsmasq on the gateway doesn't know the
-  hosts until they renew their leases, so their names don't resolve) is served
-  on the way: a reservation with a hostname already lands in the router's
-  <code>/etc/hosts</code> when dnsmasq starts (verified 2026-10-23: the five current
-  reservations are there as <code>&lt;address&gt; &lt;hostname&gt;.edge.lab.ferrari.how</code>), and
-  the end state takes the server names off the router altogether. The plan:<ul>
-<li>An infrastructure range outside the dynamic pool (for example
-  <code>10.0.0.0/24</code>, with the pool starting after it; today the pool spans the
-  whole <code>10.0.0.0/8</code> from <code>.2</code> and reservations are the only exclusion),
-  recorded in the inventory as the address plan.</li>
-<li>A static address per host in its own toolchain: NixOS interface options
-  for hl02 (and the future pve2 twin), the cloud-init network data file
-  Terraform already stages for hl01, the container network settings for
-  nas-pve1 (the NAS static IP migration), the interfaces file the Proxmox
-  nodes already have, and the host network configuration the node role
-  renders for raspberrypi2. The resolver hosts point at their local Unbound,
-  so they boot without the router.</li>
-<li>Server records in the CoreDNS edge zone, generated from the inventory, the
-  gateway's own name included: <code>gateway.edge.lab.ferrari.how</code> resolves today
-  only because the router writes <code>gateway.&lt;LAN domain&gt;</code> to its hosts file,
-  and the ChkWAN and ONT units reach the router by that name.</li>
-<li>Reservations reduced to pool guards during the transition and then to the
-  devices whose configuration the lab does not own (the cameras); cam-1's
-  manual assignment is no longer needed.</li>
+  2026-10-24)</strong>: the plan is in the
+  <a href="network-stack/#addressing">Network Stack</a> specification. Remaining, in
+  order:<ul>
+<li>Record the infrastructure range and the address plan in the inventory.</li>
+<li>Give each host its static address in its own toolchain: hl02, hl01,
+  nas-pve1 (the NAS static IP migration), the Proxmox nodes, raspberrypi2.</li>
+<li>Generate the server records of the CoreDNS edge zone from the inventory,
+  the gateway's own name included.</li>
+<li>Reduce the reservations to pool guards, then to the cameras.</li>
 <li>Sequence, gated by the resolver switch rather than by the addresses: every
   static host points at Unbound in its own configuration and DHCP clients
   through option 6 before the router's LAN domain changes (network stack
-  item below), because afterwards the router knows servers only under the
-  client zone and any host still resolving through it loses every server
-  name at once. Rejected: renaming the servers into <code>lab.ferrari.how</code> (every
-  consumer carries the edge names), and CoreDNS owning the edge zone with
-  <code>fallthrough</code> to the router as the end state (two authorities for one
-  zone; kept as the transition device). The pool carve-out and option 6 are
-  <code>gateway_dhcp</code> values in the inventory, which the <code>gateway-dnsmasq</code>
-  playbook applies (2026-10-28).</li>
+  item below), as the <a href="network-stack/#staged-route">staged route</a>
+  explains.</li>
 </ul>
 </li>
 <li><strong>Tailscale subnet router on hl02 for general remote access</strong>: one node
@@ -2670,73 +2653,32 @@ reliability risks first, then security exposure, then automation):</p>
   exporter runs on the router (<a href="#host-configuration">Host configuration</a>).</li>
 </ul>
 </li>
-<li>Network stack
-  (<a href="https://www.virtualizationhowto.com/2025/08/how-to-totally-control-dns-in-your-home-lab/">reference</a>).
-  Today: Cloudflare is the authoritative name server for the root zone
-  (<code>ferrari.how</code>), configured by hand (its Terraform management is a
-  <a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a> item); the dnsmasq instance
-  on the gateway is the DHCP server for the <code>10.0.0.0/8</code> subnet, answers the
-  <code>edge.lab.ferrari.how</code> zone from its DHCP leases
-  (<a href="https://lists.thekelleys.org.uk/pipermail/dnsmasq-discuss/2008q4/002670.html">source</a>)
-  without being authoritative for it, forwards everything else to its local DNS
-  over TLS listener (<code>dnspriv_enable=1</code>, verified 2026-10-23), and keeps DHCP
-  and lease DNS by decision (2026-10-23), managed through the <code>gateway_dhcp</code>
-  inventory values the <code>gateway-dnsmasq</code> playbook applies. The node role carries
-  a network stack (Unbound as the private recursive resolver, CoreDNS as the
-  authoritative server for the <code>lab.ferrari.how</code> zone) behind
-  <code>configure_network_stack</code>, which no host enables, so the
+<li>Network stack: deploy and harden the design of the
+  <a href="network-stack/">Network Stack</a> specification. The node role's stack is
+  behind <code>configure_network_stack</code>, which no host enables, so the
   <code>network-stack-coredns</code> scrape job renders zero targets, accepted until the
-  deployment (2026-10-04). The items below deploy and harden that stack:<ul>
-<li><strong>DNS server and resolver, placement and staged route (decided
-  2026-10-24)</strong>: the three roles stay separate (Unbound resolves, CoreDNS is
-  authoritative, dnsmasq serves DHCP), and the resolver pair is the
-  availability-critical piece, since the router stops being a fallback for
-  infrastructure names once its LAN domain changes. Placement: hl02 now and
-  a twin NixOS guest on pve2 once it runs 24/7, the same Nix role on both,
-  keepalived between them
-  (<a href="https://github.com/matayto/pihole-keepalived">pihole-keepalived</a>) on a
-  VRRP address in the infrastructure range (clients take the first DNS
-  server from DHCP and fall back only after per-query timeouts, so two
-  addresses give degraded service rather than availability; DHCP needs no
-  address of its own, both instances answer broadcasts). hl01 is excluded
-  because its CIFS mounts need name resolution before Docker starts, and
-  raspberrypi2 stays the fallback for a second node if pve2 stays off for
-  long, at the price of a second implementation (the Compose stack). The Nix
-  role re-expresses the stack's Unbound and CoreDNS configuration as NixOS
-  modules and reads the zone data from a JSON file in the repository, which
-  Ansible reads as well, so the records have one home. Stages:<ol>
-<li>Unbound and CoreDNS on hl02: CoreDNS owns <code>edge.lab.ferrari.how</code> from
-   the inventory (server records, the gateway record, CNAME aliases for
-   services) with the <code>file</code> plugin's <code>fallthrough</code> to the existing
-   forward to the router for client lease names (available since CoreDNS
-   1.12.2; the stack pins 1.14.7), plus the reverse zone of the
-   infrastructure range with the rest of <code>in-addr.arpa</code> forwarded as
-   today. DHCP option 6 points at hl02 with the router second.</li>
+  deployment (2026-10-04). Cloudflare, the authoritative name server of the root
+  zone, is configured by hand (its Terraform management is a
+  <a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a> item).<ul>
+<li><strong>Deploy the resolver pair and the staged route (2026-10-24)</strong>: the
+  placement, the zones, and the stages are in the
+  <a href="network-stack/#roles-and-placement">Network Stack</a> specification. The
+  work is the Nix role on hl02, then the pve2 twin. Stages:<ol>
+<li>Unbound and CoreDNS on hl02, CoreDNS owning <code>edge.lab.ferrari.how</code>
+   and the reverse zone of the infrastructure range, with the
+   <code>fallthrough</code> of the <a href="network-stack/#staged-route">staged route</a>.
+   DHCP option 6 points at hl02 with the router second.</li>
 <li>The twin on pve2 and the keepalived address; option 6 moves to it.
    Depends on: pve2 running 24/7, a decision the
    <a href="../guides/operations/host-power/#pve2">host power guide</a> records
    as open.</li>
-<li>The router's LAN domain changes to a client zone (a child such as
-   <code>clients.edge.lab.ferrari.how</code>, which CoreDNS forwards to the router
-   by longest match, or a sibling under <code>lab.ferrari.how</code>), so dynamic
-   clients get a name there within one lease and nothing is renamed; the
+<li>The router's LAN domain changes to a client zone (the
+   <a href="network-stack/#zones-and-names">design</a> has the choices), the
    fallthrough is dropped, the pool is carved, and the reservations
    shrink to the cameras (static addresses item above).</li>
-<li>Optionally, DHCP taken over by a dnsmasq pair with split pools: with
-   the servers static and only the cameras reserved, the pair has
-   nothing but the camera reservations to agree on, and lease names stay
-   cosmetic. A lab dnsmasq owning DHCP, DNS, and PXE (the design of the
-   former <code>provisioning/docker/dnsmasq</code> templates, last in the parent of
-   commit 0b10e5da: <code>dhcp-authoritative</code>, <code>bogus-priv</code>, <code>domain-needed</code>,
-   <code>expand-hosts</code>, <code>no-hosts</code>, <code>no-resolv</code>, TFTP with a <code>pxe-service</code>
-   entry, and four files re-read on SIGHUP for static hosts, DHCP
-   reservations, upstream servers, and DHCP options) gives one
-   declarative configuration, CNAMEs included, and lets the DHCP server
-   hand out the boot server itself, which drops the proxy-DHCP responder
-   of the <a href="network-boot/">Network Boot Service</a> spec; it was
-   rejected on 2026-10-23 as the first step, because DHCP and DNS for
-   every device in the house would then depend on pve1, hl02, and a
-   comin-driven VM.</li>
+<li>Optionally, DHCP taken over by a dnsmasq pair with split pools, as
+   the <a href="network-stack/#rejected-alternatives">rejected alternatives</a>
+   describe.</li>
 </ol>
 </li>
 <li>Configure network boot for the x86 Proxmox nodes: the proxy DHCP responder
@@ -2834,17 +2776,12 @@ reliability risks first, then security exposure, then automation):</p>
 <li><strong>Alert on obsolete packages (2026-11-18)</strong>: a package that no configured APT
   source provides anymore (the Coral runtime after Google retired its
   repository, leftovers after a release upgrade) gets no updates and raises
-  nothing. The apt collector's <code>apt_packages_obsolete</code> metric (upstream
-  <code>apt_info.py</code> from the 2026-04-20 merge) counts them, but that version reads
-  <code>Package.phasing_applied</code>, which python3-apt 2.6 (Debian 12) and the
-  Debian-packaged collector on the Proxmox nodes lack, so the role pins the
-  2026-02-25 version. The two hosts that run the pinned script are on Debian 13
-  since the hl01 release upgrade of 2026-11-04 and the raspberrypi2 re-image of
-  2026-11-08: run the upstream script on one of them to confirm that it works
-  there, then bump the pin, add a warning rule on <code>apt_packages_obsolete &gt; 0</code>,
-  and a dashboard panel. The Proxmox nodes stay without the metric while they
-  run the packaged collector; skip <code>apt_packages_per_origin</code>, an inventory
-  figure with no threshold.</li>
+  nothing. Run the upstream <code>apt_info.py</code>, whose <code>apt_packages_obsolete</code> metric
+  counts them, on hl01 or raspberrypi2 to confirm that it works on Debian 13;
+  then bump the <code>monitoring-apt</code> pin, add a warning rule on
+  <code>apt_packages_obsolete &gt; 0</code>, and a dashboard panel. The
+  <a href="../guides/operations/monitoring/#metrics-from-the-textfile-collector">monitoring guide</a>
+  has the pin's reason and the Proxmox nodes' limit.</li>
 <li><strong>Kernel log error exporter (2026-10-10)</strong>: the kernel-level signs of the
   raspberrypi2 data disk failure and of the root SSD stalls (medium errors, a
   USB reset loop, UAS command aborts) carried no metric, while the SMART
@@ -2852,28 +2789,13 @@ reliability risks first, then security exposure, then automation):</p>
   cumulative counter per device and signature (block I/O errors, medium errors,
   USB device resets, UAS aborts, ext4 errors) from a journal cursor file,
   alerting with <code>increase(...[1h]) &gt; 0</code> as <code>EdacUncorrectableErrors</code> does.</li>
-<li><strong>Asus firmware update alert (2026-10-24)</strong>: two sources disagree on what "new
-  firmware" means, so the collector exports both. The router's daily firmware
-  check posts to an Asus feedback server and receives the build Asus offers to
-  that device under a staged rollout, left in NVRAM as <code>webs_state_info</code>,
-  <code>webs_state_flag</code>, and <code>webs_update_ts</code> ("installable from the UI now"); the
-  <a href="https://www.asus.com/it/networking-iot-servers/wifi-routers/asus-gaming-routers/rt-ax86u/helpdesk_bios?model2Name=RT-AX86U">support page</a>
-  publishes earlier (24437 on 2026-10-22 while the router still offered 24436),
-  is server-rendered, and its JSON API refused direct calls; the
+<li><strong>Asus firmware update alert (2026-10-24)</strong>: nothing reports that Asus
+  published a newer RT-AX86U firmware than the one the gateway runs. Build the
+  <code>monitoring-asuswrt</code> collector and the two rules of the
+  <a href="monitoring-alerting/#616-router-firmware">router firmware design</a>, with
+  their promtool cases, then update the spec's status row. The
   <a href="../archive/asus-rt-ax86u-tim-gateway/#script-launchers-and-firmware-update-signals">gateway notes</a>
-  record the NVRAM variables and the log path. Design: a <code>monitoring-asuswrt</code>
-  textfile stack on the host that holds the router SSH key (raspberrypi2 today,
-  next to the ChkWAN and ONT units; it moves with them), modeled on the
-  <code>monitoring-apt</code> stack: a daily timer reads the running version and the
-  <code>webs_*</code> values over SSH, takes the highest version string of the form
-  <code>3.0.0.4.&lt;build&gt;_&lt;number&gt;</code> on the support page with its release date, and
-  writes an update-available gauge labelled by running, offered, and published
-  version plus a check-timestamp gauge per source. Rules with promtool tests:
-  <code>AsusFirmwareUpdateAvailable</code> when the published version is newer than the
-  running one, its description saying whether the router already offers it; a
-  stale-check rule when the page is unreachable or unparsable for two days or
-  the router's own check is older than two days. Not in scope: triggering the
-  router's check from the lab, and scripts on the router.</li>
+  hold the two signals.</li>
 <li><strong>Declarative Grafana admin credentials</strong>: vault-backed
   <code>GF_SECURITY_ADMIN_USER</code> and <code>GF_SECURITY_ADMIN_PASSWORD</code> environment
   variables in the monitoring backend compose template, so a fresh replica
@@ -2934,19 +2856,11 @@ reliability risks first, then security exposure, then automation):</p>
   writes every 30 seconds).</li>
 <li><strong>Dead-man's-switch</strong>: an always-firing heartbeat alert delivered through
   a channel independent of the Prometheus host, so a dead monitoring backend
-  is itself noticed. The 2026-11-04 WAN outage is the motivating case:
-  Telegram needs the WAN, both Alertmanager replicas gave up delivery after
-  five minutes, and the alerts reached the phone after the manual recovery.
-  Candidates: a hosted check that expects the heartbeat and notifies on
-  absence (Healthchecks.io, UptimeRobot), which is also the cheapest mobile
-  notification for a WAN outage, saying that the lab is unreachable but not
-  why; a scheduled GitHub Actions workflow that probes the heartbeat
-  endpoint and notifies on failure, with no infrastructure beyond the
-  repository. Alternatives that deliver the alert content: the 4G/5G WAN
-  fallback of <a href="#networking">Networking</a>, or an SMS modem with a prepaid SIM
-  behind an Alertmanager webhook. Not viable: Home Assistant companion push
-  (relayed through the cloud), Tailscale (the phone cannot reach the lab
-  without the WAN), and local sirens or lights (not mobile).</li>
+  is itself noticed. The candidate channels and what rules out the others
+  are in
+  <a href="monitoring-alerting/#7-alerting-pipeline-health">Alerting Pipeline Health</a>.
+  Steps: choose the channel, then add the always-firing rule with its
+  promtool cases and the receiver.</li>
 </ul>
 </li>
 <li>Validate the reworked <code>sense-hat-exporter</code> unit (venv in a systemd state
@@ -2978,19 +2892,15 @@ reliability risks first, then security exposure, then automation):</p>
 </ul>
 <h3 id="smart-home">Smart home</h3>
 <ul>
-<li><strong>Sonoff Zigbee dongle firmware and the <code>ember</code> driver</strong>: the Sonoff Zigbee
-  3.0 USB Dongle Plus V2 on raspberrypi2 runs EmberZNet 6.10.3 (EZSP v8, read
-  from the retained bridge info on 2026-10-16), so Zigbee2MQTT 2.x drives it
-  through the deprecated <code>ezsp</code> driver, which timed out on two of three starts
-  at the 2.14.2 upgrade (2026-10-17). Flash EmberZNet 7.4 or later (the firmware
-  builders on the
+<li><strong>Sonoff Zigbee dongle firmware and the <code>ember</code> driver</strong>: the dongle on
+  raspberrypi2 runs a firmware that only the deprecated <code>ezsp</code> driver of
+  Zigbee2MQTT 2.x drives, and that driver is unreliable at start
+  (<a href="../guides/operations/zigbee2mqtt/#coordinator-firmware-and-driver">evidence</a>).
+  Flash EmberZNet 7.4 or later (the firmware builders on the
   <a href="https://www.zigbee2mqtt.io/guide/adapters/emberznet.html">Zigbee2MQTT EmberZNet adapter page</a>,
   from a machine with USB access, which the Crostini workstation is not, or from
   raspberrypi2 itself with a flasher container), then switch <code>serial.adapter</code> to
-  <code>ember</code> in the rendered configuration template. The coordinator backup and the
-  restic snapshot carry the network, so a reflash that loses it is recoverable.
-  The network coordinator (next item) removes the flash-station constraint,
-  since those devices update their own firmware.</li>
+  <code>ember</code> in the rendered configuration template.</li>
 <li><strong>Zigbee coordinator over the network (decided 2026-10-23)</strong>: replace the USB
   dongle with an Ethernet or PoE coordinator, so that Zigbee2MQTT connects to
   the radio over TCP (<code>serial.port: tcp://&lt;host&gt;:&lt;port&gt;</code>), runs on any host with
@@ -3018,99 +2928,121 @@ reliability risks first, then security exposure, then automation):</p>
   When a release with the fix is pinned, start the exporter against a scratch
   repository with no snapshot to confirm, then remove that paragraph from the
   guide. Waits on: the upstream fix.</li>
-<li><strong>Run the secret files backup automatically (2026-11-20)</strong>:
-  <code>scripts/backup-secrets.sh</code> runs by hand, and <code>run-ansible.sh</code> and
-  <code>run-terraform.sh</code> only warn on exit
-  (<a href="backups/#the-secret-files-of-the-checkout">Backups specification</a>),
+<li><strong>Run the secret files backup automatically (2026-11-20)</strong>: the two scripts
+  that change the secret files only warn on exit about a set without a backup,
   because the first destination is too slow to wait for after every change
-  (<a href="../guides/operations/backup/#set-up-a-destination">measurement</a>). Steps:
+  (<a href="backups/#the-secret-files-of-the-checkout">Backups specification</a>,
+  <a href="../guides/operations/backup/#set-up-a-destination">measurement</a>). Steps:
   add a destination that answers in seconds, either the Cloud Storage bucket
   through restic's own backend or the rclone remote on an OAuth client of its
   own, both of which live in the Google Cloud project, then have the two scripts
   run the backup where they warn today. Depends on: the Google Cloud environment
   item (<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>).</li>
-<li><strong>Photo library rollout (2026-11-30)</strong>: implement the
-  <a href="photo-library/">Photo Library</a> spec, verifying each of its
-  <a href="photo-library/#assumptions-the-rollout-verifies">assumptions</a> before the
-  step that rests on it. In order: the probe export, with the archive checks and
-  the phone sample of check 4; the larger storage plan and the schedule of each
-  account, whose first archive passes the archive checks; the guest, with its
-  probe and its scrape; the backup job, with the exclusion and the watched file
-  in the backup role; the imports and the remaining checks, the files of the
-  other machine included; the restore rehearsal; the phones; the imports of the
-  later archives, with the metadata step; the deletion check; the operations
-  guide. The offsite copy is the second copy of the restic repositories item
-  below. The probe export needs no guest and no credential. Depends on: the
-  NixOS release upgrade (<a href="#host-configuration">Host configuration</a>), its 26.11
-  step, for the guest and what follows; the Google account backup rollout below,
-  its archive pull step, for the schedules. Blocks: the Google storage item
-  below, until its deletion check step; the <code>tank-hdd</code> mirror item
-  (<a href="#nas">NAS</a>), until its restore rehearsal step; the phone backup alert
-  (<a href="#monitoring-and-alerting">Monitoring and alerting</a>), until its phones step.</li>
-<li><strong>Google account backup rollout (2026-11-30)</strong>: implement the
-  <a href="google-account-backup/">Google Account Backup</a> spec, verifying each of
-  its <a href="google-account-backup/#assumptions-the-rollout-verifies">assumptions</a>
-  before the step that rests on it. In order: the sizes of the products of each
-  account, read on its Takeout and storage pages; the Drive half of the probe
-  export; the OAuth client; the vault variables and the consent of each owner;
-  the accounts dataset; the archive pull, with its metrics; the two schedules of
-  each account; the Drive mirror; the mail backup; the backup job; the alert
-  rules; the operations guide. Depends on: the Google Cloud environment item
-  (<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>), for the project that holds
-  the OAuth client. Blocks: the photo library rollout above, until its archive
-  pull step.</li>
-<li><strong>Decide the cleanup of pulled Takeout archives (2026-11-30)</strong>: the lab cannot
+<li>
+<p><strong>Photo library rollout (2026-11-30)</strong>: implement the
+  <a href="photo-library/">Photo Library</a> spec in this order, each of its
+  assumptions verified before the step that rests on it:</p>
+<ol>
+<li>The probe export, with the archive checks and check 4's phone sample.</li>
+<li>The larger storage plan and the schedule of each account, whose first
+   archive passes the archive checks.</li>
+<li>The guest, with its probe and its scrape.</li>
+<li>The backup job, with the exclusion and the watched file in the backup
+   role.</li>
+<li>The imports and the remaining checks, the files of the other machine
+   included.</li>
+<li>The restore rehearsal.</li>
+<li>The phones.</li>
+<li>The imports of the later archives, with the metadata step.</li>
+<li>The deletion check.</li>
+<li>The operations guide.</li>
+</ol>
+<p>Depends on: the NixOS release upgrade
+(<a href="#host-configuration">Host configuration</a>), its 26.11 step, for the guest
+and what follows; the Google account backup rollout below, its archive pull
+step, for the schedules. Blocks: the Google storage item below, until its
+deletion check step; the <code>tank-hdd</code> mirror item (<a href="#nas">NAS</a>), until its
+restore rehearsal step; the phone backup alert
+(<a href="#monitoring-and-alerting">Monitoring and alerting</a>), until the phones.</p>
+</li>
+<li>
+<p><strong>Google account backup rollout (2026-11-30)</strong>: implement the
+  <a href="google-account-backup/">Google Account Backup</a> spec in this order, each
+  of its assumptions verified before the step that rests on it:</p>
+<ol>
+<li>The sizes of the products of each account, read on its Takeout and
+   storage pages.</li>
+<li>The Drive half of the probe export.</li>
+<li>The OAuth client.</li>
+<li>The vault variables and the consent of each owner.</li>
+<li>The accounts dataset.</li>
+<li>The archive pull, with its metrics.</li>
+<li>The two schedules of each account.</li>
+<li>The Drive mirror.</li>
+<li>The mail backup.</li>
+<li>The backup job.</li>
+<li>The alert rules.</li>
+<li>The operations guide.</li>
+</ol>
+<p>Depends on: the Google Cloud environment item
+(<a href="#cicd-infrastructure-as-code-and-gitops">CI/CD</a>), for the project that
+holds the OAuth client. Blocks: the photo library rollout above, until its
+archive pull step.</p>
+</li>
+<li>
+<p><strong>Decide the cleanup of pulled Takeout archives (2026-11-30)</strong>: the lab cannot
   delete an archive in Drive, so each owner deletes the pulled ones by hand
   (<a href="google-account-backup/#transit-of-the-takeout-archives">transit</a>). First
   step: read what the second archive of a Photos schedule holds and how long an
   archive can wait in Drive, then decide between the manual cleanup and a script
   inside the account, and record the decision in the spec. Waits on: the second
-  archive of the first Photos schedule.</li>
-<li><strong>Free Google storage before the quota fills (2026-11-30)</strong>: the account that
-  holds most of the photos was at 93% of its quota on 2026-11-23, a plan of 200
-  GB that the household's accounts share, and Gmail and Drive count toward it
-  with Google Photos. The phones keep uploading to Google Photos, and the
-  <a href="photo-library/#what-goes-into-the-library">Photo Library</a> spec has the
-  rules for deleting there. Steps: enlarge the plan for the first archives of
-  the photo library rollout
-  (<a href="google-account-backup/#transit-of-the-takeout-archives">transit</a>), and
-  return to the smaller one once those archives are deleted from Drive and the
-  plan has room for a month of archives; delete a first set that passed the
-  spec's deletion check and read the account's storage figure, to learn whether
-  the trash of Google Photos counts toward the quota, which Google states for
-  Drive and Gmail only; go on with sets picked item by item, among the largest
-  videos; delete sets chosen in bulk only once the offsite copy exists. Depends
-  on: the photo library rollout, its deletion check step; for the bulk
-  deletions, the second copy of the restic repositories.</li>
-<li><strong>pve2's state repository is on a writable share (2026-11-29)</strong>: the
+  archive of the first Photos schedule.</p>
+</li>
+<li>
+<p><strong>Free Google storage before the quota fills (2026-11-30)</strong>: the account that
+  holds most of the photos is near the quota of the plan that the household's
+  accounts share (<a href="google-account-backup/#scope">figures</a>). Steps:</p>
+<ol>
+<li>Enlarge the plan for the first archives of the photo library rollout, and
+   return to the smaller one after their
+   <a href="google-account-backup/#transit-of-the-takeout-archives">cleanup</a>,
+   once the plan has room for a month of archives.</li>
+<li>Delete a first set that passed the
+   <a href="photo-library/#deletion-check">deletion check</a> and read the
+   account's storage figure, to answer the
+   <a href="photo-library/#assumptions-the-rollout-verifies">trash assumption</a>.</li>
+<li>Go on with sets picked item by item, among the largest videos.</li>
+<li>Delete sets chosen in bulk only once the offsite copy exists.</li>
+</ol>
+<p>Depends on: the photo library rollout, its deletion check step; for the bulk
+deletions, the second copy of the restic repositories.</p>
+</li>
+<li>
+<p><strong>pve2's state repository is on a writable share (2026-11-29)</strong>: the
   repository of the <code>restic-backup-nas-state</code> job of pve2 is on
   <code>tank-hdd/backups</code>, which nas-pve2 exports writable as the <code>backups</code> share, so
   a client of the share can delete the node's only backup of the Samba state.
   The node writes the repository through its own path and needs no share for it.
   First step: decide between a dataset that no share exports, as the photo
   library's records have, and accepting the exposure, and record the decision in
-  the <a href="backups/">Backups specification</a>.</li>
+  the <a href="backups/">Backups specification</a>.</p>
+</li>
 <li><strong>Rehearse the secret files restore on a blank workstation (2026-11-20)</strong>: the
   script restores every snapshot it writes, but the
   <a href="../guides/operations/backup/#restore-on-a-blank-workstation">procedure</a>
   that starts from a new clone, the password, and the repository has not run
   end-to-end. Run it in a scratch clone, correct the guide where it differs, and
   update the status row of the <a href="backups/">Backups specification</a>.</li>
-<li><strong>Second copy of the restic repositories (2026-10-19)</strong>: the per-host
-  repositories on the nas-pve1 <code>backups</code> share are the only copy of the Debian
-  hosts' state backups, and the share's <code>rpool-sata</code> pool is a single-disk vdev
-  (<a href="#nas">NAS</a>), so a disk failure on pve1 loses every backup along with the
-  share. Give the offsite or cloud destination of the destination item below a
-  copy of the repositories as well, either <code>restic copy</code> into a second
-  repository (which keeps restic's integrity checks on both copies) or a
-  replicated dataset, and extend the verification ladder of the
-  <a href="backups/">Backups specification</a> to the copy. The repositories of the
-  photo library and of the Google accounts, on pve2, get their copies at the
-  same destination: they are the offsite copies of the
-  <a href="photo-library/#copies-and-backup">Photo Library</a> and
-  <a href="google-account-backup/#backup">Google Account Backup</a> specs. Depends on:
-  the destination item below. Blocks: the bulk deletions of the Google storage
-  item above.</li>
+<li><strong>Second copy of the restic repositories (2026-10-19)</strong>: the repositories have
+  no second copy, so a disk failure on pve1 loses every backup along with the
+  share (<a href="backups/#where-the-data-goes">Backups specification</a>). Give the
+  offsite or cloud destination of the destination item below a copy of the
+  repositories as well, either <code>restic copy</code> into a second repository (which
+  keeps restic's integrity checks on both copies) or a replicated dataset, and
+  extend the verification ladder of the Backups specification to the copy. The
+  pve2 repositories of the photo library and of the Google accounts get their
+  copies there too. Depends on: the destination item below. Blocks: the bulk
+  deletions of the Google storage item above.</li>
 <li><strong>Second copy of the media library (2026-10-10)</strong>: the library on
   <code>rpool-usb-2/media</code> is a single copy on an aging USB disk, and the previous
   copy died with the raspberrypi2 data disk. Media is replaceable and mostly
@@ -3159,30 +3091,27 @@ reliability risks first, then security exposure, then automation):</p>
   nothing does, disable <code>nmbd</code> in the role, otherwise make one container the
   preferred master.</li>
 <li><strong>Let Terraform apply a new NAS bind mount (2026-11-27)</strong>: newer releases of
-  the <code>bpg/proxmox</code> provider apply a mount point appended after the existing
-  ones in place, as the
-  <a href="nas-lxc-container/#62-zfs-dataset-bind-mounts">NAS spec</a> records, while
-  the stacks pin an earlier release and render the state mounts last, so a new
-  mount still goes in by hand. Steps: read the breaking changes of each release
-  in between, in the provider's upgrade guide, against the plans of the three
+  <code>bpg/proxmox</code> apply an appended mount point in place
+  (<a href="nas-lxc-container/#62-zfs-dataset-bind-mounts">NAS spec</a>), while the
+  stacks pin an earlier release and render the state mounts last, so a new mount
+  still goes in by hand. Steps: read the breaking changes of each release in
+  between, in the provider's upgrade guide, against the plans of the three
   Proxmox stacks; upgrade the provider; move the state mounts into the bind
   mount lists in their current order, so that a new entry is appended and the
   plan stays empty; drop the <code>pct set</code> procedure from the spec once a mount went
   in through Terraform.</li>
 <li><strong>Mirrored vdevs for the ZFS pools (intent recorded 2026-10-18)</strong>: every pool
   declared in <code>zfs_pools</code> on pve1 and pve2 is a single-disk vdev, so a disk
-  failure loses the pool's contents (the second copies are <a href="#backup">Backup</a>
-  items, and the Syncthing folder on <code>rpool-usb-1</code> is itself the copy of the
-  remote peer's data). The intended layout is one mirror per pool, which needs a
-  second device of at least the same size per pool to protect; <code>zpool attach</code>
-  turns a single-disk vdev into a mirror in place, after which the pool's
-  <code>zfs_pools</code> entry records the new topology (the <code>setup_disks</code> role fails on
-  the node until it does). The ZFS section of the
-  <a href="references/#zfs">references page</a> has the articles behind mirrors over
-  RAIDZ. <code>tank-hdd</code> on pve2 is the first, in the next item.</li>
+  failure loses the pool's contents
+  (<a href="nas-lxc-container/#111-zfs-dataset-mount-points-on-the-host">NAS spec</a>).
+  The intended layout is one mirror per pool, which needs a second device of at
+  least the same size per pool to protect; <code>zpool attach</code> turns a single-disk
+  vdev into a mirror in place, after which the pool's <code>zfs_pools</code> entry records
+  the new topology (the <code>setup_disks</code> role fails on the node until it does).
+  <code>tank-hdd</code> on pve2 is the first, in the next item; the
+  <a href="references/#zfs">references</a> have the articles behind mirrors.</li>
 <li><strong>Mirror <code>tank-hdd</code> with the 4 TB disk (2026-11-29)</strong>: the disk of the machine
-  that holds the files outside Google Photos, a WD40EFRX (model and size stated
-  on 2026-11-29, not read from the disk), becomes the second half of a
+  that holds the files outside Google Photos becomes the second half of a
   <code>tank-hdd</code> mirror, as the
   <a href="nas-lxc-container/#111-zfs-dataset-mount-points-on-the-host">NAS spec</a>
   decides. Steps, once the photo library rules release the disk: move it to
@@ -3229,19 +3158,13 @@ reliability risks first, then security exposure, then automation):</p>
   built artifact at <code>terraform apply</code> time.</li>
 <li><strong>Samba password automation</strong>: replace the imperative <code>smbpasswd</code> step
   (<a href="nas-lxc-container/#72-imperative-part-one-time-setup">SMB user management</a>)
-  with a mechanism/material split that keeps secrets out of the public
-  repository. Design: the <code>nas</code> role ships a oneshot systemd unit that, on every
-  activation, reads a password file from a well-known path and pipes it into
-  <code>smbpasswd -s -a ferrarimarco</code>; the Ansible layer that already manages the
-  Proxmox nodes writes that file (root-only, <code>0600</code>) to
-  <code>/var/lib/samba-state/nas-pveN/smb-password</code> from a vaulted (untracked)
-  variable, so the container's existing <code>/var/lib/samba</code> bind mount delivers it.
-  Container recreation then self-heals the password database, rotation is an
-  Ansible run plus a unit restart, and disaster recovery reduces to the local
-  Ansible vault. The same mechanism could deliver the Syncthing sync topology
-  and GUI credentials on nas-pve1, which are imperative for the same reason (see
-  the NAS spec,
-  <a href="nas-lxc-container/#124-device-identity-and-state-persistence">device identity and state persistence</a>).</li>
+  with the
+  <a href="nas-lxc-container/#73-password-automation">design of section 7.3</a>. Steps:
+  add the oneshot unit to the <code>nas</code> role; add the task and the vaulted variable
+  that write the password file to the Ansible layer that manages the Proxmox
+  nodes; then drop the manual step from the spec, and consider the same delivery
+  for the Syncthing topology and GUI credentials on nas-pve1
+  (<a href="nas-lxc-container/#124-device-identity-and-state-persistence">device identity</a>).</li>
 <li><strong>Single source of truth for shares</strong>: derive the Samba share exports (NixOS),
   the bind mounts (Terraform), and the host datasets (Ansible <code>zfs_datasets</code>,
   <a href="nas-lxc-container/#111-zfs-dataset-mount-points-on-the-host">dataset mount points</a>)
@@ -3253,38 +3176,11 @@ reliability risks first, then security exposure, then automation):</p>
 <ul>
 <li>
 <p><strong>Architectural layer model (recorded as an intent on 2026-10-19)</strong>: the
-  former architecture overview described the lab as a stack of layers, each with
-  its scope:</p>
-<div class="highlight"><pre><span></span><code>+---------------------+
-|      Workloads      |
-|---------------------|
-|       Platform      |
-|---------------------|
-|  System | External  |
-|---------------------|
-|      Bootstrap      |
-|---------------------|
-| Hardware management |
-|---------------------|
-|  Physical hardware  |
-+---------------------+
-</code></pre></div>
-<ul>
-<li><code>Workloads</code>: user-facing applications.</li>
-<li><code>Platform</code>: the essential components that run the workloads.</li>
-<li><code>External</code>: external services.</li>
-<li><code>System</code>: critical system components, such as the hypervisor.</li>
-<li><code>Bootstrap</code>: automated configuration and deployment processes.</li>
-<li><code>Hardware management</code>: physical hardware control, such as IPMI, Redfish,
-  and KVM.</li>
-<li><code>Physical hardware</code>: the hardware resources.</li>
-</ul>
-<p>The model separates the concerns the lab has, but nothing follows it yet:
-the configuration tree is split by tool (Ansible, Nix, Terraform), the specs
-index is not grouped by layer, and the hardware management layer has no
-component beyond the <code>ipmitool</code> package and the BMC power-on of the boot
-role. Adopt it, by grouping the specifications index and the todo
-subsections by layer, or discard it.</p>
+  former architecture overview described the lab as six layers, from the
+  physical hardware to the workloads
+  (<a href="../archive/architecture-layer-model/">the model</a>), and nothing follows it
+  yet. First step: decide whether to adopt it, by grouping the specifications
+  index and the todo subsections by layer, or to discard it.</p>
 </li>
 <li>
 <p>Documentation automation: generate the endpoints list, the monitoring checks,
@@ -3292,7 +3188,7 @@ subsections by layer, or discard it.</p>
   and the network plan (the subnet, the lab DNS zone, and the gateway's address
   and name, declared by the node role variables <code>edge_environment_subnet</code>,
   <code>root_dns_zone_fqdn</code>, and <code>edge_environment_gateway</code>; the router-side facts
-  stay hand-written in the network stack item under <a href="#networking">Networking</a>)
+  stay hand-written in the <a href="network-stack/">Network Stack</a> specification)
   from the configuration instead of maintaining them by hand; the hand-written
   network configuration page was dropped on 2026-10-19 because it could only
   drift from those variables.</p>

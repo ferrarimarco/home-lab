@@ -487,6 +487,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../architecture/network-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Design Spec: Network Stack
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../architecture/os-package-upgrades/" class="md-nav__link">
         
   
@@ -678,6 +701,29 @@
   
   <span class="md-ellipsis">
     Archive overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture-layer-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architectural layer model
     
   </span>
   
@@ -2078,6 +2124,8 @@ attempt starts from it:</p>
   It only proves that the unit reboots the host when its own probe hangs;
   whether the probe sees the real failure needs a deliberate stall (a controlled
   reset or power cut of the USB bridge).</li>
+<li>Postponed on 2026-10-13 for that reason: a watchdog that can reboot the
+  alerting backend's host for the wrong reason is worse than none.</li>
 </ul>
 <h2 id="other-open-follow-ups">Other open follow-ups</h2>
 <p>Tracked in the

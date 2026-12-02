@@ -56,6 +56,22 @@ its range, and commands (a calibration start, for example) go through the same
 topic. For a setting that Home Assistant exposes as an entity, the interface is
 the higher-level route to the same call.
 
+## Coordinator firmware and driver
+
+The coordinator is a Sonoff Zigbee 3.0 USB Dongle Plus V2 on raspberrypi2. Its
+firmware is EmberZNet 6.10.3 (EZSP v8), read from the retained bridge info on
+2026-10-16. Zigbee2MQTT 2.x drives that firmware through the deprecated `ezsp`
+driver, which the rendered configuration selects and which timed out on two of
+three starts at the 2.14.2 upgrade (2026-10-17). The `ember` driver needs
+EmberZNet 7.4 or later.
+
+The firmware builders are on the
+[Zigbee2MQTT EmberZNet adapter page](https://www.zigbee2mqtt.io/guide/adapters/emberznet.html).
+The coordinator backup and the restic snapshot of the data directory carry the
+network, so a reflash that loses it is recoverable. A network coordinator, which
+is a todo item, needs no flashing machine: those devices update their own
+firmware.
+
 ## Tune a mmWave presence sensor
 
 The procedure below was worked out on the kitchen sensor in October 2026 and
@@ -179,3 +195,14 @@ the hold), and a visit re-triggers for minutes.
 
 The kitchen light automations in the Home Assistant template consume this
 sensor, as the [Home Assistant operations guide](./home-assistant.md) describes.
+
+## The two descriptor sets of the dongle
+
+The Sonoff dongle (USB ID `1a86:55d4`, a QinHeng serial chip) has enumerated at
+least once with the chip's default descriptors ("USB Single Serial" strings and
+another serial number) instead of ITEAD's. The `by-id` symlink that
+`zigbee_adapter_device_path` names then did not exist, and Docker refused to
+start Zigbee2MQTT. Since 2026-11-07 the project unit instead stays inactive on
+its missing required device path, and starts when the path appears, as the
+[Ansible development guide](../development/ansible.md) describes for
+`required_device_paths`.

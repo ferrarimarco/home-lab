@@ -201,6 +201,8 @@ attempt starts from it:
   It only proves that the unit reboots the host when its own probe hangs;
   whether the probe sees the real failure needs a deliberate stall (a controlled
   reset or power cut of the USB bridge).
+- Postponed on 2026-10-13 for that reason: a watchdog that can reboot the
+  alerting backend's host for the wrong reason is worse than none.
 
 ## Other open follow-ups
 

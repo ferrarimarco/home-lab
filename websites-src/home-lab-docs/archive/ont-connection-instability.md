@@ -74,10 +74,25 @@ of the responses, as the [access notes](./zte-ont-access.md#log-in) describe),
 and no reboot control, so a smart plug is the only remote recovery lever; the
 ONT keeps no log and its counters restart with power, so the router log is the
 only record of an outage start. The ONT is a closed, ISP-managed device, so
-root-causing is likely not possible. The remote power cycle design is an item in
-the [specs todo list](../architecture/README.md#issues-to-solve), and the WAN
-check changes it needs are under
-[Networking](../architecture/README.md#networking) there.
+root-causing is likely not possible. The remote power cycle is an item in the
+[specs todo list](../architecture/README.md#issues-to-solve), with its design
+below, and the WAN check changes it needs are under
+[Networking](../architecture/README.md#networking) there, with the retention of
+the router log.
+
+### Remote power cycle, design to assess
+
+A Zigbee plug on the ONT (whether it sits on one of the studio plugs today is
+not recorded), switched over a path that does not need the WAN (Zigbee2MQTT on
+raspberrypi2 and the MQTT broker on hl02, from a Home Assistant automation or
+from the WAN check unit) when the check has failed for several consecutive runs
+with the gateway's Ethernet link up and no PPPoE reply, at most one cycle per
+hour. Failure modes to weigh:
+
+- A cycle during an ISP outage is wasted but harmless.
+- The plug, Zigbee2MQTT, and the check all depend on raspberrypi2.
+- An ONT reboot drops the WAN for about a minute, so the trigger must not fire
+  on a short blip (the check's `fails=1` setting is the current sensitivity).
 
 ## The slow admin interface of 2026-11-13
 

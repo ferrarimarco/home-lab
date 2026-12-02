@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: true
       - name: Check the shape of the documentation sources
-        run: test/scripts/docs-shape-test.sh status-tables
+        run: test/scripts/docs-shape-test.sh
       - name: Build the home-lab-docs site
         run: |
           scripts/run-mkdocs.sh "build" "home-lab-docs" "./websites-src/home-lab-docs" "./docs"

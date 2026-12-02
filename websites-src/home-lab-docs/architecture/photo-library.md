@@ -686,6 +686,10 @@ it:
   ([Exports and imports](#exports-and-imports)), observed on the first later
   archive, together with whether an edit of the metadata alone put an item into
   that archive.
+- Whether the trash of Google Photos counts toward the storage quota, which
+  Google states for Drive and Gmail only: read from the account's storage figure
+  after the first set that passed the [deletion check](#deletion-check) is
+  deleted.
 
 Those about Takeout are read from a probe export before the first schedule is
 set up: a small album that holds the files of check 4's sample, a motion photo,
