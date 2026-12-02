@@ -54,6 +54,9 @@ node_modules
 # Websites
 ferrarimarco.github.io
 
+# Local build of the documentation site, which CI publishes
+/docs
+
 # Terraform
 **/tfplan
 **/.terraform.tfstate.lock.info

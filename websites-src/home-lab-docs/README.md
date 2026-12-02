@@ -28,7 +28,6 @@ configuration, and deployment processes:
 - GitHub-specific configuration in the `.github` directory.
 - Configuration and support tooling in the `config` directory, split by tool.
 - Container image descriptors in the `docker` directory.
-- Documentation site in the `docs` directory.
 - Source of the documentation site in the `websites-src` directory.
 - Operational scripts in the `scripts` directory. The
   [operational scripts guide](./guides/development/operational-scripts.md)

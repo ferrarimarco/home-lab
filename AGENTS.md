@@ -34,12 +34,12 @@ describes, never in this file.
   documentation carries no private identifiers: before editing a page on a topic
   that a line of the memory index marks as private, read that memory. The global
   instructions carry the other style rules.
-- **Rebuild the docs site after editing `websites-src/`** with
-  `scripts/run-mkdocs.sh` and commit the regenerated `docs/` output with its
-  sources, following the format, build, lint, commit pipeline of the
+- **Build the docs site after editing `websites-src/`** with
+  `scripts/run-mkdocs.sh`, as the check of the format, build, lint, commit
+  pipeline of the
   [site development guide](./websites-src/home-lab-docs/guides/development/website-development.md);
-  the build reads the working tree, other sessions' files included, and the
-  guide has the worktree recipe for that case.
+  CI publishes the site from `master`, and the `docs/` output of a local build
+  is gitignored and never committed.
 
 ## Operational Scripts
 
