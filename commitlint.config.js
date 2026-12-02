@@ -9,6 +9,8 @@ module.exports = {
     (msg) => /^(chore|fix)\(deps\): /.test(msg),
   ],
   rules: {
+    // A body explains the problem the diff does not show, in a paragraph
+    "body-max-length": [2, "always", 400],
     "body-max-line-length": [2, "always", 72],
     "footer-max-line-length": [2, "always", 72],
     "header-max-length": [2, "always", 50],
