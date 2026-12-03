@@ -45,8 +45,9 @@ describes, never in this file.
 
 Use the repository's scripts instead of ad-hoc commands; the
 [operational scripts guide](./websites-src/home-lab-docs/guides/development/operational-scripts.md)
-describes each one with its environment variables and invocation patterns, and
-CLI tooling comes from the Nix dev shells of the
+describes each one with its environment variables and invocation patterns (a
+change to a script's arguments, checks, or variables updates its entry in the
+same commit), and CLI tooling comes from the Nix dev shells of the
 [Nix development shells guide](./websites-src/home-lab-docs/guides/development/nix-dev-shells.md),
 never from the host.
 
