@@ -101,9 +101,6 @@ check_format_script_fixer_coverage() {
 GITHUB_TOKEN_PATH="$(pwd)/.github-personal-access-token"
 
 # shellcheck disable=SC2034
-HOME_LAB_DOCS_CONFIGURATION_FILE_PATH="config/mkdocs/home-lab-docs/mkdocs.yml"
-
-# shellcheck disable=SC2034
 MKDOCS_IGNORE_IF_ONLY_CHANGED_FILES=(
   "docs/feed_rss_created.xml"
   "docs/feed_rss_updated.xml"
