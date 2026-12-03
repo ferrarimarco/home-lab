@@ -48,9 +48,9 @@ An item is work with a next step, and reads as one:
 - The state of a rollout goes in the Details column of the specification's
   status table, not in the item.
 - An item does not restate a fact that the code or another page holds and that
-  changes without the item (a job count, a version, whether a host is on): it
-  links to where the fact lives, or gives the figure as a measurement with its
-  date.
+  changes without the item (a job count, a version, a bot's pull request number,
+  whether a host is on): it links to where the fact lives, or gives the figure
+  as a measurement with its date.
 
 ## Dependencies
 

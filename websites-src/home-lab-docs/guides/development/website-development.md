@@ -89,13 +89,17 @@ files is not enough because the build script needs a Git repository.
     [operational scripts guide](./operational-scripts.md) describes how it
     mounts the main repository's metadata.
 
-3. Remove the worktree. A lint run from the worktree leaves root-owned
-   `super-linter-output/` and `super-linter.log` behind, which make the removal
-   fail with a permission error. Delete those two lint outputs, and nothing
-   else, through a container first:
+3. Remove the worktree; the lint script hands its outputs back to the host user,
+   so they do not block the removal:
 
     ```shell
-    docker run --rm --volume <worktree directory>:/wt alpine:3 \
-      sh -c 'rm -rf /wt/super-linter-output /wt/super-linter.log'
     git worktree remove --force <worktree directory>
+    ```
+
+    A build that failed does block it: the build script stops before it restores
+    the ownership of the files, and `docs/` stays root-owned. Delete that
+    directory, and nothing else, through a container first:
+
+    ```shell
+    docker run --rm --volume <worktree directory>:/wt alpine:3 rm -rf /wt/docs
     ```

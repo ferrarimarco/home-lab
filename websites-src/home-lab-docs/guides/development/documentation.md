@@ -82,6 +82,12 @@ summary a specification may keep of a guide's procedure is its workflow list
 (the step order, no commands): when the guide's steps or their order change,
 update that list in the same edit.
 
+A change that restructures pages (moves sections or rewrites a list of work
+items) gets, before its commit, a review by a reviewer without the session's
+context, who finds every item and passage of the old page in the new tree and
+compares work items step by step: a comparison of facts misses a decision that
+became a step.
+
 ## Style
 
 The global agent instructions carry the Markdown rules that apply everywhere
@@ -94,6 +100,9 @@ headings, no numbered headings). These rules are specific to this site:
 - Replace text instead of appending to it: an edit that adds a paragraph looks
   for the one it supersedes. `test/scripts/docs-shape-test.sh word-count` prints
   the word change of each changed source against the last commit.
+- A sentence on how a tool behaves comes from a run or from the tool's source at
+  the version in use, and names that version; a consequence the run did not show
+  is tested before it is written.
 - Format file references as Markdown links with relative paths (for example
   `[README.md](./README.md)`), so that they are navigable from the site.
 - Do not put private or personal identifiers (people's names, personal directory

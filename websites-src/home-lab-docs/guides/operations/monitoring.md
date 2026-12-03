@@ -94,7 +94,7 @@ replica, or of the node that hosts one, also raises
 every silence on the replica that stays up. The suppressed alerts and the
 notifications sent are visible in Prometheus as
 `alertmanager_alerts{state="suppressed"}` and
-`alertmanager_notifications_total{integration="telegram"}`.
+`sum(alertmanager_notifications_total{integration="telegram"})`.
 
 ### Did the alerts reach Telegram
 
@@ -115,7 +115,10 @@ next group interval; a warning "Notify attempt failed, will retry later" is
 logged when the error text changes, with the attempt count in its `attempts`
 field; "Notify success" is logged at the default level only for a delivery that
 needed retries, so an absent line is not a missed delivery. Count the deliveries
-with `alertmanager_notifications_total{integration="telegram"}`.
+with `sum(alertmanager_notifications_total{integration="telegram"})`: the
+members of the cluster deduplicate (with Alertmanager 0.34 each waits by its
+position and skips what the notification log holds), so one member's counter can
+stay at 0.
 
 ### Sending a test alert
 
@@ -134,8 +137,8 @@ ssh pi@raspberrypi2.edge.lab.ferrari.how \
 
 The message arrives after the group wait. Without an end time the alert resolves
 after five minutes, the default `resolve_timeout`, and the resolved message
-follows; with `--end` alone Alertmanager 0.34 sets the start to the same
-instant, so the alert never fires.
+follows; with `--end` alone Alertmanager 0.34 sets the start to that end time,
+so the message shows a start in the future.
 
 ## Interpreting query results
 

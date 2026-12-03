@@ -163,7 +163,8 @@ The kitchen light automations in the automations template use it: occupancy from
 the kitchen presence sensor (the
 [Zigbee2MQTT operations guide](./zigbee2mqtt.md) records its settings) turns the
 Shelly relay on when the light is off and the kitchen is dark, and the clear
-state turns it off only when an automation turned it on.
+state turns it off only when an automation turned it on. The turn-on has no
+condition on the sun: the light is sometimes needed while the sun is up.
 
 The illuminance is a trigger of the turn-on automation as well as a condition. A
 condition is evaluated once, when occupancy starts, on the last value the sensor
