@@ -352,6 +352,28 @@ reliability risks first, then security exposure, then automation):
   release, bundled in super-linter v9.0.0) rejects the `$/` form, so the audit
   is ignored in `config/lint/zizmor.yaml` (2026-10-18). Switch the call and drop
   the ignore once actionlint accepts the syntax.
+- **Clear the lint results before a run can be refused (2026-12-02)**: when
+  another run holds the linter container, `scripts/lint.sh` exits before it
+  lints and the output files are those of an earlier run, as the
+  [operational scripts guide](../guides/development/operational-scripts.md#linting-and-formatting)
+  says, so their summary can read as a pass. First step: have the script remove
+  `super-linter-output/` and `super-linter.log` before it checks for the
+  container, with a test of the refused run.
+- **Restore the ownership of the site output after a failed build
+  (2026-12-02)**: `scripts/run-mkdocs.sh` restores the ownership of the working
+  files only after a build that succeeded, so a strict build that fails leaves a
+  root-owned `docs/`, which blocks the removal of a worktree, as the
+  [site guide](../guides/development/website-development.md#build-the-site-from-committed-sources-only)
+  says. First step: restore the ownership in an exit trap, and confirm it with a
+  build that must fail.
+- **Decide whether the site deployment needs a stronger gate (2026-12-02)**: the
+  branch policy of the `github-pages` environment, which the
+  [site guide](../guides/development/website-development.md#publication)
+  describes, binds only a job that names that environment, and
+  `actions/deploy-pages` v5.0.1 lets a job name another (its readme, "Security
+  Considerations"), so a branch of this repository may be able to deploy. First
+  step: try it from a scratch branch whose site is identical, then record the
+  outcome in the site guide.
 
 ### Host configuration
 
@@ -571,8 +593,8 @@ reliability risks first, then security exposure, then automation):
   the nixpkgs revision a host was built from as a metric from the NixOS
   `monitoring` role, with a warning rule when it is older than 45 days and its
   firing and non-firing promtool cases. A package that nixpkgs marks as
-  vulnerable needs no rule: it fails the flake check. The next item is the
-  Debian counterpart.
+  vulnerable needs no rule: it fails the flake check. The item on obsolete
+  packages below is the Debian counterpart.
 - **Alert when a NixOS host needs a restart (2026-11-26)**: nothing reports a
   NixOS host that runs a system other than the one it boots next. comin exports
   `comin_need_to_reboot`, which read 1 on hl02 between its switch to 26.05 and
@@ -584,10 +606,11 @@ reliability risks first, then security exposure, then automation):
   [Nix development guide](../guides/development/nix.md#what-comin-does-with-a-change-that-needs-a-restart).
 - **Probe the SMB port of the NAS containers (2026-11-29)**: nothing tells that
   Samba stopped on nas-pve1 or nas-pve2: the ping probe answers while `smbd` is
-  down, and the unit rules do not see the containers (next item). First step:
-  add port 445 of both containers to the targets of the `blackbox-tcp` job,
-  which `BlackboxTcpProbeFailed` covers. The probe of nas-pve2 fails while pve2
-  is off, like the node's own alerts: the pve2 BMC item below has that decision.
+  down, and the unit rules do not see the containers (the item on their unit
+  metrics below). First step: add port 445 of both containers to the targets of
+  the `blackbox-tcp` job, which `BlackboxTcpProbeFailed` covers. The probe of
+  nas-pve2 fails while pve2 is off, like the node's own alerts: the pve2 BMC
+  item below has that decision.
 - **Alert on error lines in the journal (2026-11-30)**: no rule reads the
   journal, so the restart loop of the serial getty and the boot errors of the
   hosts were found by reading it by hand. First step: on one host, export the
@@ -629,6 +652,30 @@ reliability risks first, then security exposure, then automation):
   their promtool cases, then update the spec's status row. The
   [gateway notes](../archive/asus-rt-ax86u-tim-gateway.md#script-launchers-and-firmware-update-signals)
   hold the two signals.
+- **Check the rendered Alertmanager configuration in a test (2026-12-02)**:
+  nothing parses the configuration the node role renders, since the Molecule
+  tests do not start the Compose services and the rules workflow renders the
+  message template only: a wrong template name or mount path stops Alertmanager
+  at the apply. First step: run `amtool check-config` from the pinned image on
+  the files of a converged test instance, at the paths the stack mounts them.
+- **Test the fallback receiver of the delivery failure alert (2026-12-02)**:
+  nothing repeats the proof of the
+  [fallback](./monitoring-alerting.md#5-routing-and-severities) after a change
+  to the message template or the routes. First step: a script under `test/` that
+  starts Alertmanager from the pinned image with a template that fails at render
+  time and a local stand-in for the Telegram API, and asserts that an ordinary
+  alert is not delivered and `AlertmanagerNotificationsFailing` is.
+- **Reload Alertmanager instead of restarting the monitoring stack
+  (2026-12-02)**: a change to the Alertmanager configuration or to the message
+  template restarts the whole stack on the replica, Prometheus included, where a
+  reload of Alertmanager would do. First step: confirm that Alertmanager reads
+  both files again on a SIGHUP at the pinned version, then mount them as a
+  directory and reload the service, as the node role does for Prometheus.
+- **Correct the `devices()` docstring of the pool status collector
+  (2026-12-02)**: it says that the root device sums its children, and a pool
+  with checksum errors on its device showed none on its root (ZFS 2.4). First
+  step: fix the docstring in the next change to the collector, since a change to
+  it needs an apply on both Proxmox nodes.
 - **Declarative Grafana admin credentials**: vault-backed
   `GF_SECURITY_ADMIN_USER` and `GF_SECURITY_ADMIN_PASSWORD` environment
   variables in the monitoring backend compose template, so a fresh replica
