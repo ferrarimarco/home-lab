@@ -116,7 +116,9 @@ reboot-required flag, since the hook `zzz-proxmox-reboot-required` sets it for
 any installed kernel other than the running one. To remove a series that
 `76pveconf` does not name, purge its meta-package and its kernels by name, and
 read the simulation first: it must list those packages only. List what a node
-holds with `dpkg-query -W 'proxmox-kernel-*'`.
+holds with `dpkg -l 'proxmox-kernel-[0-9]*' | grep '^ii'`: `dpkg-query -W` also
+lists the removed kernels whose configuration files remain, with their version
+(dpkg 1.22.22).
 
 ```shell
 apt-get --simulate --no-auto-remove purge proxmox-kernel-<series> proxmox-kernel-<version>-pve-signed

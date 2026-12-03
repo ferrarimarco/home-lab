@@ -390,13 +390,13 @@ reliability risks first, then security exposure, then automation):
 - **Remove the kernel series that Proxmox no longer protects (2026-11-26)**: a
   node keeps every kernel series it installed, as the
   [Proxmox administration notes](../guides/operations/proxmox.md#old-kernel-series-stay-installed)
-  explain. First step: a task of the OS packages role that, on a node and after
-  the autoremove, purges the installed kernel packages that
-  `/etc/apt/apt.conf.d/76pveconf` does not name, behind a simulation that fails
-  the host when the purge would take any other package, with a section in the
-  [OS Package Upgrades](./os-package-upgrades.md) spec and a Molecule case. Then
-  report the packaging interaction to Proxmox; the reboots that the previous
-  series causes remain.
+  explain (check with `dpkg -l 'proxmox-kernel-[0-9]*' | grep '^ii'` on a node).
+  First step: a task of the OS packages role that, after the autoremove, purges
+  the installed kernel packages that `/etc/apt/apt.conf.d/76pveconf` does not
+  name, behind a simulation that fails the host when the purge would take any
+  other package, with a Molecule case and a section in the
+  [OS Package Upgrades](./os-package-upgrades.md) spec. Then report the
+  packaging interaction to Proxmox; the previous series' reboots remain.
 - **NixOS release upgrade (2026-12-03)**: the step to 26.05 is done
   ([procedure](../guides/development/nix.md#upgrade-to-a-new-nixos-release)).
   Remaining: the step to 26.11, which sets `boot.zfs.forceImportRoot` for the
