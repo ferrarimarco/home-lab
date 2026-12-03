@@ -50,7 +50,7 @@ The items being actively worked toward, in priority order (data-loss and
 reliability risks first, then security exposure, then automation):
 
 - The NixOS release upgrade ([Host configuration](#host-configuration)): the
-  second step, to 26.11, waits on its release.
+  second step, to 26.11.
 - The photo library rollout ([Backup](#backup)).
 
 ### Bootstrapping and provisioning
@@ -397,16 +397,14 @@ reliability risks first, then security exposure, then automation):
   [OS Package Upgrades](./os-package-upgrades.md) spec and a Molecule case. Then
   report the packaging interaction to Proxmox; the reboots that the previous
   series causes remain.
-- **NixOS release upgrade (2026-11-26)**: the step to 26.05 is done
+- **NixOS release upgrade (2026-12-03)**: the step to 26.05 is done
   ([procedure](../guides/development/nix.md#upgrade-to-a-new-nixos-release)).
   Remaining: the step to 26.11, which sets `boot.zfs.forceImportRoot` for the
   installer image (its default changes in 26.11); the Syncthing item under
   [NAS](#nas) follows it. Dependabot's open pull request for the platform inputs
   comes first: its deployment replaces the failed one that comin shows on hl02
-  and nas-pve1. Waits on: a week or more after the NixOS 26.11 release
-  ([planned for 2026-11-30](https://github.com/NixOS/nixpkgs/issues/567567),
-  read on 2026-11-23). Blocks: the photo library rollout ([Backup](#backup)),
-  until its 26.11 step.
+  and nas-pve1. Blocks: the photo library rollout ([Backup](#backup)), until its
+  26.11 step.
 - **Refresh hl01's cloud-init seed at its next planned restart (2026-11-26)**:
   the user data snippet of hl01 on pve1 is older than its template, as the
   Proxmox playbook reports at every run, so a rebuilt hl01 would be provisioned
