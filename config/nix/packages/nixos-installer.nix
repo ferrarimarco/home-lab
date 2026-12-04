@@ -16,6 +16,10 @@ let
 
         # Force SSH daemon to spin up instantly at boot for headless provisioning
         systemd.services.sshd.wantedBy = lib.mkForce [ "multi-user.target" ];
+
+        # No root pool to import. Stated because the default follows the
+        # state version, which differs between the image and its test host.
+        boot.zfs.forceImportRoot = false;
       }
     )
 
