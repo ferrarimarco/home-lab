@@ -83,6 +83,11 @@ modules read it to keep those layouts, so raising it upgrades nothing.
     (`nix eval --raw .#checks.x86_64-linux.host-hl02-test.drvPath` evaluates it
     with the build allowed).
 
+    Evaluate each host's switch inhibitors in the same two ways
+    (`nix eval --json .#nixosConfigurations.<host>.config.system.switch.inhibitors`):
+    equal values mean an in-place switch, a difference a
+    [deployment with `boot`](#what-comin-does-with-a-change-that-needs-a-restart).
+
 1. Change the release in `config/nix/flake.nix`, update that input alone
    (`nix flake update nixpkgs --flake ./config/nix`), then build one host's
    system and compare it with the one it replaces:
@@ -103,14 +108,19 @@ modules read it to keep those layouts, so raising it upgrades nothing.
    branch can be the comin testing branch of one host (`testing-<host>`, cut
    from the remote default branch), which then activates the commit in test mode
    while the checks run; restarting that host returns it to its previous system.
+   The silences and the copy of the next step come before the push of such a
+   branch, since the activation restarts the host's services.
 1. Silence the alerts of the hosts as the
-   [monitoring guide](../operations/monitoring.md) describes, and push to the
-   default branch. comin on each host builds the system and runs
+   [monitoring guide](../operations/monitoring.md) describes, run the NAS state
+   backup job of each node by hand
+   (`systemctl start restic-backup-nas-state.service`) as the copy to return to,
+   and push to the default branch. comin on each host builds the system and runs
    `switch-to-configuration switch`, which writes the boot entry first and then
    activates the system in place. It does not restart the host.
 1. Read each host's switch output (`journalctl -u comin.service`) and confirm
-   which system the host boots next: the default entry of `bootctl list` on a
-   VM, the `exec` line of `/sbin/init` in a container.
+   which system the host boots next: the default entry of `bootctl list` on a VM
+   (its title names the generation and the release, its identifier is a content
+   hash from 26.11), the `exec` line of `/sbin/init` in a container.
 1. Restart each host from its Proxmox node (`qm reboot <id>`,
    `pct reboot <id>`), which does not depend on the state of the guest, and
    verify it: the running and booted systems, the failed units, the errors of
@@ -161,6 +171,18 @@ configuration. What the run showed:
   (`pvesh get /nodes/<node>/lxc/<id>/feature --feature snapshot` reports
   `hasFeature: 0`): the copy is a ZFS snapshot of the container's root dataset
   and of the node dataset that holds the state directories. This run took none.
+
+### The upgrade from 26.05 to 26.11
+
+Applied on 2026-12-04 to hl02, nas-pve1, and nas-pve2, with nas-pve2 testing the
+commit first. What the run showed:
+
+- Both releases have the same switch inhibitors, so every switch ran in place
+  and reported no failure, the reload of dbus-broker included.
+- The session bus of a logged-in user logs four lines at error priority when a
+  switch reloads it ("Ignoring duplicate name": its configuration lists the
+  system path's session services twice); the system bus logs none.
+- Syncthing and Samba kept their versions, so no state migrated.
 
 ## Nix commands
 

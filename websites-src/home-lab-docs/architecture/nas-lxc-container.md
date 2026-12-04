@@ -995,16 +995,17 @@ the host configuration:
   devices). Rejected: declaring only the folders — declared folder objects are
   re-applied wholesale on every activation, stripping the imperatively added
   device sharing.
-- **The `gui` settings section stays undeclared**: at the pinned nixpkgs the
-  module PUTs each declared settings section on every activation, and PUT
+- **The `gui` settings section stays undeclared**: before NixOS 26.11 the module
+  sent each declared settings section with PUT on every activation, which
   replaces the whole section (observed 2026-10-03: a declared `gui.useTLS` wiped
-  the imperative GUI username, leaving the GUI password-less). HTTPS and the
-  credentials are set imperatively instead. The `options` section is declared
+  the imperative GUI username, leaving the GUI password-less), so HTTPS and the
+  credentials are set imperatively. The `options` section is declared
   deliberately — its keys plus the defaults are the intended connectivity
-  posture — and the declared `defaults.folder.path` is currently inert (the
-  pinned module targets a nonexistent endpoint; the value was set imperatively).
-  nixpkgs master fixes both (PATCH-based merge, real defaults endpoint);
-  redeclaring once a release ships the fixed module is tracked in the
+  posture — and `defaults.folder.path` was set imperatively as well, since that
+  module targeted a nonexistent endpoint. The module of 26.11 merges a declared
+  section with PATCH and has the defaults endpoint: an activation with these
+  declarations left the configuration file unchanged (compared on 2026-12-04).
+  Redeclaring the `gui` section is tracked in the
   [specifications readme](./README.md#specifications-to-write-and-todos).
 
 The state directory (`/var/lib/syncthing`: the device keys and the index

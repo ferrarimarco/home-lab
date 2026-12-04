@@ -49,8 +49,6 @@ with no first step waits in the [Ideas](#ideas) subsection until it gets one.
 The items being actively worked toward, in priority order (data-loss and
 reliability risks first, then security exposure, then automation):
 
-- The NixOS release upgrade ([Host configuration](#host-configuration)): the
-  second step, to 26.11.
 - The photo library rollout ([Backup](#backup)).
 
 ### Bootstrapping and provisioning
@@ -249,7 +247,7 @@ reliability risks first, then security exposure, then automation):
       [LXC framework spec](./proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images)
       describes. First step: decide whether a container ignores its template
       after creation (`ignore_changes` on `operating_system`) and whether a VM's
-      installer ISO needs the same, then stage the 26.05 images once.
+      installer ISO needs the same, then stage the current images once.
 - Tests to implement:
     - Samba config file validation: `testparm -s`.
     - Evaluate `dnsmasq --test` for testing the dnsmasq configuration.
@@ -397,14 +395,6 @@ reliability risks first, then security exposure, then automation):
   other package, with a Molecule case and a section in the
   [OS Package Upgrades](./os-package-upgrades.md) spec. Then report the
   packaging interaction to Proxmox; the previous series' reboots remain.
-- **NixOS release upgrade (2026-12-03)**: the step to 26.05 is done
-  ([procedure](../guides/development/nix.md#upgrade-to-a-new-nixos-release)).
-  Remaining: the step to 26.11, which sets `boot.zfs.forceImportRoot` for the
-  installer image (its default changes in 26.11); the Syncthing item under
-  [NAS](#nas) follows it. Dependabot's open pull request for the platform inputs
-  comes first: its deployment replaces the failed one that comin shows on hl02
-  and nas-pve1. Blocks: the photo library rollout ([Backup](#backup)), until its
-  26.11 step.
 - **Refresh hl01's cloud-init seed at its next planned restart (2026-11-26)**:
   the user data snippet of hl01 on pve1 is older than its template, as the
   Proxmox playbook reports at every run, so a rebuilt hl01 would be provisioned
@@ -586,13 +576,12 @@ reliability risks first, then security exposure, then automation):
 - **Alert on a stale nixpkgs revision (2026-11-23)**: nothing reports a NixOS
   host whose packages stopped moving, whether because its release reached its
   end of life or because the pull request that updates the lock was never
-  merged; both held for months before the NixOS release upgrade item
-  ([Host configuration](#host-configuration)). First step: export the date of
-  the nixpkgs revision a host was built from as a metric from the NixOS
-  `monitoring` role, with a warning rule when it is older than 45 days and its
-  firing and non-firing promtool cases. A package that nixpkgs marks as
-  vulnerable needs no rule: it fails the flake check. The item on obsolete
-  packages below is the Debian counterpart.
+  merged; both held for months before the hosts moved to NixOS 26.05. First
+  step: export the date of the nixpkgs revision a host was built from as a
+  metric from the NixOS `monitoring` role, with a warning rule when it is older
+  than 45 days and its firing and non-firing promtool cases. A package that
+  nixpkgs marks as vulnerable needs no rule: it fails the flake check. The item
+  on obsolete packages below is the Debian counterpart.
 - **Alert when a NixOS host needs a restart (2026-11-26)**: nothing reports a
   NixOS host that runs a system other than the one it boots next. comin exports
   `comin_need_to_reboot`, which read 1 on hl02 between its switch to 26.05 and
@@ -833,10 +822,8 @@ reliability risks first, then security exposure, then automation):
     9. The deletion check.
     10. The operations guide.
 
-    Depends on: the NixOS release upgrade
-    ([Host configuration](#host-configuration)), its 26.11 step, for the guest
-    onward; the Google account backup rollout below, its archive pull step, for
-    the schedules. Blocks: the phone backup alert
+    Depends on: the Google account backup rollout below, its archive pull step,
+    for the schedules. Blocks: the phone backup alert
     ([Monitoring and alerting](#monitoring-and-alerting)), until its phones
     step; the Google storage item below, until its deletion check step; the
     `tank-hdd` mirror item ([NAS](#nas)), until its restore rehearsal step.
@@ -997,14 +984,14 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   pve2 off) with `tailscale_device_key` disabling the node's key expiry. Land
   well before the default expiry (about 180 days from the 2026-10-03 join)
   silently takes the backup transport offline.
-- **Redeclare the Syncthing GUI settings on the fixed nixpkgs module**: the
-  `gui` section and the folder-path default stay imperative at the pinned
-  nixpkgs (section-replace semantics and a dead endpoint; the
+- **Redeclare the Syncthing GUI settings (2026-12-04)**: the hosts run the
+  module that merges a declared section instead of replacing it, and the `gui`
+  section is still undeclared, as the
   [device identity section](./nas-lxc-container.md#124-device-identity-and-state-persistence)
-  of the NAS spec records both). The fix is on nixpkgs master but not in
-  nixos-26.05, so this needs the next release (expected NixOS 26.11). Once on
-  it: redeclare `gui.useTLS`, verify `defaults.folder.path` applies, and confirm
-  the imperative GUI credentials survive an activation.
+  of the NAS spec records. Steps: redeclare `gui.useTLS` and confirm that the
+  imperative GUI credentials survive an activation; change
+  `defaults.folder.path` once to verify that it applies; correct the comments of
+  the nas-pve1 configuration that describe the former module.
 - **Move the Syncthing configuration into a Nix role**: factor the reusable
   parts of the nas-pve1 `services.syncthing` configuration into a role under
   `config/nix/roles/` (shared service defaults in the role, per-host values in
@@ -1050,6 +1037,12 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   ([the model](../archive/architecture-layer-model.md)), and nothing follows it
   yet. First step: decide whether to adopt it, by grouping the specifications
   index and the todo subsections by layer, or to discard it.
+- **Replace `shell_interact()` in the Nix guide (2026-12-04)**: NixOS 26.11
+  deprecates the call in interactive test runs in favour of the SSH backdoor of
+  the test driver, as its release notes say. First step: open a shell in a host
+  test through the backdoor on the pinned nixpkgs, then rewrite
+  [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
+  from what worked.
 
 - Documentation automation: generate the endpoints list, the monitoring checks,
   the inventory, the list of Home Assistant automations, the list of cron jobs,
