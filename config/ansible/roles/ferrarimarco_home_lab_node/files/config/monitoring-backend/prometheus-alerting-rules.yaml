@@ -369,9 +369,11 @@ groups:
           summary: "Restic exporter on {{ $labels.instance }} reports no backup"
           description: >-
             The restic exporter for {{ $labels.instance }} answers scrapes but
-            exposes no snapshot series: its collection failed (an unreachable
-            or uninitialized repository) and it retries only every 12 hours,
-            so the stale and missing backup rules cannot fire.
+            exposes no snapshot series: the repository held no snapshot at its
+            last collection, which it repeats only every 12 hours. Expected on
+            a new repository until its first backup and a restart of the
+            exporter; elsewhere the repository lost its snapshots or is not
+            the one the job writes.
       - alert: ExpectedBackupMissing
         # backup_expected is rendered on the backends from the inventory (a
         # host's declared expected_backup_jobs, or the jobs it runs);
