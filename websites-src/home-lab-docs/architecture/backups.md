@@ -229,10 +229,10 @@ The freshness rules read the backup step timestamp every job writes after
 never reports, and alerted on when it stops. Every declared job also gets an
 exporter and a scrape target from the same declaration, so the exporter rows
 (`ResticExporterDown`, `ResticMetricsMissing`, `ResticCheckFailed`) cover it
-too, except on a host that declares the exporter off (raspberrypi2 until its
-re-image): there the integrity checks are the job's own nightly check and pack
-reads, reported by `SystemdUnitFailed` within minutes of a failed run and by
-`ResticReadDataCheckStale` when the step stops advancing.
+too, except on a host that declares the exporter off: there the integrity checks
+are the job's own nightly check and pack reads, reported by `SystemdUnitFailed`
+within minutes of a failed run and by `ResticReadDataCheckStale` when the step
+stops advancing.
 
 Restic assigns each pack file to a fixed group by its identifier, so new
 snapshots and repacks never shift the groups, every pack is read once per cycle,
