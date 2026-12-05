@@ -783,6 +783,15 @@ reliability risks first, then security exposure, then automation):
 
 ### Backup
 
+- **Detect a restic exporter that serves stale values (2026-12-05)**: the
+  exporter applies `EXIT_ON_ERROR` to its first collection only (read in its
+  source, not reproduced), so a repository that drops out while it runs leaves
+  it up with its previous values, while the
+  [backup operations guide](../guides/operations/backup.md#the-exporter) and the
+  comment of the exporter unit describe an exit. Steps: reproduce it on a
+  scratch repository with a short `REFRESH_INTERVAL`; report it upstream, or add
+  a rule on a collection that stopped changing; correct the guide and the
+  comment.
 - **Run the secret files backup automatically (2026-11-20)**:
   `scripts/backup-secrets.sh` runs by hand, and `run-ansible.sh` and
   `run-terraform.sh` only warn on exit, since the first destination is too slow
