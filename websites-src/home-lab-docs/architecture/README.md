@@ -783,16 +783,6 @@ reliability risks first, then security exposure, then automation):
 
 ### Backup
 
-- **Drop the manual first backup once the restic exporter handles an empty
-  repository (2026-11-16)**: exporter 2.1.2 exits on a repository with no
-  snapshot, so on a repository's first apply the exporter unit fails until the
-  first backup, which the
-  [backup operations guide](../guides/operations/backup.md#the-exporter) tells
-  the operator to run by hand. Reported upstream as
-  [restic-exporter issue 62](https://github.com/ngosang/restic-exporter/issues/62).
-  When a release with the fix is pinned, start the exporter against a scratch
-  repository with no snapshot to confirm, then remove that paragraph from the
-  guide. Waits on: the upstream fix.
 - **Run the secret files backup automatically (2026-11-20)**:
   `scripts/backup-secrets.sh` runs by hand, and `run-ansible.sh` and
   `run-terraform.sh` only warn on exit, since the first destination is too slow
