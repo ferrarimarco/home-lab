@@ -7,7 +7,7 @@ apt_cache_valid_time: 3600
 # Molecule run and the requirements test fail on the mismatch.
 restic_dependency_updates_helper_dockerfile_path: "{{ role_path }}/../../files/dependency-updates-helper/Dockerfile"
 restic_exporter_version: "{{ lookup('ansible.builtin.file', restic_dependency_updates_helper_dockerfile_path) | regex_search('^FROM ngosang/restic-exporter:([^@\\s]+)', '\\1', multiline=True) | first }}"
-restic_exporter_release_sha256: cc1b1259d5e7c3fcff596aaf07e66ea707760107f2fe25685c1631687507bed7
+restic_exporter_release_sha256: 27417b130f7fbfc37eef2012d98730bb27fdbc165656fb42f4d3d9cf1a610b97
 # restic comes from the host's Debian release; the job script's preflight
 # tells whether that package can run it, and a host whose release ships an
 # older package is upgraded to a release that ships a recent one.
