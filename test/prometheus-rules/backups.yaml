@@ -54,9 +54,11 @@ tests:
               summary: "Restic exporter on hl01:9150 reports no backup"
               description: >-
                 The restic exporter for hl01:9150 answers scrapes but exposes
-                no snapshot series: its collection failed (an unreachable or
-                uninitialized repository) and it retries only every 12 hours,
-                so the stale and missing backup rules cannot fire.
+                no snapshot series: the repository held no snapshot at its
+                last collection, which it repeats only every 12 hours.
+                Expected on a new repository until its first backup and a
+                restart of the exporter; elsewhere the repository lost its
+                snapshots or is not the one the job writes.
 
   - name: ExpectedBackupMissing fires for a declared job with no repository identity for 1 hour
     interval: 1m
