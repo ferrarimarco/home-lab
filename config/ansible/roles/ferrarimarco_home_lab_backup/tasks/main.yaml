@@ -268,8 +268,6 @@
       - "{{ build_python_venv_script_destination_path }}"
       - "{{ restic_exporter_virtual_env_path }}"
       - "{{ restic_exporter_requirements_file_path }}"
-  environment:
-    PIP_CACHE_DIR: "{{ restic_exporter_state_directory_path }}/pip-cache"
   become: true
   changed_when: '"Creating or updating" in restic_exporter_venv_build.stdout'
   register: restic_exporter_venv_build

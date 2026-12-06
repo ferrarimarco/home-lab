@@ -6,6 +6,9 @@ set -o nounset
 PYTHON_VENV_PATH="${1}"
 PIP_REQUIREMENTS_FILE="${2}"
 
+# A rebuild is rare and nothing prunes pip's cache: build without one.
+export PIP_NO_CACHE_DIR=1
+
 echo "Build python virtual environment: ${PYTHON_VENV_PATH} if necessary. pip requirements file: ${PIP_REQUIREMENTS_FILE}"
 
 if [ ! -e "${PIP_REQUIREMENTS_FILE}" ]; then

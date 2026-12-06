@@ -351,12 +351,14 @@ A check run with the host on reported no change.
 
 systemd services that run Python-based exporters build their virtual environment
 through the shared `/usr/local/bin/build-python-venv` script (source:
-[`files/scripts/build-python-venv.sh`](https://github.com/ferrarimarco/home-lab/blob/master/config/ansible/roles/ferrarimarco_home_lab_node/files/scripts/build-python-venv.sh)),
+[`files/scripts/build-python-venv.sh`](https://github.com/ferrarimarco/home-lab/blob/master/config/ansible/files/scripts/build-python-venv.sh)),
 never through inline `ExecStartPre` venv and pip commands:
 
 - The script rebuilds the venv only when the requirements file's hash or the
   system Python version changes, or when the venv is broken; otherwise a start
   costs one hash check.
+- The script builds without pip's cache (`PIP_NO_CACHE_DIR`), which nothing
+  would prune: a rebuild is rare and downloads its packages again.
 - The venv lives in the unit's `StateDirectory=` (`/var/lib/<unit>`), not in
   `/run`: systemd creates the state directory before assembling the mount
   namespace, so it composes with `ProtectSystem=strict`, and it survives

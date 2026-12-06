@@ -14,9 +14,6 @@ Environment=REFRESH_INTERVAL={{ restic_job.restic_exporter_refresh_interval | de
 # a repository that drops out mid-run (the share reconnecting) then reaches
 # the restart delay below and, while down, the ResticExporterDown alert.
 Environment=EXIT_ON_ERROR=true
-# pip's cache goes to the state directory, since the home directory is hidden
-# below
-Environment=PIP_CACHE_DIR={{ restic_exporter_state_directory_path }}/pip-cache
 ExecStartPre={{ build_python_venv_script_destination_path }} {{ restic_exporter_virtual_env_path }} {{ restic_exporter_requirements_file_path }}
 # Same guard as the job units: never read a bare directory on the root disk as
 # the repository

@@ -235,10 +235,10 @@ different command inside that environment instead.
   last commit, read from the working tree, other sessions' edits included.
   `word-count` alone runs no check. The lint script and the documentation
   workflow run all the checks.
-- `test/scripts/build-python-venv-test.sh [requirements file]`: runs the node
-  role's `build-python-venv.sh` script twice against a temporary directory to
-  check that it builds a virtual environment from a requirements file and skips
-  an up-to-date one; the `Test shell scripts` and
+- `test/scripts/build-python-venv-test.sh [requirements file]`: runs the shared
+  `build-python-venv.sh` script twice against a temporary directory to check
+  that it builds a virtual environment from a requirements file, skips an
+  up-to-date one, and writes no pip cache; the `Test shell scripts` and
   `Test Python requirements files` CI workflows run it.
 - `test/scripts/backup-secrets-test.sh`: runs a copy of
   `scripts/backup-secrets.sh` inside a fixture checkout, against local restic
