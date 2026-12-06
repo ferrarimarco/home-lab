@@ -81,14 +81,3 @@
     checksum: "{{ item.checksum }}"
   become: true
   with_items: "{{ images_to_download }}"
-
-- name: Delete old images and disks
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: absent
-  become: true
-  with_items:
-    - path: "{{ proxmox_isos_directory_path }}/debian-12.8.0-amd64-netinst.iso"
-    - path: "{{ proxmox_isos_directory_path }}/debian-12.5.0-amd64-netinst.iso"
-    - path: "{{ proxmox_raws_directory_path }}/debian-12-generic-amd64-20240211-1654.raw"
-    - path: "{{ proxmox_raws_directory_path }}/debian-12-generic-amd64-20241110-1927.raw"
