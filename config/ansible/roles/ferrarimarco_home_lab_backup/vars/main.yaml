@@ -24,12 +24,13 @@ restic_script_path: "{{ restic_configuration_directory_path }}/entrypoint.sh"
 # The exporter: the shared venv build script installs the release tarball
 # into the state directory of the exporter units, which share one venv. The
 # role builds it too, so that a host the release refuses fails the run with
-# pip's message, and pip's cache stays out of root's home, as in the unit.
+# pip's message. The archive has one name for every release, so a new pin
+# replaces the file instead of leaving the previous one beside it.
 build_python_venv_script_source_path: "{{ role_path }}/../../files/scripts/build-python-venv.sh"
 build_python_venv_script_destination_path: /usr/local/bin/build-python-venv
 restic_exporter_release_url: "https://github.com/ngosang/restic-exporter/archive/refs/tags/{{ restic_exporter_version }}.tar.gz"
 restic_exporter_release_directory_path: /usr/local/lib/restic-exporter
-restic_exporter_release_archive_path: "{{ restic_exporter_release_directory_path }}/restic-exporter-{{ restic_exporter_version }}.tar.gz"
+restic_exporter_release_archive_path: "{{ restic_exporter_release_directory_path }}/restic-exporter.tar.gz"
 restic_exporter_requirements_file_path: "{{ restic_configuration_directory_path }}/restic-exporter-requirements.txt"
 restic_exporter_state_directory_name: restic-exporter
 restic_exporter_state_directory_path: "/var/lib/{{ restic_exporter_state_directory_name }}"

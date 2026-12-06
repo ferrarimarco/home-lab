@@ -186,14 +186,14 @@ asserts the password holds no quote or newline), the backup and drill services
 and timers, and an exporter service, and initializes a missing repository
 through `systemd-run` with that environment file after a root-filesystem check.
 The exporter is ngosang's restic exporter, installed from its release tarball
-into a venv by the shared `build-python-venv` script (the requirements file is
-rendered from the tag, and the venv built at apply time as well, so a host whose
-Python the release refuses fails the run with pip's message), one service per
-job on the job's port, started once the repository exists and, where the job
-names the share's mount point, wanted by its mount unit so that it comes back
-with the share. A host that cannot run the exporter yet declares
-`restic_exporter_enabled: false` on the job, which drops the exporter and its
-scrape target.
+into a venv by the shared `build-python-venv` script (the tarball keeps one
+filename across releases and the requirements file carries its pinned hash; the
+venv is built at apply time as well, so a host whose Python the release refuses
+fails the run with pip's message), one service per job on the job's port,
+started once the repository exists and, where the job names the share's mount
+point, wanted by its mount unit so that it comes back with the share. A host
+that cannot run the exporter yet declares `restic_exporter_enabled: false` on
+the job, which drops the exporter and its scrape target.
 
 The units write only the repository, the drill target, the metrics, and the
 restic cache (`ProtectSystem=strict`, with `CacheDirectory=` for the cache),

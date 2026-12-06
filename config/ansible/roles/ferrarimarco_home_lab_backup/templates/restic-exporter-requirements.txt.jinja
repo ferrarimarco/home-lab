@@ -1,4 +1,5 @@
 # Rendered by Ansible: the exporter release the venv installs, downloaded by
 # the backup role from the tag of the restic-exporter stage of the dependency
-# updates helper Dockerfile and verified against the hash the role pins
-restic-exporter @ file://{{ restic_exporter_release_archive_path }}
+# updates helper Dockerfile. The hash the role pins makes pip verify the
+# archive and changes this file with every release, which rebuilds the venv.
+restic-exporter @ file://{{ restic_exporter_release_archive_path }}#sha256={{ restic_exporter_release_sha256 }}

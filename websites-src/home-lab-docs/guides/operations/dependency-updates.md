@@ -58,11 +58,13 @@ requirements test, so a Dependabot pull request for that stage (its own
 `backup-exporter` group, so that the other image bumps are not held back) needs
 one more commit: download the tarball
 (`https://github.com/ngosang/restic-exporter/archive/refs/tags/<tag>.tar.gz`),
-read the release notes, and set the variable to its `sha256sum`. The project
-signs nothing, so the pin records what GitHub served at verification time, and
-protects the hosts from a later change of the artifact rather than from a
-compromised release. restic itself comes from the hosts' Debian packages, with
-the apt release override the
+read the release notes, and set the variable to its `sha256sum`. Only those two
+tests catch such a pin: on a host that already holds a tarball, the role finds
+that it still matches the pinned hash, downloads nothing, and leaves the
+exporter on its release. The project signs nothing, so the pin records what
+GitHub served at verification time, and protects the hosts from a later change
+of the artifact rather than from a compromised release. restic itself comes from
+the hosts' Debian packages, with the apt release override the
 [Ansible development guide](../development/ansible.md) describes for a host
 whose release ships a package too old for the job script.
 

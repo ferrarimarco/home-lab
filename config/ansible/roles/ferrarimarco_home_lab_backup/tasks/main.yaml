@@ -84,8 +84,9 @@
 
 # The archive is kept so that the download is a no-op while the pin stands:
 # with a declared checksum the module skips a kept file that matches, in check
-# mode too. In check mode the directory of a first deployment is only
-# predicted: accept that one failure as the prediction of the download.
+# mode too, and replaces one that a new pin no longer matches. In check mode
+# the directory of a first deployment is only predicted: accept that one
+# failure as the prediction of the download.
 - name: Download the restic exporter release archive
   ansible.builtin.get_url:
     url: "{{ restic_exporter_release_url }}"
