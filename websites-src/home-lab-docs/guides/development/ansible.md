@@ -191,9 +191,8 @@ filename across releases and the requirements file carries its pinned hash; the
 venv is built at apply time as well, so a host whose Python the release refuses
 fails the run with pip's message), one service per job on the job's port,
 started once the repository exists and, where the job names the share's mount
-point, wanted by its mount unit so that it comes back with the share. A host
-that cannot run the exporter yet declares `restic_exporter_enabled: false` on
-the job, which drops the exporter and its scrape target.
+point, wanted by its mount unit so that it comes back with the share. A job that
+declares `restic_exporter_enabled: false` gets no exporter and no scrape target.
 
 The units write only the repository, the drill target, the metrics, and the
 restic cache (`ProtectSystem=strict`, with `CacheDirectory=` for the cache),
