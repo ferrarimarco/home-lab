@@ -1,0 +1,22 @@
+---
+# The role's start task passes while an exporter is in its restart loop, and
+# an exporter opens its port only after a first collection succeeded: the open
+# port tells that it read its repository, which holds no snapshot here.
+- name: Check that the restic exporters read their repositories
+  hosts: all
+  gather_facts: false
+  tasks:
+    # A tag-scoped converge may leave the backup role out
+    - name: Leave the checks to the unscoped runs
+      ansible.builtin.meta: end_play
+      when: lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+
+    - name: Wait for the exporter ports
+      ansible.builtin.wait_for:
+        port: "{{ item.restic_prometheus_exporter_port }}"
+        timeout: 90
+      loop: >-
+        {{ restic_backup_jobs | default([]) | rejectattr('restic_exporter_enabled', 'defined') | list
+        + restic_backup_jobs | default([]) | selectattr('restic_exporter_enabled', 'defined') | selectattr('restic_exporter_enabled') | list }}
+      loop_control:
+        label: "{{ item.job_name }}"

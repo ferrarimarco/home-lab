@@ -1,3 +1,74 @@
 ---
-- name: Import the checks on what the node role deleted
-  ansible.builtin.import_playbook: verify-main.yml
+# The prepare playbook creates a directory and a file that the node role
+# declares absent: after the converge they must be gone, which the idempotence
+# pass cannot tell, since a role that skipped the deletion would skip it twice.
+- name: Check that the node role deleted the paths it declares absent
+  hosts: all
+  gather_facts: false
+  tasks:
+    # A tag-scoped converge deletes the paths of the selected stacks only, and
+    # the two paths belong to stacks a scope may leave out
+    - name: Leave the checks to the unscoped runs
+      ansible.builtin.meta: end_play
+      when: lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+
+    - name: Read the paths the prepare playbook created
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      become: true
+      loop:
+        - /etc/ferrarimarco-home-lab/sense-hat-exporter
+        - /usr/local/bin/docker-compose
+      register: node_absent_paths
+
+    - name: Check that the paths are gone
+      ansible.builtin.assert:
+        that:
+          - node_absent_paths.results | selectattr('stat.exists') | list | length == 0
+        fail_msg: >-
+          Still there:
+          {{ node_absent_paths.results | selectattr('stat.exists') | map(attribute='item') | join(', ') }}
+
+# The node role adds origins to the ones unattended-upgrades covers by default:
+# two on every host, and one for each repository a host enables. The expected
+# lines are written out here, so a rendering apt reads differently fails; the
+# flags are the role's, with its defaults, which a play outside the role does
+# not load.
+- name: Check the origins that unattended-upgrades covers
+  hosts: all
+  gather_facts: false
+  vars:
+    unattended_upgrades_expected: "{{ security_unattended_upgrades_enabled | default(true) }}"
+    unattended_upgrades_origins:
+      - line: 'Unattended-Upgrade::Origins-Pattern:: "origin=Debian,codename=${distro_codename}-updates";'
+        expected: "{{ unattended_upgrades_expected }}"
+      - line: 'Unattended-Upgrade::Origins-Pattern:: "origin=Debian Backports,codename=${distro_codename}-backports,label=Debian Backports";'
+        expected: "{{ unattended_upgrades_expected }}"
+      - line: 'Unattended-Upgrade::Origins-Pattern:: "origin=Docker,archive=${distro_codename},label=Docker CE";'
+        expected: "{{ unattended_upgrades_expected and configure_docker | default(false) }}"
+      - line: 'Unattended-Upgrade::Origins-Pattern:: "origin=Raspberry Pi Foundation,codename=${distro_codename},label=Raspberry Pi Foundation";'
+        expected: "{{ unattended_upgrades_expected and is_raspberry_pi | default(false) }}"
+      - line: 'Unattended-Upgrade::Origins-Pattern:: "origin=Tailscale,codename=${distro_codename},label=Tailscale";'
+        expected: "{{ unattended_upgrades_expected and configure_tailscale | default(false) }}"
+  tasks:
+    - name: Leave the check to the runs that render the stack
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'unattended-upgrades' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Read the configuration apt hands to unattended-upgrades
+      ansible.builtin.command: apt-config dump
+      register: unattended_upgrades_apt_configuration
+      changed_when: false
+
+    - name: Check the origins against what each instance enables
+      ansible.builtin.assert:
+        that:
+          - (item.line in unattended_upgrades_apt_configuration.stdout_lines) == (item.expected | bool)
+        fail_msg: >-
+          Expected {{ item.expected | bool | ternary('', 'no ') }}{{ item.line }} among the origin patterns apt reads:
+          {{ unattended_upgrades_apt_configuration.stdout_lines | select('search', 'Origins-Pattern') | join(' ') }}
+      loop: "{{ unattended_upgrades_origins }}"
+      loop_control:
+        label: "{{ item.line }}"

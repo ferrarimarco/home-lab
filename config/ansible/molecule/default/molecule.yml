@@ -21,6 +21,11 @@ platforms:
     command: ${ANSIBLE_TEST_DOCKER_COMMAND:-""}
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    # The restic repositories of the test: a filesystem of its own, as the
+    # backup role requires, and outside /tmp, which the restic units replace
+    # with a private one
+    tmpfs:
+      - /mnt/restic-test
     cgroupns_mode: host
     privileged: true
     pre_build_image: true
@@ -188,18 +193,18 @@ provisioner:
           - mac_address: "12:34:56:78:90:AB"
             interface_name: eth0
             ipv4_address: "10.0.0.2"
-        # Two restic jobs of the backup role, with repositories under /tmp,
-        # which the test image mounts as its own filesystem: the role
-        # initializes them, runs the script's preflight, starts the timers,
-        # and starts the exporter of the first job against its repository,
-        # venv build included. The second job declares its exporter off.
+        # Two restic jobs of the backup role, with repositories on the
+        # instance's own mount for them: the role initializes them, runs the
+        # script's preflight, starts the timers, and starts the exporter of
+        # the first job against its repository, venv build included. The
+        # second job declares its exporter off.
         restic_backup_jobs:
           - job_name: restic-backup-workloads
             directories_to_backup:
               - /etc/home-lab
               - /var/lib/home-lab
             restic_prometheus_exporter_port: 9300
-            restic_repository_host_path: /tmp/restic-test/restic-backup-workloads
+            restic_repository_host_path: /mnt/restic-test/restic-backup-workloads
             restic_repository_mount_path: /media/backup-0
             restic_repository_password: restic_backup_workloads_repository_password
             restic_restore_drill_include: /etc/home-lab/restic/entrypoint.sh
@@ -208,7 +213,7 @@ provisioner:
               - /etc/home-lab
             restic_exporter_enabled: false
             restic_prometheus_exporter_port: 9301
-            restic_repository_host_path: /tmp/restic-test/restic-backup-test
+            restic_repository_host_path: /mnt/restic-test/restic-backup-test
             restic_repository_password: restic_backup_test_repository_password
             restic_restore_drill_include: /etc/home-lab/restic/entrypoint.sh
         restic_textfile_collector_directory: /var/lib/node_exporter/textfile_collector

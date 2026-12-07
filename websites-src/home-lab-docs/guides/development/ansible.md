@@ -568,13 +568,16 @@ only when its scope includes `untagged`.
   fresh instance its idempotence pass fails at the first Compose command. The
   prepare run is a process of its own, so the test is the node playbook alone on
   a prepared host, which is how a production run applies it.
+- `backup` has a verify playbook that waits for the port of every exporter the
+  scenario declares, which an exporter opens only after it read its repository.
+  The test repositories are on a mount of the instance's own. The verify
+  playbook of `main` imports this one and the one of `home-lab-node`.
 - `gateway-dnsmasq` has a prepare playbook that makes the instance stand in for
   the gateway and a verify playbook that checks what the role wrote to it, as
   [the gateway role](#the-gateway-role) describes.
 - `restore-workloads` has all three. The prepare playbook applies the bootstrap
   and backup playbooks, writes a file under the configuration tree, and takes a
-  snapshot with the job script, as the role initializes a repository (the job
-  unit hides `/tmp`, where the test repository lives, behind a private one). The
+  snapshot with the job script, as the role initializes a repository. The
   converge wrapper sets the target host and that file's directory as the paths
   to restore, so the three passes are dry runs. The verify playbook changes the
   file, runs a real paths restore, and asserts that the file holds the
