@@ -254,6 +254,7 @@
     group: root
     mode: "0644"
   become: true
+  register: restic_exporter_requirements_render
   when: restic_exporter_enabled | bool
 
 # The build is what the exporter unit runs at start: the script rebuilds the
@@ -470,11 +471,61 @@
     - restic_exporter_unit_render.results[item] is changed
     - restic_repository_config.results[item].stat.exists or restic_repository_init.results[item] is changed
 
+# A running exporter keeps the release and the settings it started with, so
+# one that started before its venv or its unit file last changed is restarted.
+# Comparing the times, rather than what this run changed, also covers a run
+# that follows one that failed between the build and this point. The venv's
+# time is the one of the stamp that the build script writes.
+- name: Read when the restic exporters started
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - --property=ActiveEnterTimestamp
+      - --timestamp=unix
+      - --value
+      - "{{ restic_job.job_name }}{{ restic_exporter_unit_suffix }}"
+  changed_when: false
+  check_mode: false
+  loop: "{{ range(restic_present_jobs | length) | list }}"
+  loop_control:
+    label: "{{ restic_job.job_name }}{{ restic_exporter_unit_suffix }}"
+  vars:
+    restic_job: "{{ restic_present_jobs[item] }}"
+  register: restic_exporter_start_times
+  when: restic_job.restic_exporter_enabled | default(true)
+
+- name: Read when the venv and the restic exporter units changed
+  ansible.builtin.command:
+    argv:
+      - stat
+      - --format=%Y
+      - "{{ restic_exporter_virtual_env_path }}/.pip-requirements-file-hash"
+      - "{{ restic_systemd_units_directory }}/{{ restic_job.job_name }}{{ restic_exporter_unit_suffix }}"
+  changed_when: false
+  # Before a first deployment, a check run finds neither file
+  failed_when: false
+  check_mode: false
+  loop: "{{ range(restic_present_jobs | length) | list }}"
+  loop_control:
+    label: "{{ restic_job.job_name }}{{ restic_exporter_unit_suffix }}"
+  vars:
+    restic_job: "{{ restic_present_jobs[item] }}"
+  register: restic_exporter_input_times
+  when: restic_job.restic_exporter_enabled | default(true)
+
+# A check run writes neither file, so it predicts the restart from the two
+# templates that would change them
 - name: Start the restic exporters
   ansible.builtin.systemd_service:
     name: "{{ restic_job.job_name }}{{ restic_exporter_unit_suffix }}"
     enabled: true
-    state: started
+    state: >-
+      {{ 'restarted' if restic_exporter_requirements_render is changed
+      or restic_exporter_unit_render.results[item] is changed
+      or (restic_exporter_start_times.results[item].stdout | default('') | regex_replace('^@', '') | int)
+      < (restic_exporter_input_times.results[item].stdout_lines | default([]) | map('int') | max | default(0))
+      else 'started' }}
   become: true
   loop: "{{ range(restic_present_jobs | length) | list }}"
   loop_control:

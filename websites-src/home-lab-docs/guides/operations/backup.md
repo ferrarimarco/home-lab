@@ -185,8 +185,8 @@ hours). It opens the repository at start and exits on a restic error, so it
 stays down, and `ResticExporterDown` fires, while the repository is unreachable;
 systemd restarts it after a minute, and the share's mount unit starts it when
 the share mounts. Its venv is built at start from the requirements file next to
-the job script, so a new exporter release lands with a restart of the unit after
-the role rendered the file.
+the job script, and the role restarts a unit that started before its venv or its
+unit file last changed, so a new exporter release lands with the apply.
 
 On a repository that holds no snapshot yet, the exporter serves the repository
 series and no snapshot series, so `ResticMetricsMissing` fires after 30 minutes,
