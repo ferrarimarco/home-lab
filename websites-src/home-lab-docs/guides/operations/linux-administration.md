@@ -123,7 +123,10 @@ at 10:07:38 UTC, 53 seconds after it restarted `pve-cluster`, and the play only
 went on at 10:15:31): the host-side run is then read from the apt history log
 and from the job's result file under `/root/.ansible_async/`, and the playbook
 is run again once apt is idle, which finishes whatever remains, the reboot
-included.
+included. A poll that cannot reach the host is retried until the task's one-hour
+limit ends, and then fails the host (read in the task executor at ansible-core
+2.21), so waiting for the play and stopping it are both safe: neither touches
+the job on the host.
 
 ### Release upgrade
 

@@ -73,6 +73,14 @@ and whether the downtime is acceptable now, and does the rest.
   approve.
 - **A declared list of each node's guests**: it drifts from what runs on the
   node, and the node's own listing is what goes down with it.
+- **A transient systemd unit for the upgrade, or a poll that fails on a host it
+  cannot reach**: the play can lose the detached job while the host finishes it.
+  A unit with a fixed name would give the next run a job to wait for and a
+  failed job an alert, for a copy of the apt module's command to maintain; a
+  poll that fails at once would also fail the runs that the built-in poll
+  carries through a short interruption. A lost job costs a second run of a
+  playbook that a human watches, and the upgrade task has little work outside
+  the Proxmox nodes and a release upgrade.
 
 ## Design
 

@@ -285,16 +285,6 @@ reliability risks first, then security exposure, then automation):
       explains. Compare the installed source with the pinned package (the
       package's `md5sums` against `/usr/src/gasket-1.0`, or a marker holding the
       installed file's checksum) and reinstall through `dpkg -i` on a mismatch.
-    - **The detached dist-upgrade task does not protect the controller side
-      (2026-11-04)**: on hl01's release upgrade the async job finished on the
-      host, but the controller's worker process died after the first polls and
-      the play kept printing polls without contacting the host until stopped.
-      Run the upgrade through a transient systemd unit (`systemd-run --wait`, as
-      the backup role runs its jobs), which a lost controller leaves running and
-      whose result the next run can read, or make the poll loop fail on an
-      unreachable host. The
-      [Linux administration notes](../guides/operations/linux-administration.md#os-package-upgrade)
-      have the two occurrences.
     - Get the Proxmox VMs data from the inventory instead of the `proxmox_vms`
       list.
     - Move the handlers to a dedicated role and reuse it across all playbooks.
@@ -381,9 +371,7 @@ reliability risks first, then security exposure, then automation):
   guest, no monitoring replica), following the
   [procedure](../guides/operations/linux-administration.md#os-package-upgrade),
   with a run where each check of the verification must fire; a last read of that
-  procedure and the guides for what the runs showed. Until the detached
-  dist-upgrade item ([CI/CD](#cicd-infrastructure-as-code-and-gitops)) lands, a
-  second run finishes a run that lost its controller. Waits on: a package that
+  procedure and the guides for what the runs showed. Waits on: a package that
   sets the reboot-required flag on pve2, or a kernel in its check run's plan.
 - **Remove the kernel series that Proxmox no longer protects (2026-11-26)**: a
   node keeps every kernel series it installed, as the
