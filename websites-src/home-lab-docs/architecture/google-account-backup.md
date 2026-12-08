@@ -6,14 +6,14 @@
 | :---------------------- | :---------- | :--------------------------------------------------------------------------------------------------------- |
 | **Probe export**        | **Missing** | Shared with the [Photo Library](./photo-library.md#assumptions-the-rollout-verifies); needs no credential. |
 | **OAuth client**        | **Missing** | Waits on the lab's Google Cloud project ([CI/CD](./README.md#cicd-infrastructure-as-code-and-gitops)).     |
-| **Accounts dataset**    | **Missing** |                                                                                                            |
 | **Credentials on pve2** | **Missing** | No vault variable exists yet, and no account has given its consent.                                        |
-| **Takeout schedules**   | **Missing** | Two per account; none set up.                                                                              |
+| **Accounts dataset**    | **Missing** |                                                                                                            |
 | **Archive pull**        | **Missing** |                                                                                                            |
+| **Takeout schedules**   | **Missing** | Two per account; none set up.                                                                              |
 | **Drive mirror**        | **Missing** |                                                                                                            |
 | **Mail backup**         | **Missing** |                                                                                                            |
 | **Accounts backup job** | **Missing** | Defined in the [Backups specification](./backups.md).                                                      |
-| **Monitoring**          | **Missing** |                                                                                                            |
+| **Monitoring**          | **Missing** | The series of the pull come with the pull, the rules after the backup job ([Monitoring](#monitoring)).     |
 
 ## Goal
 
@@ -228,9 +228,10 @@ Decision:
 
 - **The node, not a NixOS guest.** nixpkgs carries a current rclone and Got Your
   Back, and the lab's direction is toward NixOS. No NixOS host receives a secret
-  yet, though (the Samba password item of the [todo list](./README.md#nas)
-  designs the first mechanism), while the node already has the datasets, the
-  credential files from the vault, and the backup role's units and metrics.
+  yet, though (the NAS spec designs the first mechanism, for the
+  [Samba password](./nas-lxc-container.md#73-password-automation)), while the
+  node already has the datasets, the credential files from the vault, and the
+  backup role's units and metrics.
 
 ## Storage
 
@@ -301,9 +302,11 @@ schedule of the other products does not select.
 
 ## Assumptions the rollout verifies
 
-The design rests on these, and each is verified before the step that depends on
-it. The first three are read from the probe export, a small album exported once
-to Drive, before a schedule is set up:
+The design rests on these. The rollout takes the rows of the
+[status table](#implementation-status) in order, a row whose details say what it
+comes with being done with those rows, and each assumption is verified before
+the row that depends on it. The first three are read from the probe export, a
+small album exported once to Drive, before a schedule is set up:
 
 - The folder that Takeout writes to in Drive: its name, whether later exports
   reuse it, how the parts are named, and whether a Photos export and an export
@@ -321,4 +324,5 @@ to Drive, before a schedule is set up:
   beyond a week.
 - Whether Terraform can declare the OAuth client, or the console creates it.
 - The sizes of the mail, of Drive, and of the other products of each account,
-  against the room on the disk of the backup repository.
+  against the room on the disk of the backup repository: read on the Takeout and
+  storage pages of each account, before the rest of the rollout.

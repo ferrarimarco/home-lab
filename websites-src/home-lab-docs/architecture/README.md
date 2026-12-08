@@ -62,23 +62,16 @@ reliability risks first, then security exposure, then automation):
   storage stack is applied on both nodes).
 - **Network boot service follow-ups**, per the
   [Network Boot Service](./network-boot.md) spec:
-    - A second server instance on pve2, so that pve1 and hl02 are covered too.
-      It must be a standby that answers only while the hl02 instance is down, or
-      share its toggle state: the bootloader takes the first "Raspberry Pi Boot"
-      reply and gives up when that server has no directory for the host. Depends
-      on: the x86 PXE path (deferred, see the spec) and pve2 running 24/7, a
-      decision the [host power guide](../guides/operations/host-power.md#pve2)
-      records as open.
-    - Declared rescues beside the toggle command (deferred on 2026-11-05 until
-      the dry rescue of 2026-11-07 had exercised the command path): a `rescue`
-      flag per host in the `netboot-server` role that starts the toggle at boot
-      and at activation; a reconcile step acting only on the hosts whose
-      declaration changed since the previous activation, so a rescue started by
-      command survives unrelated deployments; a boot-time purge limited to the
-      undeclared hosts; a start that keeps an existing export. Then decide
-      whether the command path stays (hybrid) or the flag becomes the only way
-      to start and stop a rescue (two deployments per rescue, none while the
-      deployment path itself is broken).
+    - A second server instance on pve2, so that pve1 and hl02 are covered too,
+      under the constraint on two responders that
+      [Coverage](./network-boot.md#coverage) states. Depends on: the x86 PXE
+      path (deferred, see the spec) and pve2 running 24/7, a decision the
+      [host power guide](../guides/operations/host-power.md#pve2) records as
+      open.
+    - Declared rescues beside the toggle command (deferred on 2026-11-05): the
+      "Declared rescues" row of the spec's status table; then decide whether the
+      command path stays beside the flag or the flag replaces it (the
+      [design](./network-boot.md#declared-rescues-deferred) has the costs).
     - Documentation: the SD card recovery path for a Raspberry Pi that cannot
       network-boot (a lost bootloader configuration, or pve1 down), which the
       spec cites as part of a provisioning guide and no guide holds yet.
@@ -435,21 +428,15 @@ reliability risks first, then security exposure, then automation):
 ### Networking
 
 - **Static addresses for the servers and the address plan (decided
-  2026-10-24)**: the plan is in the
-  [Network Stack](./network-stack.md#addressing) specification. Remaining:
-    - Record the infrastructure range and the address plan in the inventory.
-    - Give each host its static address in its own toolchain: hl02 and the
-      future pve2 twin, hl01, nas-pve1 (the NAS static IP migration), the
-      Proxmox nodes, raspberrypi2.
-    - Generate the server records of the CoreDNS edge zone from the inventory,
-      the gateway's own name included.
-    - Reduce the reservations to pool guards, then to the cameras; cam-1's
-      manual assignment is then no longer needed.
-    - Sequence, gated by the resolver switch rather than by the addresses: every
-      static host points at Unbound in its own configuration and DHCP clients
-      through option 6 before the router's LAN domain changes (network stack
-      item below), as the [staged route](./network-stack.md#staged-route)
-      explains.
+  2026-10-24)**: the "Infrastructure address range and static addresses" row of
+  the [Network Stack status table](./network-stack.md#implementation-status), in
+  the order of [Addressing](./network-stack.md#addressing): the plan in the
+  inventory; the address of each host (nas-pve1 leaves the DHCP of
+  [NAS §11.3](./nas-lxc-container.md#113-networking-dhcp)); the reservations,
+  reduced to pool guards, then to the cameras at the third stage of the network
+  stack item below. That item's first stage takes the server records of the edge
+  zone from the plan, and its [staged route](./network-stack.md#staged-route)
+  gates the sequence on the resolver switch, not on the addresses.
 - **Tailscale subnet router on hl02 for general remote access**: one node
   advertising the LAN covers ad-hoc remote access without installing Tailscale
   fleet-wide; service endpoints get direct nodes instead, per the NAS spec's
@@ -495,25 +482,16 @@ reliability risks first, then security exposure, then automation):
   deployment (2026-10-04). Cloudflare, the authoritative name server of the root
   zone, is configured by hand (its Terraform management is a
   [CI/CD](#cicd-infrastructure-as-code-and-gitops) item).
-    - **Deploy the resolver pair and the staged route (2026-10-24)**: the
-      placement, the zones, and the stages are in the
-      [Network Stack](./network-stack.md#roles-and-placement) specification. The
-      work is the Nix role on hl02, then the pve2 twin. Stages:
-        1. Unbound and CoreDNS on hl02, CoreDNS owning `edge.lab.ferrari.how`
-           (server records, the gateway record, CNAME aliases for services) and
-           the reverse zone of the infrastructure range, with the `fallthrough`
-           of the [staged route](./network-stack.md#staged-route). DHCP option 6
-           points at hl02 with the router second.
-        2. The twin on pve2 and the keepalived address; option 6 moves to it.
-           Depends on: pve2 running 24/7, a decision the
-           [host power guide](../guides/operations/host-power.md#pve2) records
-           as open.
-        3. The router's LAN domain changes to a client zone (the
-           [design](./network-stack.md#zones-and-names) has the choices), the
-           fallthrough is dropped, the pool is carved, and the reservations
-           shrink to the cameras (static addresses item above).
-        4. Optionally, DHCP taken over by a dnsmasq pair with split pools, the
-           last stage of the [staged route](./network-stack.md#staged-route).
+    - **Deploy the resolver pair and the staged route (2026-10-24)**: the four
+      stages of the [staged route](./network-stack.md#staged-route), in order,
+      the last one optional, starting with the Nix role on hl02
+      ([placement](./network-stack.md#roles-and-placement)); the
+      [status table](./network-stack.md#implementation-status) tracks their
+      components, and the reservations of the third stage are the last step of
+      the static addresses item above. Depends on: pve2 running 24/7, for the
+      twin of the second stage, a decision the
+      [host power guide](../guides/operations/host-power.md#pve2) records as
+      open.
     - Configure network boot for the x86 Proxmox nodes: the proxy DHCP responder
       of the [Network Boot Service](./network-boot.md) spec runs on hl02 since
       2026-11-05; the x86 path needs its `pxe-service` entry, a boot file
@@ -741,7 +719,7 @@ reliability risks first, then security exposure, then automation):
   First step: read what the deployed Immich version exposes for the newest
   upload of each account (its API or its metrics), then alert on the age of that
   upload, with the rule's firing and non-firing promtool cases. Depends on: the
-  photo library rollout ([Backup](#backup)), its phones step.
+  photo library rollout ([Backup](#backup)), its Phone backup row.
 
 ### Smart home
 
@@ -799,54 +777,25 @@ reliability risks first, then security exposure, then automation):
   own, both of which live in the Google Cloud project, then have the two scripts
   run the backup where they warn. Depends on: the Google Cloud environment item
   ([CI/CD](#cicd-infrastructure-as-code-and-gitops)).
-- **Photo library rollout (2026-11-30)**: implement the
-  [Photo Library](./photo-library.md#assumptions-the-rollout-verifies) spec in
-  this order, each assumption verified before the step that rests on it:
-    1. The probe export, with the archive checks and check 4's phone sample; it
-       needs no guest and no credential.
-    2. The larger storage plan and the schedule of each account, whose first
-       archive passes the archive checks.
-    3. The guest, with its probe and its scrape.
-    4. The backup job, with the exclusion and the watched file in the backup
-       role; its offsite copy is the second copy of the restic repositories item
-       below.
-    5. The imports and the remaining checks, the files of the other machine
-       included.
-    6. The restore rehearsal.
-    7. The phones.
-    8. The imports of the later archives, with the metadata step.
-    9. The deletion check.
-    10. The operations guide.
-
-    Depends on: the Google account backup rollout below, its archive pull step,
-    for the schedules. Blocks: the phone backup alert
-    ([Monitoring and alerting](#monitoring-and-alerting)), until its phones
-    step; the Google storage item below, until its deletion check step; the
-    `tank-hdd` mirror item ([NAS](#nas)), until its restore rehearsal step.
-
-- **Google account backup rollout (2026-11-30)**: implement the Google Account
-  Backup spec in this order, each of its
-  [assumptions](./google-account-backup.md#assumptions-the-rollout-verifies)
-  verified before the step that rests on it:
-    1. The sizes of the products of each account, read on its Takeout and
-       storage pages.
-    2. The Drive half of the probe export.
-    3. The OAuth client.
-    4. The vault variables and the consent of each owner.
-    5. The accounts dataset.
-    6. The archive pull, with its metrics.
-    7. The two schedules of each account.
-    8. The Drive mirror.
-    9. The mail backup.
-    10. The backup job.
-    11. The alert rules.
-    12. The operations guide.
-
-    Depends on: the Google Cloud environment item
-    ([CI/CD](#cicd-infrastructure-as-code-and-gitops)), for the project that
-    holds the OAuth client. Blocks: the photo library rollout above, until its
-    archive pull step.
-
+- **Photo library rollout (2026-11-30)**: the rows of the
+  [Photo Library status table](./photo-library.md#implementation-status) that
+  are not `Fully Implemented`, in the table's order and under its
+  [assumptions](./photo-library.md#assumptions-the-rollout-verifies), up to the
+  Deletion check row; then the operations guide. Depends on: the Google account
+  backup rollout below, its Archive pull row, for the schedules. Blocks: the
+  phone backup alert ([Monitoring and alerting](#monitoring-and-alerting)),
+  until its Phone backup row; the Google storage item below, until its Deletion
+  check row; the `tank-hdd` mirror item ([NAS](#nas)), until its Restore
+  rehearsal row.
+- **Google account backup rollout (2026-11-30)**: the rows of the
+  [Google Account Backup status table](./google-account-backup.md#implementation-status)
+  that are not `Fully Implemented`, in the table's order, each
+  [assumption](./google-account-backup.md#assumptions-the-rollout-verifies)
+  verified before the row that rests on it; the operations guide comes last.
+  Depends on: the Google Cloud environment item
+  ([CI/CD](#cicd-infrastructure-as-code-and-gitops)), for the project that holds
+  the OAuth client. Blocks: the photo library rollout above, until its Archive
+  pull row.
 - **Decide the cleanup of pulled Takeout archives (2026-11-30)**: the lab cannot
   delete an archive in Drive, so each owner deletes the pulled ones by hand
   ([transit](./google-account-backup.md#transit-of-the-takeout-archives)). First
@@ -870,7 +819,7 @@ reliability risks first, then security exposure, then automation):
     3. Go on with sets picked item by item, among the largest videos.
     4. Delete sets chosen in bulk only once the offsite copy exists.
 
-    Depends on: the photo library rollout, its deletion check step; for the bulk
+    Depends on: the photo library rollout, its Deletion check row; for the bulk
     deletions, the second copy of the restic repositories.
 
 - **pve2's state repository is on a writable share (2026-11-29)**: the
@@ -972,7 +921,7 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   bytes with the disk behind `tank-hdd`, since `zpool attach` refuses a smaller
   device; attach it and wait for the resilver; record the mirror in the pool's
   `zfs_pools` entry. Depends on: the photo library rollout ([Backup](#backup)),
-  its restore rehearsal step.
+  its Restore rehearsal row.
 - **Tailscale on nas-pve1: declarative device management**: manage the joined
   device via the Tailscale Terraform provider, per the
   [operational requirements](./nas-lxc-container.md#135-operational-requirements)
@@ -1009,15 +958,13 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   the framework pattern) with `proxmox_virtual_environment_download_file`
   pulling the template from a published URL, removing the need for a locally
   built artifact at `terraform apply` time.
-- **Samba password automation**: replace the imperative `smbpasswd` step
+- **Samba password automation**: the "Samba Password Automation" row of the
+  [NAS status table](./nas-lxc-container.md#implementation-status), with the
+  [design of section 7.3](./nas-lxc-container.md#73-password-automation); then
+  drop the imperative `smbpasswd` step
   ([SMB user management](./nas-lxc-container.md#72-imperative-part-one-time-setup))
-  with the
-  [design of section 7.3](./nas-lxc-container.md#73-password-automation). Steps:
-  add the oneshot unit to the `nas` role; add the task and the vaulted variable
-  that write the password file to the Ansible layer that manages the Proxmox
-  nodes; then drop the manual step from the spec, and consider the same delivery
-  for the Syncthing topology and GUI credentials on nas-pve1
-  ([device identity](./nas-lxc-container.md#124-device-identity-and-state-persistence)).
+  from the spec, and consider the same delivery for the Syncthing topology and
+  GUI credentials on nas-pve1, which section 7.3 raises.
 - **Single source of truth for shares**: derive the Samba share exports (NixOS),
   the bind mounts (Terraform), and the host datasets (Ansible `zfs_datasets`,
   [dataset mount points](./nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host))

@@ -36,17 +36,26 @@ host's state, a vault variable, a measurement) names the command that checks it.
 An item is work with a next step, and reads as one:
 
 - A bold title with the date of the decision or of the last change of state,
-  then the remaining steps in order and what the work waits on, with
-  `Depends on:`, `Blocks:`, and `Waits on:` annotations as the next section
-  describes.
+  then the remaining steps in order, or the pointer below when a specification
+  tracks them, and what the work waits on, with `Depends on:`, `Blocks:`, and
+  `Waits on:` annotations as the next section describes.
 - Evidence and narrative (an incident chronology, measurements, the alternatives
   weighed, the design of a postponed attempt) live in the page that owns them, a
   guide, an archive note, or the specification, and the item links to them. The
   text of an item, and of each sub-item, stays within ten lines, sub-items not
   counted, which `test/scripts/docs-shape-test.sh` checks: a longer one is
   carrying narrative that belongs in such a page.
-- The state of a rollout goes in the Details column of the specification's
-  status table, not in the item.
+- An item whose work the rows of a specification's status table track is a
+  pointer: the title, the date, a link to the table, and the annotations. Its
+  remaining steps are the rows that are not `Fully Implemented`, in the table's
+  order, or the steps of the section where the specification states the order,
+  with the state of the rollout in the Details column of the rows. A row whose
+  Details say what it comes with, or which item does it, is done with that. The
+  item adds only what the specification does not hold: a step that neither a row
+  nor that section holds, or the order of the steps within a row.
+- An item whose work no row tracks keeps its steps, and links to the
+  specification's design instead of restating it; a design that only the item
+  holds moves to the specification.
 - An item does not restate a fact that the code or another page holds and that
   changes without the item (a job count, a version, a bot's pull request number,
   whether a host is on): it links to where the fact lives, or gives the figure
@@ -61,11 +70,12 @@ An item is work with a next step, and reads as one:
   first because it shrinks another) is a plain sentence, not a dependency: a
   preference recorded as a dependency later has to be untangled.
 - When a prerequisite has several steps, both annotations name the step that
-  satisfies the dependency
-  (`Depends on: the NixOS release upgrade, its 26.11 step`, and
-  `Blocks: ..., until its 26.11 step` on the other side): the item's name alone
-  reads as met when its first step lands, while the condition (a version, a
-  feature) lives in the dependent's page.
+  satisfies the dependency, or the status row when the prerequisite points at a
+  status table (`Depends on: the NixOS release upgrade, its 26.11 step`, and
+  `Blocks: ..., until its 26.11 step` on the other side;
+  `its Restore rehearsal row` for a row): the item's name alone reads as met
+  when its first step lands, while the condition (a version, a feature) lives in
+  the dependent's page.
 - `Waits on:` records what an item waits for outside the list (an upstream
   release, a host event, a measurement window), and names the event in the words
   the change that brings it would use: `Waits on: the raspberrypi2 re-image`,
@@ -110,11 +120,12 @@ work later lands.
 
 Work that pauses between sessions because it waits on something (a host that is
 off, a measurement window, an action of the user) is deferred work too: record
-it as an item with the date, what remains in order, and what it waits on, and
-update that item as the work advances, so that any session finds the current
-state in one place. The progress of a rollout goes in the Details column of the
-specification's status table. A private note, such as an agent's memory store,
-is not that place: nothing versions it, and each session rewrites it.
+it as an item with the date, what remains in order or the status table that
+tracks it, and what it waits on, and update that item as the work advances, so
+that any session finds the current state in one place. The progress of a rollout
+goes in the Details column of the specification's status table. A private note,
+such as an agent's memory store, is not that place: nothing versions it, and
+each session rewrites it.
 
 ## Auditing the list
 

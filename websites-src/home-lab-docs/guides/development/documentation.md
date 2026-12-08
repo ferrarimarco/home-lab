@@ -22,13 +22,16 @@ status table without an index row, and on an index row without a status table.
 Every specification carries an **Implementation Status** table right beneath its
 title (create it when a specification lacks one), with one row per component the
 specification defines and a status of `Fully Implemented`,
-`Partially Implemented`, or `Missing`. A component is `Fully Implemented` only
-when it passes its tests or builds cleanly in CI. The **Status** column tracks
-implementation alone. The **Details** column says in a sentence what the
-component is and where the specification describes it, plus an undated caveat
-for what a real host has not run yet (for example "not yet applied on node B"),
-removed once the deployment is verified. A verified deployment leaves no record
-in the table: the host's state is the evidence, and
+`Partially Implemented`, or `Missing`. When the rollout of the components has a
+fixed order, the specification states it, as the order of the rows or in a
+section of its own: the todo item of the rollout points there for its remaining
+steps, as the todo list guide describes under "Item shape". A component is
+`Fully Implemented` only when it passes its tests or builds cleanly in CI. The
+**Status** column tracks implementation alone. The **Details** column says in a
+sentence what the component is and where the specification describes it, plus an
+undated caveat for what a real host has not run yet (for example "not yet
+applied on node B"), removed once the deployment is verified. A verified
+deployment leaves no record in the table: the host's state is the evidence, and
 `test/scripts/docs-shape-test.sh` fails on a dated `Fully Implemented` row and
 on a status outside the three.
 

@@ -8,6 +8,7 @@
 | **Server address reservation**        | **Fully Implemented** | hl02 is reserved at `10.0.0.5` on the gateway, rendered from the inventory by the `gateway-dnsmasq` playbook, which the Molecule test covers.                                                                                                                  |
 | **Raspberry Pi boot path**            | **Fully Implemented** | Proxy DHCP answer, per-host TFTP directory, rendered boot configuration, covered by the test; the EEPROM configuration declared in the inventory and asserted by the node role (no CI test covers the assertion: the Molecule instance is not a Raspberry Pi). |
 | **x86 PXE boot path**                 | **Missing**           | Deferred; the responder it needs exists, its `pxe-service` entry, boot file, and payload type do not.                                                                                                                                                          |
+| **Declared rescues**                  | **Missing**           | Deferred; a per-host flag beside the toggle command ([design](#declared-rescues-deferred)).                                                                                                                                                                    |
 | **Raspberry Pi OS Lite payload**      | **Fully Implemented** | The pinned Trixie release, fetched and unpacked at runtime, per-host export with the fstab rewritten, the seed on its boot directory and the root-growing unit masked; the test covers the path with a mock image, not the boot.                               |
 | **Flash workflow**                    | **Fully Implemented** | `flash-os` delivered through the rescue seed. The SSH switch file it writes has not yet run against a disk.                                                                                                                                                    |
 | **Raspberry Pi re-provisioning**      | **Fully Implemented** | The workflow below, with its commands in the network boot guide.                                                                                                                                                                                               |
@@ -88,9 +89,11 @@ Boot" reply, and moves to its disk after its DHCP timeout. With the server up,
 that attempt ends in a second or two with "not found".
 
 A second server instance on pve2 would cover pve1 and hl02 once pve2 runs 24/7
-and the PXE path exists; it is tracked in the todo list, with the constraint
-that two responders must not both answer: the bootloader takes the first reply
-and gives up when that server has no directory for the host.
+and the PXE path exists; it is tracked in the todo list. Two responders must not
+both answer: the bootloader takes the first "Raspberry Pi Boot" reply and gives
+up when that server has no directory for the host. The second instance is
+therefore a standby that answers only while the first is down, or it shares the
+first one's toggle state.
 
 ## Architecture Overview
 
@@ -184,6 +187,23 @@ the other reserved addresses: the proxy DHCP reply and the rendered boot
 configuration carry the address, and a rescue in progress depends on it staying
 put. The flake cannot read the inventory, so the host configuration repeats the
 address and the interface.
+
+### Declared rescues (deferred)
+
+A rescue starts and stops by command. Declaring it beside the command adds:
+
+- A `rescue` flag per host in the role, which starts the host's toggle at boot
+  and at activation.
+- A reconcile step that acts only on the hosts whose declaration changed since
+  the previous activation, so a rescue started by command survives unrelated
+  deployments.
+- A boot-time purge limited to the undeclared hosts, where the tmpfiles rule
+  removes every export.
+- A start that keeps an existing export.
+
+The command path can stay beside the flag, or the flag can become the only way
+to start and stop a rescue, which costs two deployments per rescue and allows
+none while the deployment path itself is broken.
 
 ## Boot Paths
 
