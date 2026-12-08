@@ -191,3 +191,36 @@ Shelly's input mode matters too: in `follow` mode the relay copies the wall
 switch position, so after the automation has turned the relay off the next flip
 does nothing visible and a second one is needed, while `flip` mode toggles the
 relay on every flip; the mode is a setting on the device, not in the repository.
+
+## Turn off a lamp by power-cycling its plug
+
+A lamp that has its own switch and stays off when power returns can be turned
+off through the smart plug that feeds it: turn the plug off, then on again so
+that the lamp's switch keeps working. The design uses two automations:
+
+- One turns the plug off when the lamp has been lit for the limit that applies
+  at that hour.
+- The other turns the plug on whenever it has been off for 15 s, whatever turned
+  it off, so that a restart of Home Assistant or an unreachable plug between the
+  two steps does not leave the lamp without power (expected, not tried). Leaving
+  the plug off on purpose means disabling this automation first.
+
+The limits chosen for the bedroom lamp this design serves are 90 minutes of
+light between 21:00 and 07:00 and 10 minutes between 00:00 and 07:00, as two
+triggers of the first automation. The automations template does not carry them:
+the item under [Smart home](../../architecture/README.md#smart-home) in the todo
+list says what they wait on, and the
+[Zigbee2MQTT operations guide](./zigbee2mqtt.md#smart-plug-readings-of-a-dimmable-lamp)
+records why the plug's power reading is not enough to know that the lamp is lit.
+
+Put the hours in the trigger, not in a condition. A condition is evaluated once,
+when the trigger's `for` period ends, and the period does not start again while
+the lamp stays lit, so a lamp switched on before the window would stay on all
+night. A template trigger whose template combines the lamp's signal with `now()`
+is evaluated at every change of the signal and at the start of every minute,
+fires only on a change from false to true, and drops its `for` period when the
+template turns false (`homeassistant/components/template/trigger.py` and the
+time listener in `homeassistant/helpers/event.py`, read at 2026.9.4). The
+`numeric_state` trigger treats `unavailable` and `unknown` as not matching
+(`homeassistant/helpers/condition.py`, same version), so a device that drops off
+the network starts the period again when it returns instead of blocking it.

@@ -196,6 +196,23 @@ the hold), and a visit re-triggers for minutes.
 The kitchen light automations in the Home Assistant template consume this
 sensor, as the [Home Assistant operations guide](./home-assistant.md) describes.
 
+## Smart plug readings of a dimmable lamp
+
+A Sonoff S60ZBTPF smart plug on firmware 2.1.3 feeds one dimmable bedroom lamp
+and publishes its state every 10 s. Its readings per lamp state, measured on
+2026-12-07:
+
+| Lamp state                 | Power        | Current        |
+| -------------------------- | ------------ | -------------- |
+| Off                        | 0 W          | 0 A            |
+| Minimum brightness         | 0 W          | 0 A            |
+| One step above minimum     | 4.1 W        | 0.04 A         |
+| Brightness used at bedtime | 7.3 to 7.9 W | 0.05 to 0.07 A |
+
+The plug cannot tell the lamp at minimum brightness from the lamp switched off,
+so an automation that needs to know whether the lamp is lit reads the
+illuminance of a sensor in the room, not the plug's power alone.
+
 ## The two descriptor sets of the dongle
 
 The Sonoff dongle (USB ID `1a86:55d4`, a QinHeng serial chip) has enumerated at

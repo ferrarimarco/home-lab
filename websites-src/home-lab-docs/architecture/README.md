@@ -768,6 +768,15 @@ reliability risks first, then security exposure, then automation):
   fills the database and buries the occupancy history the
   [Zigbee2MQTT operations guide](../guides/operations/zigbee2mqtt.md) reads for
   its measurements.
+- **Turn off a bedroom lamp left on at night (2026-12-07)**: the two automations
+  for the smart plug that feeds the lamp are designed and not in the template
+  ([pattern and limits](../guides/operations/home-assistant.md#turn-off-a-lamp-by-power-cycling-its-plug)),
+  because the plug reads the lamp at minimum brightness as off. Remaining, in
+  order: read the illuminance of the room's presence and light sensor at each
+  brightness step in the dark room, and its occupancy over one night; settle the
+  illuminance threshold and how to ignore daylight before 07:00; add the
+  automations and apply on hl01. Waits on: the deployment of that room's
+  presence and light sensor.
 
 ### Backup
 
