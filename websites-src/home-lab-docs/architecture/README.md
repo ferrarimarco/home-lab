@@ -1063,7 +1063,7 @@ first step; software alternatives go to
     - pve2: replace the 2008-era PSU if the host moves to 24/7 duty; compare the
       CPU governor, the energy performance bias, and the memory frequency under
       a controlled load once its workload is defined.
-    - Proxmox cluster (pve1, pve2): configure certificates
+    - Proxmox nodes (pve1, pve2): configure certificates
       ([certificate management](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#sysadmin_certificate_management),
       [Let's Encrypt](https://www.derekseaman.com/2023/04/proxmox-lets-encrypt-ssl-the-easy-button.html)).
     - Argon One M.2 case: set up logging for the fan controller

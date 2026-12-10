@@ -778,16 +778,17 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
   [its comparison of `by-id` paths](https://github.com/ansible-collections/community.general/issues/10744),
   and only unit tests cover that fix). Every declared pool on `pve1` and `pve2`
   is a single-disk vdev today, so a disk failure loses the pool's contents; the
-  intended layout is mirrored vdevs, and the second copies of what the pools
-  hold are tracked with it in the [specs todo list](./README.md#nas). The role
-  enables each declared pool's `zfs-import@<pool>` systemd instance, which
-  imports the pool before `zfs-import.target`, so `zfs-mount.service` mounts its
-  datasets before `local-fs.target` and the guests that bind them start after
-  (Proxmox's guest start is ordered after `local-fs.target`); a pool without an
-  instance is imported only when Proxmox activates its storage, seconds after
-  the guests, which is how the `nas-pve1` container failed its boot-time start
-  on 2026-11-10 on `rpool-usb-2`. The role also fails on an enabled instance
-  whose pool the inventory does not declare.
+  intended layout is mirrored vdevs, tracked in the [NAS](./README.md#nas) todo
+  items, and the second copies of what the pools hold are tracked in the
+  [Backup](./README.md#backup) ones. The role enables each declared pool's
+  `zfs-import@<pool>` systemd instance, which imports the pool before
+  `zfs-import.target`, so `zfs-mount.service` mounts its datasets before
+  `local-fs.target` and the guests that bind them start after (Proxmox's guest
+  start is ordered after `local-fs.target`); a pool without an instance is
+  imported only when Proxmox activates its storage, seconds after the guests,
+  which is how the `nas-pve1` container failed its boot-time start on 2026-11-10
+  on `rpool-usb-2`. The role also fails on an enabled instance whose pool the
+  inventory does not declare.
 - **Pools are split by data replaceability** (decided 2026-09-26, pools created
   2026-10-10). On `pve1`, the 2 TB USB disk is the independent single-disk pool
   `rpool-usb-2`, for replaceable media only (`rpool-usb-2/media` backs the
