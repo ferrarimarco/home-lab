@@ -806,18 +806,20 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
 - **`tank-hdd` gets the first mirror** (decided 2026-11-29). The disk of the
   machine that holds the files outside Google Photos, a 4 TB WD40EFRX (stated on
   2026-11-29, not read from the disk), joins `tank-hdd` on `pve2` as the second
-  half of a mirror, once the
-  [Photo Library](./photo-library.md#what-goes-into-the-library) rules release
-  it. On a single disk ZFS detects a corrupted block and cannot repair it, and a
-  disk failure means a restore; the mirror repairs the block, survives the
-  failure, and covers every dataset of the pool. The alternative was a pool of
-  its own for the photo library's backup repository
-  ([Backups](./backups.md#where-the-data-goes)), which would move the repository
-  off the 1 TB scratch disk and leave the library on a single disk. The cost of
-  the mirror is that the repository, with its year of monthly snapshots, stays
-  on that scratch disk. The mirror replaces neither the repository nor the
-  offsite copy: a deletion reaches both halves, and both disks are in `pve2`.
-  The steps are a [todo item](./README.md#nas).
+  half of a mirror, once the lab holds verified copies of its files: the photo
+  files on the staging share of the
+  [Photo Library](./photo-library.md#what-goes-into-the-library), whose rule
+  keeps another copy on an external disk, and the media in the library and its
+  [replica](./zfs-replication.md). On a single disk ZFS detects a corrupted
+  block and cannot repair it, and a disk failure means a restore; the mirror
+  repairs the block, survives the failure, and covers every dataset of the pool.
+  The alternative was a pool of its own for the photo library's backup
+  repository ([Backups](./backups.md#where-the-data-goes)), which would move the
+  repository off the 1 TB scratch disk and leave the library on a single disk.
+  The cost of the mirror is that the repository, with its year of monthly
+  snapshots, stays on that scratch disk. The mirror replaces neither the
+  repository nor the offsite copy: a deletion reaches both halves, and both
+  disks are in `pve2`. The steps are a [todo item](./README.md#nas).
 - **Pool lifecycle stays out of Terraform** (evaluated 2026-08). The
   `bpg/proxmox` provider offers
   [`proxmox_node_disk_zfs`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs/resources/node_disk_zfs)

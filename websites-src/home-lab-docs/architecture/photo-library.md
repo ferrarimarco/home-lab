@@ -68,10 +68,11 @@ storage quota. Three rules govern those deletions:
 - Nothing is deleted before the first restore rehearsal of
   [Copies and backup](#copies-and-backup) has passed.
 
-The files of the other machine are protected in the same way: its disk is not
-reused before their import is checked, a snapshot holds them, and the restore
-rehearsal has passed. Google Photos never held them, so until the offsite copy
-exists their only copies are then on two disks of pve2.
+The files of the other machine are protected in the same way: a copy of them on
+an external disk, apart from the machine's own disk, is not reused before their
+import is checked, a snapshot holds them, and the restore rehearsal has passed.
+Google Photos never held them, so until the offsite copy exists their only other
+copies are then on the disks of pve2.
 
 Turning the Google Photos backup off on the phones was rejected (2026-11-27). It
 would remove the cases of [Phone backup](#phone-backup) that leave an item in

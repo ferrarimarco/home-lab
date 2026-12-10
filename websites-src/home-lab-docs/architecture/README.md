@@ -787,8 +787,7 @@ reliability risks first, then security exposure, then automation):
   backup rollout below, its Archive pull row, for the schedules. Blocks: the
   phone backup alert ([Monitoring and alerting](#monitoring-and-alerting)),
   until its Phone backup row; the Google storage item below, until its Deletion
-  check row; the `tank-hdd` mirror item ([NAS](#nas)), until its Restore
-  rehearsal row.
+  check row.
 - **Google account backup rollout (2026-11-30)**: the rows of the
   [Google Account Backup status table](./google-account-backup.md#implementation-status)
   that are not `Fully Implemented`, in the table's order, each
@@ -861,6 +860,9 @@ reliability risks first, then security exposure, then automation):
     - the comment on `configure_media_manifest` in the hl01 inventory;
     - sections 5.1 and 11.1 of the [NAS spec](./nas-lxc-container.md), on the
       dataset that no share exports and on the library's single copy.
+
+    Blocks: the `tank-hdd` mirror item ([NAS](#nas)), until its Pull job row.
+
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
   with route re-approval nor `smbpasswd` runs. Both hold secret material; the
@@ -917,16 +919,28 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   the new topology (the `setup_disks` role fails on the node until it does).
   `tank-hdd` on pve2 is the first, in the next item; the
   [references](./references.md#zfs) have the articles behind mirrors.
-- **Mirror `tank-hdd` with the 4 TB disk (2026-11-29)**: the disk of the machine
+- **Mirror `tank-hdd` with the 4 TB disk (2026-12-10)**: the disk of the machine
   that holds the files outside Google Photos becomes the second half of a
   `tank-hdd` mirror, as the
   [NAS spec](./nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host)
-  decides. Steps, once the photo library rules release the disk: move it to
-  pve2; read its SMART counters and run a long self-test; compare its size in
-  bytes with the disk behind `tank-hdd`, since `zpool attach` refuses a smaller
-  device; attach it and wait for the resilver; record the mirror in the pool's
-  `zfs_pools` entry. Depends on: the photo library rollout ([Backup](#backup)),
-  its Restore rehearsal row.
+  decides. A copy of its files on an external disk stays untouched, as the
+  [Photo Library rule](./photo-library.md#what-goes-into-the-library) asks.
+  Steps:
+    1. Mirror the files to the external disk once more, compare the two by hash,
+       and account for what the disk holds outside the mirrored tree.
+    2. Copy the media to the library on pve1, verify it by hash, and pull the
+       replica.
+    3. Copy the photo files to the staging share of pve2 and verify them by
+       hash.
+    4. Move the disk to pve2; read its SMART counters and run a long self-test;
+       compare its size in bytes with the disk behind `tank-hdd`, since
+       `zpool attach` refuses a smaller device.
+    5. Attach it and wait for the resilver; record the mirror in the pool's
+       `zfs_pools` entry.
+
+    Depends on: the ZFS replication rollout ([Backup](#backup)), its Pull job
+    row.
+
 - **Tailscale on nas-pve1: declarative device management**: manage the joined
   device via the Tailscale Terraform provider, per the
   [operational requirements](./nas-lxc-container.md#135-operational-requirements)
