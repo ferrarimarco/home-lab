@@ -88,12 +88,12 @@ The Decision column uses these values:
 
 ## Backup and storage
 
-| Need                          | In use                      | Candidates                                                                                    | Decision |
-| ----------------------------- | --------------------------- | --------------------------------------------------------------------------------------------- | -------- |
-| Data backup                   | restic, Syncthing offsite   | [Backrest](https://github.com/garethgeorge/backrest)                                          | settled  |
-| ZFS snapshots and replication | none                        | [sanoid and syncoid](https://github.com/jimsalterjrs/sanoid)                                  | backlog  |
-| Long-term archive             | none                        | [Perkeep](https://github.com/perkeep/perkeep), [git-annex](https://git-annex.branchable.com/) | backlog  |
-| File sharing                  | Samba on the NAS containers | [Nextcloud](https://nextcloud.com/), [File Browser](https://filebrowser.org/)                 | settled  |
+| Need                          | In use                      | Candidates                                                                                                                                          | Decision                                             |
+| ----------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Data backup                   | restic, Syncthing offsite   | [Backrest](https://github.com/garethgeorge/backrest)                                                                                                | settled                                              |
+| ZFS snapshots and replication | none                        | [sanoid and syncoid](https://github.com/jimsalterjrs/sanoid), chosen by the [ZFS Dataset Replication](./zfs-replication.md#decisions) specification | open: [replication rollout todo](./README.md#backup) |
+| Long-term archive             | none                        | [Perkeep](https://github.com/perkeep/perkeep), [git-annex](https://git-annex.branchable.com/)                                                       | backlog                                              |
+| File sharing                  | Samba on the NAS containers | [Nextcloud](https://nextcloud.com/), [File Browser](https://filebrowser.org/)                                                                       | settled                                              |
 
 ## Media and reading
 

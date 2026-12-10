@@ -799,8 +799,9 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
   was rebuilt on `rpool-usb-2` from the arr databases by 2026-10-11 (what was
   not wanted back stayed out), and the empty `rpool-usb-1/media` dataset was
   destroyed and undeclared the same day. The library remains a single copy on an
-  aging drive (the ST2000DM001 has a poor reliability record); its second copy
-  is a [Backup](./README.md#backup) todo item.
+  aging drive (the ST2000DM001 has a poor reliability record); the
+  [ZFS Dataset Replication](./zfs-replication.md) specification designs its
+  second copy.
 - **`tank-hdd` gets the first mirror** (decided 2026-11-29). The disk of the
   machine that holds the files outside Google Photos, a 4 TB WD40EFRX (stated on
   2026-11-29, not read from the disk), joins `tank-hdd` on `pve2` as the second

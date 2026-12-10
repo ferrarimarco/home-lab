@@ -24,6 +24,7 @@
 | **Alert Rules: Network Boot**              | **Fully Implemented** | A rescue toggle left started for a day, on the boot server's unit states, which its node exporter exports through the systemd collector of the NixOS hosts (§6.14).                                                                                                                                                                                 |
 | **Alert Rules: ZFS Pools**                 | **Fully Implemented** | A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15); the collector has not read a pool that is resilvering or suspended. |
 | **Alert Rules: Router Firmware**           | **Missing**           | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                                                                       |
+| **Alert Rules: ZFS Replication**           | **Missing**           | Four rules on the replication series of the pool status collector: a source that stopped taking snapshots, a replica behind, content older than 30 days, and pruning that stopped (§6.17).                                                                                                                                                          |
 | **Restart Policy Migration**               | **Fully Implemented** | All four monitoring backend services run with `restart: unless-stopped`, verified via `docker inspect` after deployment (§8).                                                                                                                                                                                                                       |
 | **HA Pair: Prometheus Replicas**           | **Fully Implemented** | Deployed on hl01 and raspberrypi2; cross-scrapes verified up from both replicas, hl01 seeded from the raspberrypi2 TSDB with history queryable (§3.3).                                                                                                                                                                                              |
 | **HA Pair: Alertmanager Cluster**          | **Fully Implemented** | Gossip cluster healthy over host networking; silence replication both ways and exactly-once Telegram delivery verified (§3.3).                                                                                                                                                                                                                      |
@@ -556,6 +557,27 @@ gauge per source. Two rules, each with promtool tests:
 
 Out of scope: triggering the router's check from the lab, and scripts on the
 router.
+
+### 6.17 ZFS Replication
+
+The rules read the replication series of the pool status collector (§6.15),
+which the
+[ZFS Dataset Replication specification](./zfs-replication.md#monitoring)
+defines.
+
+| Alert                               | Severity | Condition                                                                                                                                    | Duration | Rationale                                                                                                                                                                                                                                                                                                    |
+| :---------------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZfsReplicationSourceSnapshotStale` | warning  | `time() - zfs_replication_source_newest_snapshot_timestamp_seconds > 50 * 3600 and on (instance) time() - node_boot_time_seconds > 2 * 3600` | —        | The source stopped taking snapshots, which no unit rule sees: sanoid 2.2.0 exits 0 when a snapshot fails. One missed daily snapshot passes, and the rule fires two hours after a second is missed. The gate covers the catch-up after a start.                                                               |
+| `ZfsReplicaStale`                   | warning  | `time() - zfs_replica_newest_snapshot_timestamp_seconds > 54 * 3600 and on (instance) time() - node_boot_time_seconds > 2 * 3600`            | —        | The pulling node had two hours to catch up and its replica is still behind. One missed daily pull passes, and the next has five hours to finish. A catch-up longer than two hours fires the rule until it ends, and a node that is never up that long is left to the next rule.                              |
+| `ZfsReplicaContentStale`            | warning  | `time() - zfs_replication_source_newest_bookmark_timestamp_seconds > 30 * 86400`                                                             | —        | The replica's content is older than 30 days. A bookmark carries the creation time of its snapshot and the source writes the series, so the rule fires while the pulling node is off: it is the reminder to power that node on.                                                                               |
+| `ZfsReplicationSnapshotsUnpruned`   | warning  | `zfs_replication_snapshots > zfs_replication_snapshots_to_keep + 3`                                                                          | —        | Pruning stopped on either node, which holds deleted files on its pool: sanoid 2.2.0 exits 0 when a destroy fails. It takes before it prunes and defers pruning during a transfer, so a working node passes the declared count by one or two. The series counts every snapshot, those taken by hand included. |
+
+No rule has a hold: the gates and the margins do that work, and a hold would
+never elapse on a pulling node that is up for a few hours. A timestamp of 0, for
+a dataset with nothing to report yet, fires its rule, so a declared replica is a
+standing warning until its first pull; a dataset that the collector fails to
+read has no series and fires none. The promtool cases cover both sides of each
+threshold and of each gate, and the value 0.
 
 ## 7. Alerting Pipeline Health
 

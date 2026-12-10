@@ -21,6 +21,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Google Account Backup**](./google-account-backup.md)                     | A copy on pve2 of what the household's Google accounts hold, fetched with read-only credentials: the scheduled Takeout exports and their pull from Drive, the Drive mirror, the mail backup, and their restic copy.                                                               | **Missing**                   |
 | [**Network Stack**](./network-stack.md)                                     | The lab's DNS and addressing design: Unbound and CoreDNS as a resolver pair on hl02 and pve2 behind a VRRP address, the static address plan, and the staged route that moves the router's LAN domain to a client zone.                                                            | **Partially Implemented**     |
 | [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
+| [**ZFS Dataset Replication**](./zfs-replication.md)                         | A second copy of chosen ZFS datasets on another Proxmox node, pulled by the node that holds it: sanoid snapshots, a syncoid pull that survives the pulling node being off, a read-only replica with a short history, and its rules. The media library is the first dataset.       | **Missing**                   |
 
 ## Reference pages
 
@@ -49,6 +50,7 @@ with no first step waits in the [Ideas](#ideas) subsection until it gets one.
 The items being actively worked toward, in priority order (data-loss and
 reliability risks first, then security exposure, then automation):
 
+- The ZFS replication rollout ([Backup](#backup)).
 - The photo library rollout ([Backup](#backup)).
 
 ### Bootstrapping and provisioning
@@ -841,21 +843,24 @@ reliability risks first, then security exposure, then automation):
   share ([Backups specification](./backups.md#where-the-data-goes)). Give the
   offsite or cloud destination of the destination item below a copy of the
   repositories as well, either `restic copy` into a second repository (which
-  keeps restic's integrity checks on both copies) or a replicated dataset, and
-  extend the verification ladder of the Backups specification to the copy. The
-  pve2 repositories of the photo library and of the Google accounts get their
-  copies there too. Depends on: the destination item below. Blocks: the bulk
-  deletions of the Google storage item above.
-- **Second copy of the media library (2026-10-10)**: the library on
-  `rpool-usb-2/media` is a single copy on an aging USB disk, and the previous
-  copy died with the raspberrypi2 data disk. Media is replaceable and mostly
-  deleted after watching, so restic buys nothing here: use one-way ZFS snapshot
-  replication (`zfs send` and `zfs receive`) to a dataset on pve2's `tank-hdd`,
-  so deletions propagate and the copy follows the library, with a short snapshot
-  retention on the target as the undo for an accidental deletion. Replication
-  can only run while pve2 is on: a timer that tolerates an absent target, or the
-  pve2 24/7 decision. The evaluation of `tank-hdd` as the long-term media home
-  or second copy lives here.
+  keeps restic's integrity checks on both copies) or a
+  [replicated dataset](./zfs-replication.md), and extend the verification ladder
+  of the Backups specification to the copy. The pve2 repositories of the photos
+  and of the Google accounts get theirs there too. Depends on: the destination
+  item below. Blocks: the bulk deletions of the Google storage item above.
+- **ZFS replication rollout (2026-12-10)**: the rows of the
+  [ZFS Dataset Replication status table](./zfs-replication.md#implementation-status),
+  in the table's order and under its
+  [assumptions](./zfs-replication.md#assumptions-the-rollout-verifies); it gives
+  the media library on `rpool-usb-2/media` its second copy. With the first pull,
+  reword what the replica makes stale:
+    - the media manifest section of the
+      [backup guide](../guides/operations/backup.md#the-media-manifest);
+    - the `MediaManifestShrunk` rationale of the
+      [Monitoring Alerting spec](./monitoring-alerting.md);
+    - the comment on `configure_media_manifest` in the hl01 inventory;
+    - sections 5.1 and 11.1 of the [NAS spec](./nas-lxc-container.md), on the
+      dataset that no share exports and on the library's single copy.
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
   with route re-approval nor `smbpasswd` runs. Both hold secret material; the
@@ -1239,7 +1244,8 @@ first step; software alternatives go to
       server ([Photo Library](./photo-library.md)).
     - Storage replication: prefer "one-way replication where the direction
       reverses sometimes" over two-way replication, which is harder to
-      implement. Filesystem level: ZFS replication.
+      implement. Filesystem level: ZFS replication, which
+      [ZFS Dataset Replication](./zfs-replication.md) designs one way.
     - To back up: the Proxmox hosts
       ([pmxcfs](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#chapter_pmxcfs));
       ebooks, comics, and photos, moved to network storage; media (movies,
