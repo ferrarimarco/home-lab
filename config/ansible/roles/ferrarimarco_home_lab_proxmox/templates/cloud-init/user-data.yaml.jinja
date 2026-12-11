@@ -23,13 +23,14 @@ packages:
 # only the ones that are missing.
 ssh_deletekeys: false
 
-ssh_authorized_keys:
-{% for ssh_key in cloud_init_instance_ssh_authorized_keys %}
-  - {{ ssh_key }}
-{% endfor %}
 timezone: "Etc/UTC"
 
 users:
-  # Hardcoded value which represents the primary admin user
-  - default
+  # The primary admin user of the image. Its keys are listed here because
+  # cloud-init also gives the keys of the top-level list to root
+  - name: default
+    ssh_authorized_keys:
+{% for ssh_key in cloud_init_instance_ssh_authorized_keys %}
+      - {{ ssh_key }}
+{% endfor %}
 ...

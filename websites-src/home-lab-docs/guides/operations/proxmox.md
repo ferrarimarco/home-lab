@@ -88,6 +88,15 @@ start; the units that cloud-init left failed are cleared with
 the snapshot of 01:00 UTC, the units `cloud-config.service` and
 `cloud-init-main.service`).
 
+The user data lists the authorized keys under the image's default user and not
+in the top-level `ssh_authorized_keys` list: cloud-init also writes the keys of
+that list to root's authorized keys, behind a forced command while
+`disable_root` is on, as the Debian image sets it. The entry is named `default`,
+which cloud-init merges into the default user of the distribution (read in
+`distros/ug_util.py` of the same release). cloud-init never removes a key that
+an earlier instance wrote (read in `cc_ssh.py` and `ssh_util.py` of cloud-init
+25.1.4), so a key that leaves the list is removed from the VM by hand.
+
 ## Old kernel series stay installed
 
 A node keeps every kernel series it ever installed, and `apt autoremove` never

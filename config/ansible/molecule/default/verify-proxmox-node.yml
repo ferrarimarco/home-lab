@@ -28,6 +28,9 @@
           - "'hostname: fresh-vm' in proxmox_test_fresh_user_data"
           - "'ssh_deletekeys: false' in proxmox_test_fresh_user_data"
           - "'MoleculeScenarioPlaceholderKeyNotARealOne00 test' in proxmox_test_fresh_user_data"
+          # cloud-init gives the keys of a top-level list to root as well
+          - "'ssh_authorized_keys' not in (proxmox_test_fresh_user_data | from_yaml)"
+          - "(proxmox_test_fresh_user_data | from_yaml).users[0].ssh_authorized_keys | length == 1"
           - "'locale:' not in proxmox_test_fresh_user_data"
           - "'macaddress: 12:34:56:78:90:b2' in proxmox_test_fresh_network"
       vars:
