@@ -1,0 +1,21 @@
+---
+# Runs the ZFS tasks of the disks role with one dataset entry the role must
+# reject, and checks that they failed at the validation, before any creation
+- name: Run the ZFS tasks of the disks role on a rejected entry
+  block:
+    - name: Include the ZFS tasks of the disks role
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_setup_disks
+        tasks_from: zfs.yaml
+      vars:
+        zfs_datasets:
+          - "{{ setup_disks_test_rejected_entry }}"
+  rescue:
+    - name: Record the task that failed
+      ansible.builtin.set_fact:
+        setup_disks_test_rejected_at: "{{ (setup_disks_test_rejected_at | default({})) | combine({setup_disks_test_rejected_entry.name: ansible_failed_task.name}) }}"
+
+- name: Check that the role rejected the entry
+  ansible.builtin.assert:
+    that:
+      - (setup_disks_test_rejected_at | default({}))[setup_disks_test_rejected_entry.name] | default('') == 'Validate the ZFS dataset declarations'

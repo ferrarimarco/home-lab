@@ -1,0 +1,132 @@
+---
+# What the passes before this one cannot show: that the disks role created the
+# unmounted dataset with its properties and no mount point, and that it fails
+# on a property that differs afterwards. The datasets are those of the ZFS
+# stand-in (prepare-zfs.yml). Molecule passes the test's tag scope to this
+# playbook, and a scope without untagged would skip every assertion: the play
+# has the always tag.
+- name: Check the ZFS datasets of the disks role
+  hosts: proxmox
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    # The tasks of the disks role are untagged: a scope without untagged
+    # creates no dataset, and reaches the prepare playbook too, which then
+    # installs no stand-in
+    - name: Leave the checks to the runs that include the disks role
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'untagged' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Read the datasets
+      ansible.builtin.command: zfs list -H -o name -t filesystem
+      register: setup_disks_test_datasets
+      changed_when: false
+      become: true
+
+    - name: Read the properties of the unmounted dataset
+      ansible.builtin.command: zfs get -H -o property,value canmount,readonly tank-test/replicas
+      register: setup_disks_test_properties
+      changed_when: false
+      become: true
+
+    - name: Look for a mount point of the unmounted dataset
+      ansible.builtin.stat:
+        path: /tank-test/replicas
+      register: setup_disks_test_unmounted_path
+
+    - name: Look for the mount point of the mounted dataset
+      ansible.builtin.stat:
+        path: /tank-test/data
+      register: setup_disks_test_mounted_path
+
+    - name: Check the datasets against the test inventory
+      ansible.builtin.assert:
+        that:
+          - setup_disks_test_datasets.stdout_lines == ['tank-test', 'tank-test/data', 'tank-test/replicas']
+          - setup_disks_test_properties.stdout_lines == ["canmount\toff", "readonly\ton"]
+          - not setup_disks_test_unmounted_path.stat.exists
+          - setup_disks_test_mounted_path.stat.isdir
+
+    # The guard must fire: with a property that differs from the inventory, the
+    # role's ZFS tasks fail at the assertion on the properties, and they pass
+    # again once the property is back
+    - name: Change a property behind the role's back
+      ansible.builtin.copy:
+        content: "canmount=off\nreadonly=off\n"
+        dest: /var/lib/zfs-stand-in/tank-test/replicas/.properties
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Run the ZFS tasks of the disks role on the changed property
+      block:
+        - name: Include the ZFS tasks of the disks role
+          ansible.builtin.include_role:
+            name: ferrarimarco_home_lab_setup_disks
+            tasks_from: zfs.yaml
+      rescue:
+        - name: Record the task that failed
+          ansible.builtin.set_fact:
+            setup_disks_test_failed_task: "{{ ansible_failed_task.name }}"
+      always:
+        - name: Put the property back
+          ansible.builtin.copy:
+            content: "canmount=off\nreadonly=on\n"
+            dest: /var/lib/zfs-stand-in/tank-test/replicas/.properties
+            owner: root
+            group: root
+            mode: "0644"
+          become: true
+          changed_when: false
+
+    - name: Check that the role failed on the property
+      ansible.builtin.assert:
+        that:
+          - setup_disks_test_failed_task | default('') == 'Assert that the ZFS dataset properties match the inventory'
+
+    - name: Run the ZFS tasks of the disks role on the restored property
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_setup_disks
+        tasks_from: zfs.yaml
+
+    # The validation must fire too, before the role creates anything: a value
+    # that YAML read as a boolean, a properties key with no value, a mount
+    # point for a dataset that is never mounted, and a dataset with neither a
+    # mount point nor canmount off
+    - name: Run the ZFS tasks of the disks role on entries it must reject
+      ansible.builtin.include_tasks:
+        file: tasks/expect-rejected-zfs-dataset.yml
+      loop:
+        - name: tank-test/rejected-boolean
+          properties:
+            canmount: "off"
+            readonly: true
+        - name: tank-test/rejected-empty-properties
+          mount_point: /tank-test/rejected-empty-properties
+          properties: null
+        - name: tank-test/rejected-mount-point
+          mount_point: /tank-test/rejected-mount-point
+          properties:
+            canmount: "off"
+        - name: tank-test/rejected-no-mount-point
+          properties:
+            readonly: "on"
+      loop_control:
+        loop_var: setup_disks_test_rejected_entry
+        label: "{{ setup_disks_test_rejected_entry.name }}"
+
+    - name: Read the datasets again
+      ansible.builtin.command: zfs list -H -o name -t filesystem
+      register: setup_disks_test_datasets_after
+      changed_when: false
+      become: true
+
+    - name: Check that the rejected entries created nothing
+      ansible.builtin.assert:
+        that:
+          - setup_disks_test_datasets_after.stdout_lines == setup_disks_test_datasets.stdout_lines

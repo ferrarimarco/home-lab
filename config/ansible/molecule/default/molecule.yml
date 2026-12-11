@@ -249,6 +249,17 @@ provisioner:
             usb_id: "0x1234:0x5678"
             device_type: sat
         security_unattended_upgrades_enabled: true
+        # Two datasets for the disks role, in the pool of the ZFS stand-in
+        # that the prepare playbooks of the jobs running the role install: one
+        # that is mounted, and one that is not, with the properties of a
+        # replica container
+        zfs_datasets:
+          - name: tank-test/data
+            mount_point: /tank-test/data
+          - name: tank-test/replicas
+            properties:
+              canmount: "off"
+              readonly: "on"
         network_interfaces:
           - mac_address: "12:34:56:78:90:AC"
             interface_name: eth0

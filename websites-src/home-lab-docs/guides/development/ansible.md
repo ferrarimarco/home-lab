@@ -557,10 +557,10 @@ which `scripts/run-ansible.sh` selects when they exist: `prepare-<name>.yml`
 when it needs more on the instances than a fresh host has, `converge-<name>.yml`
 when it requires extra variables, which the wrapper sets while importing it, and
 `verify-<name>.yml` for what the three passes cannot assert. Molecule passes
-`ANSIBLE_TEST_TAGS` to the verify playbook as well, whose tasks are untagged: a
-scope without `untagged` runs none of them and the step still passes (seen with
-a scope that selected nothing, 2026-11-19), so a scoped test asserts something
-only when its scope includes `untagged`.
+`ANSIBLE_TEST_TAGS` to the verify playbook as well: a scope without `untagged`
+skips an untagged assertion and the step still passes (seen with a scope that
+selected nothing, 2026-11-19). A verify play that must run in a scoped test has
+the `always` tag, and ends early when the scope leaves out what it checks.
 
 - `home-lab-node` has a prepare playbook that applies the bootstrap and
   container engine playbooks first. The node playbook runs on hosts that got
@@ -606,6 +606,22 @@ only when its scope includes `untagged`.
   run with the timer's `Persistent` setting off, and a converge with the
   condition removed failed on that other instance, at the role's run of the
   collector (2026-11-30).
+- `setup-disks` has a prepare and a verify playbook for the ZFS tasks of the
+  disks role, since the instances have no ZFS. The prepare playbook imports
+  `prepare-zfs.yml`, which gives the node-shaped instance a stand-in for `zfs`
+  and `zpool`: it keeps datasets and their properties in a directory and answers
+  the commands the roles run, and no other, with what OpenZFS 2.4.4 prints for
+  them. The test inventory declares a mounted dataset and one that is never
+  mounted, with properties. The verify playbook compares what the stand-in holds
+  with literal values, changes a property behind the role, asserts that the
+  role's ZFS tasks then fail at the assertion on the properties, and runs them
+  again on the restored value. It then runs them on four entries the role must
+  reject, each of which has to fail at the validation and create nothing. The
+  play ends early in a test whose tag scope leaves the role's untagged tasks
+  out. `main` has a prepare playbook that imports the same stand-in, and its
+  verify playbook imports this one. The stand-in knows neither inheritance nor
+  the members of a pool, and the test inventory declares no pool, so the pool
+  tasks of the role stay untested.
 - `update-os-packages` has a verify playbook for the guards of the
   [OS package upgrades spec](../../architecture/os-package-upgrades.md), which
   must fail a run, and a failed play cannot be caught by the playbook that

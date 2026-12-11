@@ -105,12 +105,87 @@
   check_mode: false
   become: true
 
-- name: Create missing ZFS datasets
-  ansible.builtin.command: zfs create -p {{ item.name }}
-  become: true
+# A dataset that is never mounted (canmount off) has no mount point for the
+# role to assert or own, and every other dataset declares one. YAML reads a
+# bare on or off as a boolean, which no ZFS property value is, so the values
+# are quoted strings.
+- name: Validate the ZFS dataset declarations
+  ansible.builtin.assert:
+    that:
+      - item.properties is not defined or item.properties is mapping
+      - item.properties | default({}) | dict2items | map(attribute='value') | reject('string') | list | length == 0
+      - (item.mount_point is defined) != ((item.properties | default({})).canmount | default('on') == 'off')
+    fail_msg: >-
+      The zfs_datasets entry {{ item.name }} of {{ inventory_hostname }}
+      declares properties that are not a mapping of quoted strings, a
+      mount_point together with canmount "off", or neither of the two.
+    quiet: true
+  with_items: "{{ zfs_datasets | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The creation below is a command, which a check run skips without a word:
+# this report is the prediction there, and a real run counts the change twice.
+- name: Report the ZFS datasets to create
+  ansible.builtin.debug:
+    msg: "Creating {{ item.name }} with the properties {{ item.properties | default({}) }}"
   changed_when: true
   when: item.name not in zfs_datasets_actual.stdout_lines
   with_items: "{{ zfs_datasets | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# zfs create gives the -o properties to the dataset it creates and leaves an
+# existing dataset as it is (OpenZFS 2.4.4), so the properties of an entry are
+# set once, at creation, and the assertion below fails on a value that differs
+# afterwards.
+- name: Create missing ZFS datasets
+  ansible.builtin.command:
+    argv: "{{ ['zfs', 'create', '-p'] + (['-o'] | product(zfs_dataset_property_assignments) | flatten) + [item.name] }}"
+  become: true
+  changed_when: true
+  when: item.name not in zfs_datasets_actual.stdout_lines
+  vars:
+    zfs_dataset_properties: "{{ item.properties | default({}) | dict2items }}"
+    zfs_dataset_property_assignments: "{{ zfs_dataset_properties | map(attribute='key') | zip(zfs_dataset_properties | map(attribute='value')) | map('join', '=') | list }}"
+  with_items: "{{ zfs_datasets | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read the declared properties of the ZFS datasets
+  ansible.builtin.command:
+    argv: "{{ ['zfs', 'get', '-H', '-o', 'property,value', item.properties.keys() | join(','), item.name] }}"
+  register: zfs_dataset_properties_actual
+  changed_when: false
+  check_mode: false
+  become: true
+  # In check mode a dataset the create task would have created has nothing to
+  # read yet
+  when:
+    - item.properties | length > 0
+    - not (ansible_check_mode and item.name not in zfs_datasets_actual.stdout_lines)
+  with_items: "{{ zfs_datasets | default([]) | selectattr('properties', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The comparison is on the values as zfs get prints them: declare a value in
+# that form.
+- name: Assert that the ZFS dataset properties match the inventory
+  ansible.builtin.assert:
+    that: dataset_properties_actual == item.item.properties
+    fail_msg: >-
+      ZFS dataset {{ item.item.name }} on {{ inventory_hostname }} has the
+      properties {{ dataset_properties_actual }}, but the inventory declares
+      {{ item.item.properties }}. The role sets the properties of a dataset
+      when it creates it and never afterwards: set them with "zfs set", or
+      align the inventory.
+  vars:
+    # One line per property: its name, a tab, its value
+    dataset_properties_actual: "{{ dict(item.stdout_lines | map('split', '\t')) }}"
+  when: item is not skipped
+  with_items: "{{ zfs_dataset_properties_actual.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
 
 # The inventory's mount_point is not an input to ZFS: datasets mount where
 # ZFS decides (by default, under their pool's mount point). Verify the two
@@ -122,7 +197,7 @@
   changed_when: false
   check_mode: false
   become: true
-  with_items: "{{ zfs_datasets | default([]) | map(attribute='name') | map('regex_replace', '/.*', '') | unique | list }}"
+  with_items: "{{ zfs_datasets | default([]) | selectattr('mount_point', 'defined') | map(attribute='name') | map('regex_replace', '/.*', '') | unique | list }}"
 
 - name: Read ZFS dataset mount points
   ansible.builtin.command: zfs get -H -o value mountpoint {{ item.name }}
@@ -136,7 +211,7 @@
     zfs_dataset_mount_points_actual.rc != 0
     and not (ansible_check_mode and item.name not in zfs_datasets_actual.stdout_lines)
   become: true
-  with_items: "{{ zfs_datasets | default([]) }}"
+  with_items: "{{ zfs_datasets | default([]) | selectattr('mount_point', 'defined') | list }}"
 
 - name: Assert that ZFS dataset mount points match the inventory
   ansible.builtin.assert:
@@ -169,4 +244,4 @@
     path: "{{ item.mount_point }}"
     state: directory
   become: true
-  with_items: "{{ zfs_datasets | default([]) }}"
+  with_items: "{{ zfs_datasets | default([]) | selectattr('mount_point', 'defined') | list }}"

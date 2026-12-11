@@ -5,3 +5,6 @@
 
 - name: Import the checks on the backup role
   ansible.builtin.import_playbook: verify-backup.yml
+
+- name: Import the checks on the disks role
+  ansible.builtin.import_playbook: verify-setup-disks.yml

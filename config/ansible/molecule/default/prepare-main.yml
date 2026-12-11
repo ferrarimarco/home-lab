@@ -1,0 +1,8 @@
+---
+# The main playbook chains the disk setup playbook, which needs the ZFS
+# stand-in for the datasets of the test inventory
+- name: Import the scenario's prepare playbook
+  ansible.builtin.import_playbook: prepare.yml
+
+- name: Import the ZFS stand-in
+  ansible.builtin.import_playbook: prepare-zfs.yml

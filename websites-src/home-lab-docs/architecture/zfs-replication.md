@@ -2,15 +2,15 @@
 
 ## Implementation Status
 
-| Component / Feature    | Status      | Details                                                                                                                                                     |
-| :--------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dataset properties** | **Missing** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
-| **Source snapshots**   | **Missing** | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
-| **Pull access**        | **Missing** | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
-| **Pull job**           | **Missing** | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
-| **Replica retention**  | **Missing** | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
-| **Monitoring**         | **Missing** | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
-| **Operations guide**   | **Missing** | Read a replica, recover a file, repair a broken chain, re-seed, retire a replica, remove old bookmarks, serve a replica as the live dataset.                |
+| Component / Feature    | Status                | Details                                                                                                                                                     |
+| :--------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dataset properties** | **Fully Implemented** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
+| **Source snapshots**   | **Missing**           | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
+| **Pull access**        | **Missing**           | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
+| **Pull job**           | **Missing**           | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
+| **Replica retention**  | **Missing**           | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
+| **Monitoring**         | **Missing**           | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
+| **Operations guide**   | **Missing**           | Read a replica, recover a file, repair a broken chain, re-seed, retire a replica, remove old bookmarks, serve a replica as the live dataset.                |
 
 ## Goal
 

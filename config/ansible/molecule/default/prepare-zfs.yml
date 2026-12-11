@@ -1,0 +1,30 @@
+---
+# The test instances have no ZFS. This playbook gives the node-shaped instance
+# a stand-in for zfs and zpool that keeps datasets in a directory, with the
+# pool that the test inventory's datasets are in, so that the disks role runs
+# its ZFS tasks there. The prepare playbooks of the jobs that run the role
+# import it; the monitoring job keeps a zpool stand-in of its own.
+- name: Stand in for ZFS
+  hosts: proxmox
+  gather_facts: false
+  tasks:
+    - name: Copy the stand-in under both command names
+      ansible.builtin.copy:
+        src: zfs/zfs-stand-in.sh
+        dest: "/usr/sbin/{{ item }}"
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+      loop:
+        - zfs
+        - zpool
+
+    - name: Create the pool of the test inventory's datasets
+      ansible.builtin.file:
+        path: /var/lib/zfs-stand-in/tank-test
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true

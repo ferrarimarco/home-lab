@@ -841,7 +841,9 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
   loudly instead of chowning a plain directory that shadows the real dataset.
   The check also works in check mode: datasets that would be created are
   validated against their predicted default mount point, derived from the pool's
-  actual one.
+  actual one. An entry can also carry a `properties` map, and one that is never
+  mounted declares no mount point, as the
+  [ZFS Dataset Replication spec](./zfs-replication.md#the-replica) describes.
 
 The same paths appear as the bind-mount _sources_ in Terraform
 (`var.nas_container_bind_mounts`, [§6.2](#62-zfs-dataset-bind-mounts)). The

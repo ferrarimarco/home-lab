@@ -71,6 +71,12 @@ zfs_datasets:
     owner: "1000"
     group: "100"
     mode: "0700"
+  # The container of the replicas this node pulls: never mounted, bound by no
+  # guest and exported by no share. Each replica inherits readonly.
+  - name: tank-hdd/replicas
+    properties:
+      canmount: "off"
+      readonly: "on"
   - name: tank-hdd-scratch/scratch
     mount_point: /tank-hdd-scratch/scratch
     owner: "1000"
