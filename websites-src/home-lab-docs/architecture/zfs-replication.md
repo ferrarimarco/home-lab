@@ -6,7 +6,7 @@
 | :--------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dataset properties** | **Missing** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
 | **Source snapshots**   | **Missing** | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
-| **Pull access**        | **Missing** | An unprivileged account on the source node with two delegated ZFS permissions ([access](#access)).                                                          |
+| **Pull access**        | **Missing** | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
 | **Pull job**           | **Missing** | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
 | **Replica retention**  | **Missing** | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
 | **Monitoring**         | **Missing** | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
@@ -60,19 +60,19 @@ fails on a second: the source retention and the content age of
 [monitoring](#monitoring) assume one pulling node per dataset.
 
 Each node's own run converges what the inventory alone determines, read from the
-`zfs_replicas` of every host: as a pulling node, the container, the key pair,
-the sanoid sections of its replicas, and the pull units; as a source, the
-account, the delegation, the sanoid sections of the datasets it sources, and the
-allowed login. The source side therefore converges while the pulling node is
-off. Two things need both nodes, and the pulling node's run does them by
-delegation: it authorizes its public key on the source, in place of any key it
-held before, and reads the source's host key. The first application runs the
-source node, then the pulling node.
+`zfs_replicas` of every host: on both sides, the account and its delegation; as
+a pulling node, the container, the key pair, the sanoid sections of its
+replicas, and the pull units; as a source, the sanoid sections of the datasets
+it sources and the allowed login. The source side therefore converges while the
+pulling node is off. Two things need both nodes, and the pulling node's run does
+them by delegation: it authorizes its public key on the source, in place of any
+key it held before, and reads the source's host key. The first application runs
+the source node, then the pulling node.
 
 An `absent` entry stops the replication: its units, its sanoid sections, and its
 series go, and so does the allowed login once no entry names the source. The
-replica, the snapshots on both nodes, the bookmarks, the delegation, the
-account, and its key stay, because deleting a copy is the operator's act. The
+replica, the snapshots on both nodes, the bookmarks, the delegations, the
+accounts, and the key stay, because deleting a copy is the operator's act. The
 snapshots left on the source keep holding the files deleted after them until the
 operator destroys them.
 
@@ -115,9 +115,9 @@ and 6 monthly snapshots.
   `properties` map on its `zfs_datasets` entry: the role sets the properties at
   creation and fails afterwards on a value that differs, as it does for a mount
   point. An entry with `canmount: off` declares no mount point, and the role
-  neither asserts nor owns one for it. The first pull creates the replica, and
-  the role fails on a `replica_dataset` that is not a direct child of a dataset
-  declared with those two properties.
+  neither asserts nor owns one for it. The first pull creates the replica and
+  mounts it, and the role fails on a `replica_dataset` that is not a direct
+  child of a dataset declared with those two properties.
 - **Names.** A replica is named after the source node, pool, and dataset, joined
   with hyphens. syncoid creates only the last dataset of a path, and `canmount`
   is not inherited, so a nested path would need every level declared and set.
@@ -126,35 +126,47 @@ and 6 monthly snapshots.
 
 ## Access
 
-- **The account.** `zfs-pull` on the source node: a system account with a shell,
-  no password, and no sudo. Its UID is fixed in the role, so that the account of
-  a reinstalled node keeps the delegation its pool holds. Its only ZFS rights
-  are `send` and `bookmark`, delegated on each replicated dataset. sanoid, as
-  root, takes and prunes the source snapshots, so the account can remove
-  nothing.
+- **The account.** `zfs-pull` on both nodes: a system account with a shell, no
+  password, and no sudo. Its UID is fixed in the role, so that the account of a
+  reinstalled node keeps the delegations its pools hold. sanoid, as root, takes
+  and prunes the snapshots on both nodes, so the account can remove nothing.
+- **Its ZFS rights.** On the source, `send` and `bookmark`, delegated on each
+  replicated dataset. On the pulling node, `receive:append`, `create`, and
+  `mount`, delegated on the replica container: `receive:append` is the receive
+  that cannot be forced over what a replica holds, and both it and `create`
+  require `mount` (OpenZFS 2.4.4 manual). With these the account receives into
+  the container's children, and it can neither destroy nor snapshot a dataset,
+  nor set a property.
 - **What it is.** syncoid runs a dozen different commands on the source (`zfs`
   and `zpool` queries, the send pipeline, the bookmark), so the account is a
-  general unprivileged login, not one pinned to a command. Root on the pulling
-  node can log in to the source as that account and read whatever an
-  unprivileged user reads there.
-- **sshd.** The nodes allow root alone. The source's
-  `security_ssh_allowed_users` keeps root and gains the account, limited to the
-  pulling node's address, which is derived from that node's
-  `network_interfaces`.
-- **The key.** The pulling node generates an Ed25519 key pair in a directory of
-  its own, apart from root's key, which Proxmox manages. The private key never
-  leaves the node. On the source that key alone is authorized for the account,
-  with the `restrict` option and the pulling node's address.
+  general unprivileged login, not one pinned to a command. The account on the
+  pulling node, and root there, can log in to the source as that account and
+  read whatever an unprivileged user reads there.
+- **sshd.** The nodes allow root alone, in the main configuration file, which
+  the node role owns. On the source, the role adds a file of its own to sshd's
+  configuration directory, which allows the account from the pulling node's
+  address, derived from that node's `network_interfaces`: sshd 10.0p2 adds up
+  the allowed users of the files it reads. The file also names the user the run
+  logs in as, so that it can never narrow the policy to the account.
+- **The key.** The pulling node generates an Ed25519 key pair in a directory
+  that belongs to the account, apart from root's key, which Proxmox manages. The
+  private key never leaves the node. On the source that key alone is authorized
+  for the account, with the `restrict` option and the pulling node's address.
 - **The host key.** A known hosts file beside the key holds the source's host
   key under its inventory name, read from the source over Ansible's own
   connection, never scanned from the pulling node. Host key checking stays on.
-- **The pulling side** runs as root: a receive mounts the replica, and `mount`
-  cannot be delegated on Linux (OpenZFS 2.4.4 manual).
+- **Root on the pulling node** runs two commands in a pull, each on one replica
+  and neither on what the source sends: the mount of a replica after its first
+  receive, since Linux leaves mounting to root whatever is delegated (OpenZFS
+  2.4.4 manual), and the discard of an interrupted receive whose source snapshot
+  is gone, which takes `destroy`. The SSH client, syncoid, and its pipeline run
+  as the account.
 
 ## The pull
 
 Each entry has a service and a timer on the pulling node, named after the
-replica, so that one failing entry neither stops nor hides the others.
+replica, so that one failing entry neither stops nor hides the others. The
+service starts as root and runs syncoid and the bookmark check as the account.
 
 - **Schedule.** Daily at 01:00 UTC, with a missed run caught up at the next
   start. The unit is ordered after the network and after the ZFS mounts, and a
@@ -163,32 +175,39 @@ replica, so that one failing entry neither stops nor hides the others.
 - **syncoid's options.** `--no-sync-snap` (replicate sanoid's snapshots, create
   none), `--no-stream` (the newest snapshot only), `--create-bookmark`,
   `--no-rollback` (never roll the replica back), `--no-privilege-elevation` (no
-  sudo on the source), `--compress=none` (a local network), `--sshkey` with the
+  sudo on either node), `--recvoptions=u` (no mount by the receive, which the
+  account cannot do), `--compress=none` (a local network), `--sshkey` with the
   key, and `--sshoption` for the known hosts file and for `IdentitiesOnly`, so
-  that root's own key is not offered. Never `--force-delete` nor
+  that no other key is offered. Never `--force-delete` nor
   `--delete-target-snapshots`: only sanoid's pruning removes anything from a
   replica.
+- **The discard.** When syncoid reports that the source snapshot of an
+  interrupted transfer is gone, the run discards the partial receive as root and
+  runs syncoid once more: syncoid 2.2.0 attempts the discard itself, which the
+  account cannot do.
+- **The mount.** After syncoid, the run mounts, as root, a replica that exists
+  and is not mounted.
 - **The bookmark check.** After syncoid, whatever its exit status, the run
-  compares the replica's newest snapshot with the source by GUID. When the
-  source has that snapshot and no bookmark of it, the run creates the bookmark,
-  named after the snapshot: syncoid 2.2.0 skips it on a run that resumed a
-  transfer or found nothing to send. When the source has neither, the check
-  fails; a replica with no snapshot yet has nothing to check. The run fails when
-  syncoid or the check does.
+  compares, as the account, the replica's newest snapshot with the source by
+  GUID. When the source has that snapshot and no bookmark of it, the run creates
+  the bookmark, named after the snapshot: syncoid 2.2.0 skips it on a run that
+  resumed a transfer or found nothing to send. When the source has neither, the
+  check fails; a replica with no snapshot yet has nothing to check. The run
+  fails when syncoid or the check does.
 
 What each state does (syncoid 2.2.0):
 
-| State                                                                                                                 | Outcome                                                                                                    |
-| :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| First run                                                                                                             | A full send of the newest snapshot creates the replica. Before the source's first snapshot, the run fails. |
-| Daily run                                                                                                             | An incremental send from the replica's newest snapshot.                                                    |
-| Pulling node off for longer than the source keeps snapshots                                                           | An incremental send from the bookmark.                                                                     |
-| Transfer interrupted                                                                                                  | The next run resumes it. If its source snapshot is gone, the partial receive is discarded and sent again.  |
-| Source unreachable, or its pool not imported                                                                          | The run fails; the replica is untouched.                                                                   |
-| The replica's newest snapshot has no base on the source (a snapshot taken by hand on the replica, a bookmark removed) | The run fails every day until the operator rolls the replica back to a snapshot that has one.              |
-| No common snapshot or bookmark, or the source dataset was recreated                                                   | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.    |
-| Pulling node reinstalled                                                                                              | Its run generates a key and authorizes it; the imported pool brings the replicas and the pull goes on.     |
-| Source node reinstalled                                                                                               | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.            |
+| State                                                                                                                 | Outcome                                                                                                                                                      |
+| :-------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First run                                                                                                             | A full send of the newest snapshot creates the replica, which the run mounts. Before the source's first snapshot, the run fails.                             |
+| Daily run                                                                                                             | An incremental send from the replica's newest snapshot.                                                                                                      |
+| Pulling node off for longer than the source keeps snapshots                                                           | An incremental send from the bookmark.                                                                                                                       |
+| Transfer interrupted                                                                                                  | The next run resumes it. If its source snapshot is gone, the run discards the partial receive and sends again.                                               |
+| Source unreachable, or its pool not imported                                                                          | The run fails; the replica is untouched.                                                                                                                     |
+| The replica's newest snapshot has no base on the source (a snapshot taken by hand on the replica, a bookmark removed) | The run fails every day until the operator rolls the replica back to a snapshot that has one.                                                                |
+| No common snapshot or bookmark, or the source dataset was recreated                                                   | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.                                                      |
+| Pulling node reinstalled                                                                                              | Its run recreates the account, generates a key, and authorizes it; the imported pool brings the replicas and the account's delegation, and the pull goes on. |
+| Source node reinstalled                                                                                               | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.                                                              |
 
 ## Monitoring
 
@@ -243,6 +262,15 @@ content rule reports after 30 days.
   off between them can be left without a base once the source prunes.
 - **Not a push from the source.** Its timer would fail every day that pve2 is
   off.
+- **Not a pull as root.** The SSH client, syncoid, and its pipeline would handle
+  what the source sends with every right on the pulling node; the account leaves
+  root two local commands.
+- **No `destroy` for the account.** The account that handles what the source
+  sends could then remove the copy; root discards an interrupted receive
+  instead.
+- **Not the node role's allowed users for the login.** The pulling node's
+  address would be computed in the inventory, for the node role and again for
+  its tests, and the replication playbook alone would not converge the login.
 - **No key in the vault.** It would add a private key to the set every recovery
   depends on, for one that a run regenerates.
 - **No wrapper around the account's commands.** It would have to follow every
@@ -267,16 +295,24 @@ job row, and verifies each assumption before the row that depends on it:
 - A non-root account with `send` and `bookmark` delegated can send (a full
   stream, an increment from a bookmark, a resumed one) and bookmark on OpenZFS
   2.4.4, and syncoid needs nothing more on the source.
-- A receive into a child of a container with `canmount=off` and `readonly=on`
-  creates the replica and mounts it read-only.
+- An account with `receive:append`, `create`, and `mount` delegated on a
+  container with `canmount=off` and `readonly=on` receives into its children (a
+  first stream, an increment into a mounted replica, a resumed one), and syncoid
+  needs nothing more on the pulling node. A replica that root then mounts is
+  read-only.
+- That account cannot force a receive, roll a replica back, destroy or snapshot
+  a dataset, or set a property.
 - An incremental receive without a rollback is refused when the replica holds a
   snapshot newer than the base.
 - A bookmark reports the creation time of its snapshot.
 - A delegation follows the UID: an account recreated with the same UID holds it.
 - After a first pull that was interrupted and whose source snapshot is gone, the
-  next run seeds the replica again without the operator.
-- sshd accepts an allowed user limited to an address, and the `restrict` key
-  option does not stop syncoid's shared connection.
+  next run seeds the replica again without the operator: syncoid 2.2.0 reports
+  the lost snapshot in a line the run can act on, and root's discard lets the
+  second attempt start over.
+- sshd accepts an allowed user limited to an address, from a file of its
+  configuration directory beside the main file's own list, and the `restrict`
+  key option does not stop syncoid's shared connection.
 - The Debian sanoid package ships a timer and units that take and prune every 15
   minutes, in UTC, as upstream's packaging does.
 - pve2 runs an OpenZFS release, and `tank-hdd` has the pool features, that
