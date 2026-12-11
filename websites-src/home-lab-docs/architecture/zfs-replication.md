@@ -55,9 +55,12 @@ The pulling node's inventory declares a `zfs_replicas` list:
 | `state`                     | `present` by default; `absent` retires the entry                     |
 
 An Ansible role of its own, beside the disks role, implements the replication on
-both nodes. A source dataset has one entry in the whole inventory, and the role
-fails on a second: the source retention and the content age of
-[monitoring](#monitoring) assume one pulling node per dataset.
+both nodes, from a playbook of its own that targets the Proxmox nodes and that
+the main playbook imports after the disk setup. A source dataset has one entry
+in the whole inventory, and the role fails on a second: the source retention and
+the content age of [monitoring](#monitoring) assume one pulling node per
+dataset. A source node has one pulling node, and the role fails on a second: the
+account authorizes one key.
 
 Each node's own run converges what the inventory alone determines, read from the
 `zfs_replicas` of every host: on both sides, the account and its delegation; as
@@ -114,10 +117,12 @@ and 6 monthly snapshots.
 - **Who creates what.** The disks role creates the container, through a
   `properties` map on its `zfs_datasets` entry: the role sets the properties at
   creation and fails afterwards on a value that differs, as it does for a mount
-  point. An entry with `canmount: off` declares no mount point, and the role
-  neither asserts nor owns one for it. The first pull creates the replica and
-  mounts it, and the role fails on a `replica_dataset` that is not a direct
-  child of a dataset declared with those two properties.
+  point. The values are quoted strings, since YAML reads a bare `off` as a
+  boolean, and the role fails on any other type. An entry with `canmount: "off"`
+  declares no mount point, and the role neither asserts nor owns one for it. The
+  first pull creates the replica and mounts it, and the role fails on a
+  `replica_dataset` that is not a direct child of a dataset declared with those
+  two properties.
 - **Names.** A replica is named after the source node, pool, and dataset, joined
   with hyphens. syncoid creates only the last dataset of a path, and `canmount`
   is not inherited, so a nested path would need every level declared and set.
@@ -197,17 +202,18 @@ service starts as root and runs syncoid and the bookmark check as the account.
 
 What each state does (syncoid 2.2.0):
 
-| State                                                                                                                 | Outcome                                                                                                                                                      |
-| :-------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First run                                                                                                             | A full send of the newest snapshot creates the replica, which the run mounts. Before the source's first snapshot, the run fails.                             |
-| Daily run                                                                                                             | An incremental send from the replica's newest snapshot.                                                                                                      |
-| Pulling node off for longer than the source keeps snapshots                                                           | An incremental send from the bookmark.                                                                                                                       |
-| Transfer interrupted                                                                                                  | The next run resumes it. If its source snapshot is gone, the run discards the partial receive and sends again.                                               |
-| Source unreachable, or its pool not imported                                                                          | The run fails; the replica is untouched.                                                                                                                     |
-| The replica's newest snapshot has no base on the source (a snapshot taken by hand on the replica, a bookmark removed) | The run fails every day until the operator rolls the replica back to a snapshot that has one.                                                                |
-| No common snapshot or bookmark, or the source dataset was recreated                                                   | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.                                                      |
-| Pulling node reinstalled                                                                                              | Its run recreates the account, generates a key, and authorizes it; the imported pool brings the replicas and the account's delegation, and the pull goes on. |
-| Source node reinstalled                                                                                               | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.                                                              |
+| State                                                                                                         | Outcome                                                                                                                                                                                                                                  |
+| :------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First run                                                                                                     | A full send of the newest snapshot creates the replica, which the run mounts. Before the source's first snapshot, the run fails.                                                                                                         |
+| Daily run                                                                                                     | An incremental send from the replica's newest snapshot.                                                                                                                                                                                  |
+| Pulling node off for longer than the source keeps snapshots                                                   | An incremental send from the bookmark.                                                                                                                                                                                                   |
+| Transfer interrupted                                                                                          | The next run resumes it. If its source snapshot is gone, the run discards the partial receive and sends again.                                                                                                                           |
+| Source unreachable, or its pool not imported                                                                  | The run fails; the replica is untouched.                                                                                                                                                                                                 |
+| A snapshot taken by hand on the replica                                                                       | The pulls go on: the replica's data is unchanged since the base. A run that finds that snapshot as the replica's newest fails at the bookmark check, until a pull brings a newer one. sanoid does not prune it: the operator removes it. |
+| The replica's newest pulled snapshot has no base on the source (its snapshot pruned and its bookmark removed) | The run fails every day until the operator rolls the replica back to a snapshot that has one.                                                                                                                                            |
+| No common snapshot or bookmark, or the source dataset was recreated                                           | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.                                                                                                                                  |
+| Pulling node reinstalled                                                                                      | Its run recreates the account, generates a key, and authorizes it; the imported pool brings the replicas and the account's delegation, and the pull goes on.                                                                             |
+| Source node reinstalled                                                                                       | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.                                                                                                                                          |
 
 ## Monitoring
 
@@ -227,7 +233,10 @@ A bookmark carries the creation time of its snapshot, so the bookmark series is
 the age of the replica's content, measured on the node that stays on. A
 timestamp is 0 for a dataset with no snapshot or bookmark and for a replica that
 does not exist yet. A dataset whose pool is not imported, or that the collector
-fails to read, has no series.
+fails to read, has no series. The collector takes the datasets and their counts
+from sanoid's configuration on its node, where a section that takes snapshots is
+a source and one that does not is a replica, so the series of an entry come and
+go with its sections.
 
 The
 [Monitoring Alerting specification](./monitoring-alerting.md#617-zfs-replication)
@@ -302,8 +311,10 @@ job row, and verifies each assumption before the row that depends on it:
   read-only.
 - That account cannot force a receive, roll a replica back, destroy or snapshot
   a dataset, or set a property.
-- An incremental receive without a rollback is refused when the replica holds a
-  snapshot newer than the base.
+- An incremental receive without a rollback is refused when the replica changed
+  since the base, as it did when it holds a later pulled snapshot, and accepted
+  when all it holds since is a snapshot taken by hand; syncoid 2.2.0 then pulls
+  as usual.
 - A bookmark reports the creation time of its snapshot.
 - A delegation follows the UID: an account recreated with the same UID holds it.
 - After a first pull that was interrupted and whose source snapshot is gone, the
