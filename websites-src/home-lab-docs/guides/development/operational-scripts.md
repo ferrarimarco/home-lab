@@ -510,6 +510,14 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     takes a container
     (`docker run --rm --volume <parent directory>:/d alpine:3 rm -rf /d/<directory>`).
 
+    One Molecule command fits on a machine at a time, whatever the checkout,
+    since every command works on those instances: the container that runs it has
+    a fixed name (`home-lab-molecule`), and the script exits with status 8 and a
+    message when that container already runs, before it builds the image; a lock
+    that the script holds while it runs gives the same answer to the second of
+    two commands that start together. Wait for the run to finish, as for a lint
+    run; a `molecule login` shell holds the name until it is closed.
+
     Both variables are required: `ANSIBLE_TEST_DISTRO` also switches the
     container image build to the target that contains Molecule, so a bare
     `scripts/run-ansible.sh "molecule test"` fails with

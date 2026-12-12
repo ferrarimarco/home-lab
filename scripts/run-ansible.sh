@@ -52,6 +52,26 @@ if [ -n "${ANSIBLE_TEST_DISTRO:-}" ] && [ "${ANSIBLE_CONTAINER_IMAGE_BUILD_TARGE
   echo "Set Ansible container image build target to ${ANSIBLE_CONTAINER_IMAGE_BUILD_TARGET}"
 fi
 
+# Every Molecule command works on the same instances and the same record of
+# them, whatever the checkout, and a test starts by destroying the instances:
+# the container that runs a command has a fixed name, so one runs at a time.
+# The check on that name is not atomic, and the record of the checkout is
+# written before the container starts: a lock that this script holds until it
+# exits decides between two commands that start together, before the second
+# builds or writes anything.
+ANSIBLE_TEST_CONTAINER_NAME="home-lab-molecule"
+ANSIBLE_TEST_MOLECULE_STATE_DIRECTORY="${XDG_CACHE_HOME:-"${HOME}/.cache"}/home-lab/molecule"
+if [ -n "${ANSIBLE_TEST_DISTRO:-}" ]; then
+  exit_if_container_is_running "${ANSIBLE_TEST_CONTAINER_NAME}" "Molecule run"
+  mkdir -p "${ANSIBLE_TEST_MOLECULE_STATE_DIRECTORY}"
+  ANSIBLE_TEST_MOLECULE_LOCK_FILE_PATH="${ANSIBLE_TEST_MOLECULE_STATE_DIRECTORY}/lock"
+  exec 9>"${ANSIBLE_TEST_MOLECULE_LOCK_FILE_PATH}"
+  if ! flock --nonblock 9; then
+    echo "Another Molecule run is in progress (lock: ${ANSIBLE_TEST_MOLECULE_LOCK_FILE_PATH}). If another session started it, wait for it to finish and run this script again."
+    exit "${ERR_CONTAINER_ALREADY_RUNNING}"
+  fi
+fi
+
 # A build target other than the default carries its name as a tag suffix, so a
 # test run and a playbook run never rebuild each other's image: a playbook run
 # replaced the test image under a concurrent Molecule run, which then found no
@@ -114,7 +134,6 @@ if [ -n "${ANSIBLE_TEST_DISTRO:-}" ]; then
   # container: on the host, an invocation continues from the previous one
   # (converge, then idempotence or login). Molecule prunes the directory, so
   # the path is fixed and holds nothing else.
-  ANSIBLE_TEST_MOLECULE_STATE_DIRECTORY="${XDG_CACHE_HOME:-"${HOME}/.cache"}/home-lab/molecule"
   ANSIBLE_TEST_MOLECULE_EPHEMERAL_DIRECTORY="${ANSIBLE_TEST_MOLECULE_STATE_DIRECTORY}/ephemeral"
   echo "ANSIBLE_TEST_MOLECULE_EPHEMERAL_DIRECTORY: ${ANSIBLE_TEST_MOLECULE_EPHEMERAL_DIRECTORY}"
   mkdir -p "${ANSIBLE_TEST_MOLECULE_EPHEMERAL_DIRECTORY}"
@@ -151,6 +170,7 @@ if [ -n "${ANSIBLE_TEST_DISTRO:-}" ]; then
   fi
   echo "${CURRENT_WORKING_DIRECTORY}" >"${ANSIBLE_TEST_MOLECULE_CHECKOUT_FILE_PATH}"
 
+  COMMAND_TO_RUN="${COMMAND_TO_RUN} --name ${ANSIBLE_TEST_CONTAINER_NAME}"
   COMMAND_TO_RUN="${COMMAND_TO_RUN} --env ANSIBLE_TEST_DISTRO=${ANSIBLE_TEST_DISTRO}"
   COMMAND_TO_RUN="${COMMAND_TO_RUN} --env ANSIBLE_TEST_PLAYBOOK_PATH=${ANSIBLE_TEST_PLAYBOOK_PATH}"
   COMMAND_TO_RUN="${COMMAND_TO_RUN} --env ANSIBLE_TEST_PREPARE_PLAYBOOK_NAME=${ANSIBLE_TEST_PREPARE_PLAYBOOK_NAME}"
