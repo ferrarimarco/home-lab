@@ -54,12 +54,29 @@ fi
 
 MKDOCS_CONFIG_FILE_DESTINATION_PATH="/config/mkdocs.yaml"
 
-MKDOCS_CONTAINER_NAME="mkdocs"
+MKDOCS_CONTAINER_NAME="$(get_checkout_container_name "mkdocs")"
 exit_if_container_is_running "${MKDOCS_CONTAINER_NAME}" "documentation build or preview"
+
+# The preview publishes a port, which one container holds on the machine,
+# whatever its checkout: Docker's error for a taken port names no run
+if [[ "${SUBCOMMAND}" == "serve" ]] && [[ -n "$(docker ps --quiet --filter "publish=8000")" ]]; then
+  echo "Another documentation preview is in progress, or another container publishes port 8000. Wait for it to finish, or stop it, and run this script again."
+  exit "${ERR_CONTAINER_ALREADY_RUNNING}"
+fi
 
 RUN_CONTAINER_COMMAND+=(
   --name "${MKDOCS_CONTAINER_NAME}"
-  --publish "8000:8000"
+)
+
+# Only the preview serves the site: a build that published the port could not
+# run beside the preview or the build of another checkout
+if [[ "${SUBCOMMAND}" == "serve" ]]; then
+  RUN_CONTAINER_COMMAND+=(
+    --publish "8000:8000"
+  )
+fi
+
+RUN_CONTAINER_COMMAND+=(
   -v "${MKDOCS_CONFIG_FILE_PATH}":"${MKDOCS_CONFIG_FILE_DESTINATION_PATH}"
   -v "${MKDOCS_SOURCE_DIRECTORY_PATH}":/docs
   -v "${MKDOCS_DESTINATION_DIRECTORY_PATH}":/dest

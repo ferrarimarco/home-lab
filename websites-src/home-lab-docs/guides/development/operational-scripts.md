@@ -88,18 +88,22 @@ and separate each linter's findings. The console output is long: when a run must
 be captured, redirect it in full to a log file rather than through `tail` or
 `head`, which discard the failing linter's message and mask the exit code.
 
-Only one lint run fits on a machine at a time, Git worktrees included, because
-the linter container has a fixed name: the script exits with status 8 and a
-message when that container already runs, and the output files are then those of
-an earlier run. When another session started it, wait for its run to finish
-instead of removing the container, which would end that run; a linter shell
-opened with `LINTER_CONTAINER_OPEN_SHELL` holds the name until it is closed. The
-same holds for `scripts/run-mkdocs.sh` and its container, which a `serve`
-preview holds until it is stopped. The check runs before the container starts,
-so two runs that start together still get Docker's name conflict error, whose
-advice to remove the container does not apply either. A lint run also overwrites
-the `super-linter-output/` directory of its checkout, so read the results of a
-run before another session starts its own there.
+One lint run fits in a checkout at a time, and a Git worktree is a checkout of
+its own: the linter container is named after the checkout
+(`super-linter-<directory name>-<hash of its path>`), so the runs of two
+worktrees do not wait for each other. A second run in the same checkout exits
+with status 8 and a message, and the output files are then those of an earlier
+run. When another session started it, wait for its run to finish instead of
+removing the container, which would end that run; a linter shell opened with
+`LINTER_CONTAINER_OPEN_SHELL` holds the name until it is closed. The same holds
+for `scripts/run-mkdocs.sh` and its container, which a `serve` preview holds
+until it is stopped. Only the preview publishes port 8000: one preview fits on a
+machine, a second one exits with the same status whatever its checkout, and a
+preview blocks the builds of its own checkout only. The check runs before the
+container starts, so two runs that start together still get Docker's name
+conflict error, whose advice to remove the container does not apply either. A
+lint run also overwrites the `super-linter-output/` directory of its checkout,
+so read the results of a run before another session starts its own there.
 
 The linter container runs as `root` and rewrites the Git index (`.git/index`),
 which then belongs to `root`. A lint run can also unstage staged changes, so

@@ -133,7 +133,23 @@ is_container_runtime_available() {
   fi
 }
 
-# A container with a fixed name allows one run at a time, and Docker's name
+# The name of a container that allows one run at a time in this checkout, a Git
+# worktree being a checkout of its own: the runs of one checkout share the
+# files they write there, and the runs of two checkouts write none in common
+# (the lint run of a worktree reads the Git metadata of the main repository).
+# The hash tells apart two checkouts whose directories have the same name.
+get_checkout_container_name() {
+  local CONTAINER_BASE_NAME="${1}"
+  local CHECKOUT_DIRECTORY_NAME
+  local CHECKOUT_PATH_HASH
+
+  CHECKOUT_DIRECTORY_NAME="$(basename "${REPOSITORY_ROOT_PATH}")"
+  CHECKOUT_PATH_HASH="$(printf '%s' "${REPOSITORY_ROOT_PATH}" | sha256sum | cut -c 1-8)" || return
+
+  echo "${CONTAINER_BASE_NAME}-${CHECKOUT_DIRECTORY_NAME//[^a-zA-Z0-9_-]/-}-${CHECKOUT_PATH_HASH}"
+}
+
+# A container with a set name allows one run at a time, and Docker's name
 # conflict error suggests removing the container, which ends the run in
 # progress: report the run in progress instead. The check is not atomic: two
 # runs that start together still reach Docker's error.
