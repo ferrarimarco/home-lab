@@ -26,7 +26,9 @@ filesystem without the tool that made it.
 
 The first entry is the media library, which the
 [NAS LXC Container](./nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host)
-specification describes. An entry replicates one dataset, not its children.
+specification describes. The library is replaceable, but getting it back takes
+days of work, which the copy saves. An entry replicates one dataset, not its
+children.
 
 ## What a replica covers
 
@@ -288,11 +290,12 @@ content rule reports after 30 days.
   and a client of the share could change the copy.
 - **`tank-hdd` holds the copy, not the library.** The applications that use the
   library run on pve1, and pve2 is not always on.
-- **No dataset of its own for the kept media.** It would give the music, the
-  books, and the comics a long history at no cost, for a new dataset, a bind
-  mount, and new library paths in the applications; they are 26 GB of a library
-  of about 330 GB (December 2026).
-- **No quota on the container.** The library used between 289 and 613 GB over 60
+- **No dataset of its own for the kept media.** It would give the media that
+  stays in the library a long history at no cost, for a new dataset, a bind
+  mount, and new library paths in the applications. That media is 393 GB of a
+  library of about 720 GB (December 2026), and shares its history: the replica's
+  count of pulls, whose span follows how often the pulling node is powered on.
+- **No quota on the container.** The library used between 292 and 724 GB over 60
   days (December 2026), against 3.86 TB free on the pool.
 
 ## Assumptions the rollout verifies
