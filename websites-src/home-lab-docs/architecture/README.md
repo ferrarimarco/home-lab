@@ -63,6 +63,34 @@ reliability risks first, then security exposure, then automation):
   [NAS spec](./nas-lxc-container.md#134-node-identity-and-joining) records the
   deferral and the candidates); run Ansible; run Terraform (networking; the
   storage stack is applied on both nodes).
+- **Cold-start runbook (2026-12-14)**: no guide gives the order that rebuilds
+  the lab from a blank workstation: the item above lists the manual steps
+  without one, and the
+  [bootstrapping spec](./home-lab-bootstrapping.md#34-provisioning-and-installation-lifecycle)
+  covers one NixOS VM. First step: write the order as a provisioning guide, from
+  the workstation's own setup to the last guest, with the first run of the
+  [Secrets Management](./secrets-management.md#the-temporary-instance) spec in
+  its place; then rehearse it on a scratch guest and give each step that stays
+  manual an item.
+- **One declaration for the users and their keys (2026-12-14)**: the NixOS
+  `common` role declares the login user and takes its keys from the flake, and
+  the bootstrap role of Ansible authorizes a key for its own user on the Debian
+  hosts and the nodes. First step: list, host by host, where the users and their
+  authorized keys come from, then choose the one file that both toolchains read.
+  The known hosts item under [Security](#security) is the other half of the
+  distribution of keys.
+- **x86 network boot with a NixOS installer (2026-12-14)**: the "x86 PXE boot
+  path" row of the
+  [Network Boot Service status table](./network-boot.md#implementation-status)
+  is deferred, so the first installation of an x86 host starts from a USB drive.
+  First step: choose the payload, the NixOS netboot installer with the host's
+  Disko layout, and the host that proves it. Blocks: the second server instance
+  of the follow-ups below.
+- **A staging set of guests (2026-12-14)**: only the live guests exercise the
+  Terraform stacks, the bootstrap script, and the configuration of the nodes, so
+  a change to them runs for the first time on the lab itself. First step:
+  declare one scratch VM and one scratch container, rebuild them from nothing
+  through the usual scripts, and record every step that was not unattended.
 - **Network boot service follow-ups**, per the
   [Network Boot Service](./network-boot.md) spec:
     - A second server instance on pve2, so that pve1 and hl02 are covered too,
@@ -244,6 +272,12 @@ reliability risks first, then security exposure, then automation):
       untracked tfvars file per the secrets policy, and start with a
       `terraform import` of the existing zone and records so the first apply
       changes nothing.
+    - **Terraform state off the workstation, and plans on a schedule
+      (2026-12-14)**: the state of every stack is a local file of the secret
+      files set, and no workflow runs Terraform, so a drift shows only at the
+      next run by hand. First step: choose the backend, for which the bucket of
+      the Google Cloud environment item below is the first candidate, and move
+      one stack to it; then a scheduled plan that reports a difference.
     - **Tolerate powered-off Proxmox nodes**: every stack configures a provider
       per node, so a single unreachable node (whether pve2 runs around the clock
       is undecided, as the
