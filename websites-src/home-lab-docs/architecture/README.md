@@ -1071,8 +1071,10 @@ first step; software alternatives go to
     - SSH: sshd AuthorizedKeysCommand; IdentitiesOnly.
 - Host configuration:
     - pve2: run it around the clock (about 46 W at the wall, 37 EUR per year
-      more than off and plugged in) or wake it on demand? The second network
-      boot instance and the DNS twin need the first. The
+      more than off and plugged in), wake it on demand, or power it on on a
+      schedule, for as long as the pulls of the
+      [ZFS replication](./zfs-replication.md) take? The second network boot
+      instance and the DNS twin need the first. The
       [host power guide](../guides/operations/host-power.md#pve2) has the
       measurements and the decisions taken so far.
     - pve2: replace the 2008-era PSU if the host moves to 24/7 duty; compare the
