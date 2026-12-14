@@ -19,11 +19,12 @@ source and the container does not start).
 
 ## Check what a container sees
 
-Compare the container's view with the host's. On hl01, for Jellyfin:
+Compare the container's view with the host's. On hl01, for Jellyfin and a
+directory of the library:
 
 ```shell
-docker exec jellyfin ls /media/Series | wc -l
-ls /media/data0/media/media/Series | wc -l
+docker exec jellyfin ls /media/<directory> | wc -l
+ls /media/data0/media/media/<directory> | wc -l
 ```
 
 Matching counts mean the container holds the share. A container that lists

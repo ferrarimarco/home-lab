@@ -1263,8 +1263,7 @@ first step; software alternatives go to
       [ZFS Dataset Replication](./zfs-replication.md) designs one way.
     - To back up: the Proxmox hosts
       ([pmxcfs](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#chapter_pmxcfs));
-      ebooks, comics, and photos, moved to network storage; media (movies,
-      shows, ebooks, comics, game saves, software and drivers); with disk
+      the personal files moved to network storage; the media library; with disk
       encryption: passwords, 2 factor authentication secrets, backup access
       codes, gateway configuration, photos (RAWs, Lightroom library), GitHub
       (private and public repositories and gists).
