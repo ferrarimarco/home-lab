@@ -903,12 +903,13 @@ reliability risks first, then security exposure, then automation):
   of the Backups specification to the copy. The pve2 repositories of the photos
   and of the Google accounts get theirs there too. Depends on: the destination
   item below. Blocks: the bulk deletions of the Google storage item above.
-- **ZFS replication rollout (2026-12-10)**: the rows of the
-  [ZFS Dataset Replication status table](./zfs-replication.md#implementation-status),
-  in the table's order and under its
-  [assumptions](./zfs-replication.md#assumptions-the-rollout-verifies); it gives
-  the media library on `rpool-usb-2/media` its second copy. With the first pull,
-  reword what the replica makes stale:
+- **ZFS replication rollout (2026-12-14)**: the rows of the
+  [ZFS Dataset Replication status table](./zfs-replication.md#implementation-status)
+  that are not `Fully Implemented`, in the table's order and under its
+  [assumptions](./zfs-replication.md#assumptions-the-rollout-verifies), in three
+  units, each tested, applied, and committed before the next: Source snapshots
+  with Pull access, Pull job with Replica retention, Monitoring with the
+  Operations guide. With the first pull, reword what the replica makes stale:
     - the media manifest section of the
       [backup guide](../guides/operations/backup.md#the-media-manifest);
     - the `MediaManifestShrunk` rationale of the
@@ -918,6 +919,7 @@ reliability risks first, then security exposure, then automation):
       dataset that no share exports and on the library's single copy.
 
     Blocks: the `tank-hdd` mirror item ([NAS](#nas)), until its Pull job row.
+    Waits on: pve2 powered on, from the Pull access row on.
 
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
