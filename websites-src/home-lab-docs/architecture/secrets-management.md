@@ -1,0 +1,441 @@
+# Design Spec: Secrets Management
+
+## Implementation Status
+
+| Component / Feature    | Status      | Details                                                                                                                                                    |
+| :--------------------- | :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recovery material**  | **Missing** | The seal key and the operator's key pair in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)).              |
+| **Temporary instance** | **Missing** | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage ([temporary instance](#the-temporary-instance)). |
+| **Server container**   | **Missing** | The `secrets-pve1` container, its `openbao-server` role, its node directories, and the seal key delivery ([the server](#the-server)).                      |
+| **Access model**       | **Missing** | The mount, the policies, the logins, and the secrets declared in Nix and applied by a unit on the server ([access model](#access-model)).                  |
+| **Backup**             | **Missing** | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                             |
+| **Monitoring**         | **Missing** | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                     |
+| **Ansible reads**      | **Missing** | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                  |
+| **Terraform reads**    | **Missing** | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                               |
+| **NixOS delivery**     | **Missing** | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                               |
+| **Operations guide**   | **Missing** | Supply and rotate a secret, enroll a host, rotate the seal key, restore a snapshot, rebuild the server, recover from a lockout, work through an outage.    |
+
+## Goal
+
+One store, [OpenBao](https://openbao.org/), holds every secret that a host or a
+run has to be given, and no repository holds any, encrypted or not. The store
+generates every secret that the lab can choose by itself. Each host and each run
+reads only what its scope allows. Outside the lab, the operator keeps what
+recovers the store. No host needs the store in order to start.
+
+## Rationale
+
+The secrets live in untracked Ansible vault files and Terraform secret variable
+files on the workstation, which the
+[Backups specification](./backups.md#the-secret-files-of-the-checkout)
+describes. That has three costs:
+
+- **The NixOS hosts have no delivery path.** comin pulls their configuration
+  from the public repository, so a secret cannot travel with it: the Samba
+  passwords and the tailnet join are set by hand, and the MQTT broker runs
+  without authentication.
+- **One password opens everything.** Every run decrypts every secret, whatever
+  it applies.
+- **The workstation is the only reader, and the operator the only writer.** A
+  host cannot fetch a rotated secret by itself, and every password is typed into
+  a vault file.
+
+## Classes of secrets
+
+| Class                 | Where it lives                                    | Examples                                                                                                  |
+| :-------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------------------- |
+| Generated on the host | On that host alone; the private part never leaves | SSH host keys, the replication key pair, the Syncthing device key, a host's key pair for the store        |
+| Delivered             | In OpenBao                                        | The passwords and tokens that the vault files hold today, the Proxmox credentials of the Terraform stacks |
+| Recovery              | Outside the lab                                   | The [recovery material](#recovery-material)                                                               |
+
+A secret that a host can generate is never delivered: a run registers its public
+part where it is needed, as the [replication key](./zfs-replication.md#access)
+is. OpenBao holds the second class alone.
+
+## Exposure
+
+The design accepts these:
+
+- **Root on pve1, and root in the store's container, read everything.** The seal
+  key and the storage are on the node's disk, and the container holds the key of
+  a login that [administers the store](#logins).
+- **Whoever reads the workstation's main checkout reads everything.** It holds
+  the [recovery material](#recovery-material) in clear, as it holds the vault
+  password today.
+- **A rendered secret is in clear on its host:** in a root-only file where the
+  agent renders it, and with the mode of its template where Ansible does.
+- **The default branch decides who reads what.** A commit there enrolls a host
+  and changes a policy, as it changes the system of every NixOS host: push
+  access to the repository is the root of trust of both.
+- **The listener is open to the lab's network.** A login needs a registered
+  certificate; the web interface is off.
+
+## The server
+
+### Placement
+
+OpenBao (2.7.3, the package of nixpkgs 26.11) runs in `secrets-pve1`, a NixOS
+container on pve1 built on the [LXC framework](./proxmox-lxc.md), with the
+`common`, `comin`, `monitoring`, and `openbao-server` roles and no other
+service. The container is unprivileged, has no swap, and declares no startup
+order, since [nothing waits for it](#starts-without-the-server).
+
+Four directories of the node are bind mounts of the container, as the
+[NAS state](./nas-lxc-container.md#112-samba-state-directory-on-the-host) is, so
+they survive its replacement:
+
+| Under `/var/lib/openbao-state/secrets-pve1/` | In the container                                 | Holds                                                  |
+| :------------------------------------------- | :----------------------------------------------- | :----------------------------------------------------- |
+| `storage`                                    | The private state directory of the server's unit | The Raft storage                                       |
+| `seal`                                       | `/var/lib/openbao-seal`, read-only               | The seal key                                           |
+| `keys`                                       | `/var/lib/openbao-keys`                          | The listener's key pair and the local login's key pair |
+| `snapshots`                                  | `/var/lib/openbao-snapshots`                     | The daily snapshots                                    |
+
+The server's unit runs as a dynamic user, to which systemd hands `storage`. The
+other three belong to the container's root, with mode `0700`, and the unit
+receives the seal key and the listener's key pair as systemd credentials. The
+[backup](#backup) section says what covers each.
+
+### Seal
+
+The server uses the static seal: it unseals at start with a 32-byte key read
+from a file. The operator generates the key on the workstation, where it joins
+the [recovery material](#recovery-material), and Ansible writes it to the `seal`
+directory. It is the one secret that Ansible takes from a file of the
+workstation, since nothing in the server's own start may depend on the server.
+
+The server therefore starts unattended, at the [cost](#exposure) of a key beside
+the data. OpenBao's documentation recommends this seal only where another source
+of trust holds the key, and the lab has none. A key carries an identifier. It is
+rotated by declaring the old one as the previous key and restarting the server,
+and a snapshot opens with the key in use when it was taken.
+
+### Storage, listener, and restarts
+
+The storage is OpenBao's integrated Raft storage, on a single node. The one
+listener serves HTTPS on port 8200, with the web interface off. An audit device
+declared in the configuration writes every request to the journal.
+
+The nixpkgs module does not restart the server at an activation, because a
+restart seals the storage. This server unseals by itself, so the role restores
+the restart: a changed setting or package takes effect at the activation that
+brings it.
+
+### Certificates
+
+Every certificate of the design is self-signed, with an ECDSA P-256 key, valid
+ten years, and generated by a unit of its host when it is missing.
+
+| Certificate    | Generated on                   | Names and usage                                              | Public part                                            |
+| :------------- | :----------------------------- | :----------------------------------------------------------- | :----------------------------------------------------- |
+| Listener       | The server                     | The server's lab name and `localhost`; server authentication | Committed; every client verifies the server against it |
+| Local login    | The server                     | Client authentication                                        | Registered at the first start                          |
+| Host login     | Each NixOS host with the agent | Client authentication                                        | Committed                                              |
+| Operator login | The workstation                | Client authentication                                        | Committed                                              |
+
+The committed certificates are in `config/nix/certificates/`, which the flake,
+the two run scripts, and the probe's configuration read. The listener's
+certificate is committed again only if the `keys` directory is lost.
+
+### First start
+
+The server initializes itself at its first start, through OpenBao's declarative
+self-initialization, which requires an automatic seal. It enables certificate
+logins and registers two of them, each with its policy: `operator-admin`, from
+the committed certificate, and `server-local`, from the local certificate. The
+root token of the initialization is revoked and never returned, and no recovery
+keys are generated. The initialization runs once per storage.
+
+## Access model
+
+### Paths
+
+The secrets are in one versioned key-value mount, `lab`. A secret is one JSON
+value, a string, a number, a list, or a map, under the field `value`.
+
+| Path under `lab/`                    | Holds                                                                | Read by                                                                   |
+| :----------------------------------- | :------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| `provisioning/terraform/<name>`      | What a stack needs to reach an API                                   | `operator-provisioning`                                                   |
+| `provisioning/ansible/all/<name>`    | What Ansible renders on any host                                     | `operator-provisioning`                                                   |
+| `provisioning/ansible/<host>/<name>` | What Ansible renders on one host                                     | `operator-provisioning`                                                   |
+| `hosts/<host>/<name>`                | What the services of one NixOS host read                             | `host-<host>`                                                             |
+| `shared/<name>`                      | A secret read both by a NixOS host and by another host or by Ansible | The host logins the declaration grants it to, and `operator-provisioning` |
+
+The prefixes are the scopes: a run reads the provisioning and shared paths and
+no host's, and a host reads its own and what it was granted. A secret moves from
+`provisioning/ansible/` to `hosts/` when its workload moves to a NixOS host.
+
+### Logins
+
+Every login is a TLS client certificate registered under a name, with one
+policy. A client always names the entry it logs in under, since a certificate
+can be registered under two. There is no password login and no long-lived token.
+
+- **`operator-admin`** supplies and removes secrets, registers a certificate,
+  and restores a snapshot.
+- **`operator-provisioning`** is the same certificate with a read-only policy.
+  The two scripts log in under it, for a token that lasts eight hours, well
+  above the longest run.
+- **`host-<host>`** is a NixOS host that runs the agent.
+- **`server-local`** is the server itself: it applies the declaration, creates
+  the generated secrets, and takes the snapshots. It administers the policies
+  and the logins, so its key is worth the operator's. Its rights on the secrets
+  are narrower, as a guard against a fault of its unit: it lists their names,
+  creates one, and neither reads nor replaces a value.
+
+A Debian host has no login: Ansible renders its secrets, as it does today.
+
+### Declaration
+
+The mount, the policies, the password policies, the logins, and the secrets are
+Nix data of the `openbao-server` role, built from the committed certificates. A
+unit on the server applies them at every activation and at every start, and
+removes the policies and the logins that are no longer declared. Enrolling a
+host is therefore a commit that comin deploys, and the host test of the server
+asserts who reads what. No value is ever in Nix.
+
+The unit never removes `operator-admin`, `server-local`, or their policies,
+whatever the declaration says, and the host test asserts it. Without them
+nothing could log in, and the server gives no root token to fall back on. If
+both are lost, the operator removes the storage, lets the server initialize
+again, and restores the newest snapshot of the `snapshots` directory.
+
+### Generated and supplied secrets
+
+Every secret is declared with its path and its kind:
+
+- **Generated.** A value that the lab chooses: a password from a declared
+  password policy, or random bytes of a declared length and encoding. The unit
+  asks OpenBao to generate it and creates it only where the path holds nothing,
+  so a value is created once and never replaced.
+- **Supplied.** A value that someone else issues, such as the token of a
+  notification service or the credentials of a device. The operator writes it
+  through the API. A second unit, on a timer, fails while a supplied secret is
+  missing and names it, so that a missing value raises an alert without failing
+  a deployment.
+
+The unit never removes a secret. To rotate a generated one, the operator removes
+it with its versions and starts the unit, and its consumers read the new value
+at their next rendering. A secret that also protects stored data, such as the
+password of a backup repository, is not rotated this way: the operations guide
+has its procedure.
+
+**A storage is new only when the operator says so.** The unit creates no secret
+and registers no host login until the path `provisioning/canary` exists. Only
+the operator's tooling creates it, once: the
+[temporary instance](#the-temporary-instance) at a first run, and the
+[migration](#migration) for the lab that exists. A server that lost its storage
+therefore generates nothing, and serves no host, before its snapshot is
+restored.
+
+## Delivery
+
+Both scripts take the store's address and certificate from two environment
+variables, which default to the server and to its committed certificate, and
+pass the token to their tool through the environment, by name, so that no
+printed command holds it.
+
+### Ansible
+
+Each secret is one variable of the inventory, defined by a lookup and named as
+its vault variable is today, without the `vault_` prefix. Its definition sits
+where the vault file did: among the variables of all hosts, with a path under
+`all/`, or among those of one host, with a path under that host's name. A secret
+that only some hosts have stays defined for those hosts alone. No role defines
+one in its own variables, which a test inventory could not override.
+
+`scripts/run-ansible.sh` logs in before the run. The Molecule inventory defines
+the variables its scenarios read with fixed values, so no test needs a server.
+
+The lookups use the `community.hashi_vault` collection (7.1.0) and the Python
+library it requires, both added to the Ansible image. Its project tests it
+against HashiCorp Vault alone; Ansible's built-in URL lookup against the
+key-value API is the fallback.
+
+### Terraform
+
+`scripts/run-terraform.sh` logs in, reads the Proxmox root credentials from
+`provisioning/terraform/proxmox-root-<node>`, a map of a username and a
+password, and passes them to the stacks as input variables declared ephemeral,
+which Terraform (1.10 and later) omits from the state and the plan.
+
+The API tokens that the first stack creates take the same route. That stack
+exposes them as a sensitive output in place of the file it writes today, and the
+script reads the output at each run and passes it on as an ephemeral variable.
+Nothing writes to the store during a run.
+
+The state still holds the tokens: the `bpg/proxmox` provider (0.111.1) returns a
+token's value as an attribute of its resource. It stays in the secret files set,
+and outside OpenBao, since a rebuild of the server's own guest reads it first.
+
+### NixOS hosts
+
+A host that imports the `openbao-agent` role declares what it reads: for each
+secret, a name, the path, and the units that read it. The role runs the OpenBao
+Agent (`services.openbao-agent` of nixpkgs 26.11), which logs in with the host's
+certificate and renders each secret to a root-only file. It reads the store
+again every five minutes, the agent's default for static secrets, and restarts
+the declared units when a file changes. The agent sets no owner on a file, so
+each declared unit receives its secret as a systemd credential loaded from that
+file.
+
+The host's key pair and the rendered files are under `/var/lib/openbao-agent`.
+On a container that directory is a bind mount from
+`/var/lib/openbao-agent-state/<host>` on the node, so a replaced container keeps
+its login and its secrets. It is in no backup: a lost key is enrolled again, and
+the files are rendered again.
+
+## Starts without the server
+
+The server depends on pve1, and a guest can fail to start. These rules keep that
+from stopping the lab:
+
+- **A host starts from its files.** No unit waits for the server or for the
+  agent. A unit whose file does not exist yet does not start, and the first
+  rendering starts it. The delivered secrets are static, so a rendered file
+  never expires.
+- **Nothing in the server's start reads from the server.** The seal key is a
+  file of the node, and neither pve1 nor the container asks the server for
+  anything in order to start. A key that pve1 needs in order to boot could not
+  live in the server alone.
+- **The operator's access does not pass through it.** The operator's SSH key
+  stays authorized on every host by the configuration, and the
+  [temporary instance](#the-temporary-instance) serves the runs while the server
+  is down.
+- **Alerting reads rendered files.** The notification path never asks the server
+  for anything.
+
+## Recovery material
+
+What rebuilds the store, all of it in a gitignored directory of the main
+checkout, `config/openbao/`, which a run from a worktree reads there:
+
+- The seal key and every earlier one, each named after its identifier: the
+  backup of the set keeps every snapshot, and a snapshot opens with the key of
+  its time.
+- The operator's key pair.
+- The newest snapshot that passed its [verification](#backup).
+
+The directory joins the set that `scripts/backup-secrets.sh` copies outside the
+lab, where it replaces the vault files and the secret variable files as the
+migration empties them. That set is protected by a password that no host of the
+lab holds, which is why the seal key may sit beside a snapshot there and not in
+the node's backup. The script's check of a complete checkout moves from the
+vault password file to the operator's key.
+
+## The temporary instance
+
+`scripts/run-openbao.sh` runs OpenBao on the workstation, from the operations
+shell, with the server's seal key and first start configuration and a listener
+certificate of its own, on the loopback interface, with storage in a scratch
+directory. It prints the address and the certificate for the two scripts, and
+the Ansible container joins the host's network for a run against it. It has
+three uses:
+
+- **First run.** The lab has no server and no secret yet. The script creates
+  `provisioning/canary` and applies the [declaration](#declaration) with the
+  program the server's unit runs, which creates every generated secret, and it
+  lists the supplied ones for the operator to write. Ansible and Terraform then
+  read from the instance to build pve1 and the container, and the instance's
+  snapshot is restored into the server.
+- **Rebuild.** The same, starting from the newest verified snapshot.
+- **Outage.** With pve1 down, the instance serves the runs from the newest
+  verified snapshot.
+
+In a first run the script saves a snapshot into the recovery material once the
+secrets are generated and supplied, before any run reads them, and it removes
+its storage only when a snapshot holds its last write. In the other two it
+states the age of the snapshot and waits for the operator's confirmation: a run
+renders what the snapshot holds, which rolls back a secret that was rotated
+since. In an outage the script takes no snapshot, so what is written there is
+lost with it: secrets are written to the server alone.
+
+The handover is a snapshot restore. The two instances share the seal key, so the
+restore keeps OpenBao's check that the snapshot matches the seal. The operator
+then replaces the certificate of `server-local`, which the snapshot holds as the
+workstation's, with the server's own, and the unit applies the declaration.
+
+## Backup
+
+| Directory   | Covered by                                                                                                                        |
+| :---------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`   | The snapshots. It is in no file backup: a copy of a live database is not a snapshot.                                              |
+| `snapshots` | The node's nightly job, and the verified copy outside the lab.                                                                    |
+| `keys`      | The node's nightly job. Both key pairs can be generated again; a restored pair spares a new commit of the listener's certificate. |
+| `seal`      | The recovery material alone.                                                                                                      |
+
+OpenBao has no scheduled snapshot (2.7.3), so three steps make the copies:
+
+- **Daily, on the server.** A timer saves a snapshot into the `snapshots`
+  directory, as `server-local`, and keeps the last seven.
+- **Nightly, on pve1.** The `restic-backup-nas-state` job of pve1 covers the
+  `snapshots` and `keys` directories, as the
+  [Backups specification](./backups.md) requires of a stateful container. Its
+  repository is on another pool of pve1, so this copy survives the node's system
+  pool, not the node. Its password is a delivered secret, so the seal key stays
+  out of it.
+- **Outside the lab.** `scripts/backup-secrets.sh` fetches the newest snapshot
+  from pve1 before it backs the set up, restores it into a temporary instance,
+  and reads `provisioning/canary` from it. Only a snapshot that passed replaces
+  the one in the recovery material. With pve1 out of reach, the script backs up
+  the set as it is and says that the snapshot is not fresh.
+
+The copy outside the lab is the only one that survives pve1, and it is as old as
+the last run of that script, which the operator starts by hand after supplying
+or rotating a secret. The warning that the two run scripts print for a set
+without a backup does not see a write to the store.
+
+## Monitoring
+
+- **The server.** The [monitoring backend](./monitoring-alerting.md) probes
+  `/v1/sys/health` from both replica hosts, in a job of its own,
+  `blackbox-http-secrets-store`, whose module verifies the server against the
+  committed certificate. The endpoint answers 200 only when the server is
+  initialized, unsealed, and active, so the `BlackboxHttpProbeFailed` rule,
+  extended to the job, reports a server that is down or sealed, and one whose
+  certificate no longer matches the committed one.
+- **Its units.** The node exporter of the `monitoring` role exposes the unit
+  states, so `SystemdUnitFailed` covers the server, the snapshot timer, the unit
+  that applies the declaration, and the one that checks the supplied secrets.
+- **The snapshots and the certificate.** A collector on pve1 writes
+  `openbao_snapshot_newest_timestamp_seconds` from the `snapshots` directory, 0
+  when it is empty. The
+  [Monitoring Alerting specification](./monitoring-alerting.md#618-secrets-store)
+  holds the two rules: a stale snapshot, and a listener certificate close to its
+  expiry.
+- **The agents.** `SystemdUnitFailed` covers an agent's unit on a host that runs
+  the node exporter.
+
+Not covered, each a
+[Monitoring and alerting](./README.md#monitoring-and-alerting) todo item: an
+agent that runs and cannot log in, since it retries without failing, which
+includes a host certificate that expired; and the age of the copy outside the
+lab.
+
+## Migration
+
+The lab exists, so the server is first built with today's files, and the
+temporary instance is proven on scratch instances before anything depends on it.
+The rows of the [status table](#implementation-status) are in rollout order.
+
+- **A playbook moves the vault.** Run once by the operator, as `operator-admin`,
+  it follows a tracked list that maps each vault variable to its path. It
+  creates `provisioning/canary` and each value that is missing, fails on a path
+  whose value differs from the vault's, logs no value, and reports each path as
+  written, equal, or differing, so a second run after a failure is safe. A mode
+  of `scripts/run-terraform.sh` does the same for the root credentials of the
+  nodes, which are in a Terraform variable file. Both are removed with the last
+  vault file.
+- **A secret is declared after its value moved.** The unit then finds it in
+  place, and never generates a second value for a password that is in use.
+- **A variable has one source.** In one step it gains its lookup, loses its
+  `vault_` name wherever the inventory and the templates read it, and leaves its
+  vault file, and the check-mode run of the playbooks that use it predicts no
+  change.
+- **A check closes the migration.** Once the last vault file is gone, a test
+  fails on a variable under `config/ansible` whose name starts with `vault_`.
+- **A file leaves the secret files set when it is empty.** A file whose consumer
+  cannot read the store yet, such as the device secrets, stays in the set.
+- **The pages follow each row:** the secrets rules of the agent instructions,
+  the entries of the four scripts in the operational scripts guide, and the
+  secret files section of the Backups specification.

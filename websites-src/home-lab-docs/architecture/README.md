@@ -22,6 +22,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Network Stack**](./network-stack.md)                                     | The lab's DNS and addressing design: Unbound and CoreDNS as a resolver pair on hl02 and pve2 behind a VRRP address, the static address plan, and the staged route that moves the router's LAN domain to a client zone.                                                            | **Partially Implemented**     |
 | [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
 | [**ZFS Dataset Replication**](./zfs-replication.md)                         | A second copy of chosen ZFS datasets on another Proxmox node, pulled by the node that holds it: sanoid snapshots, a syncoid pull that survives the pulling node being off, a read-only replica with a short history, and its rules. The media library is the first dataset.       | **Partially Implemented**     |
+| [**Secrets Management**](./secrets-management.md)                           | OpenBao as the one store of delivered secrets: a NixOS container on pve1 that unseals unattended, certificate logins scoped per host and for provisioning, delivery to Ansible, Terraform, and the NixOS hosts, and the temporary instance and snapshots that rebuild it.         | **Missing**                   |
 
 ## Reference pages
 
@@ -149,6 +150,45 @@ reliability risks first, then security exposure, then automation):
 
 ### Security
 
+- **Secrets management rollout (2026-12-14)**: the rows of the
+  [Secrets Management status table](./secrets-management.md#implementation-status),
+  in order. Before a row, prove what it rests on, on scratch instances and a
+  scratch container, as the sub-items list. Blocks: the Mosquitto item below,
+  until its NixOS delivery row; the listener certificate item below, until its
+  Server container row; under
+  [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
+  until its NixOS delivery row, and the copy age item, until its Backup row.
+    - Temporary instance: a snapshot restores, without the force option, into an
+      instance that initialized itself with the same seal key, and not into one
+      with another key; a snapshot taken before a rotation of the seal key opens
+      with the old key declared as the previous one.
+    - Server container: the server unit of the nixpkgs module (a dynamic user, a
+      private user namespace, no swap) starts in an unprivileged container with
+      nesting, with its state directory as a bind mount and its keys as systemd
+      credentials; the self-initialization registers a certificate read from a
+      file that a unit generated before the server started.
+    - Access model: a login with the create right alone creates a secret, lists
+      the names, and can neither read nor replace a value; it creates a secret
+      again once the operator removed it with its versions; OpenBao generates a
+      password from a password policy and random bytes of a requested length.
+    - Monitoring: a Blackbox module verifies the server against a self-signed
+      certificate given as its authority, and exports the certificate's expiry.
+    - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
+      2.7.3, and write to it for the migration playbook; the Ansible container
+      reaches the server, and the temporary instance over the host's network.
+    - Terraform reads: an ephemeral input variable configures the `bpg/proxmox`
+      provider and leaves no trace in the plan or in the state.
+    - NixOS delivery: the agent leaves the rendered files in place when the
+      server is unreachable, at its start and later, and a unit starts from them
+      with the server stopped.
+- **A Let's Encrypt certificate for the listener of the secrets store
+  (2026-12-14)**: the listener's certificate is self-signed, so it is committed
+  for the clients to verify, and committed again when its key is lost
+  ([Secrets Management](./secrets-management.md#certificates)). First step:
+  decide how the store's host gets the DNS provider's token for the DNS
+  challenge without reading it from the store, and whether the certificate names
+  the host or a wildcard, since the names of issued certificates are public.
+  Depends on: the secrets management rollout above, its Server container row.
 - **The Ansible container trusts every host key it meets (2026-11-26)**: the
   inventory sets `StrictHostKeyChecking=accept-new` for every host, and the
   container of `scripts/run-ansible.sh` starts without a known hosts file, so a
@@ -166,8 +206,8 @@ reliability risks first, then security exposure, then automation):
   with mode `0640` today).
 - **Mosquitto encryption, authentication, and mTLS**: the broker runs on hl02 as
   a NixOS module ([MQTT Broker](./mqtt-broker.md)) that takes password files and
-  certificates from paths on the host, so this needs a secret delivery path for
-  the NixOS hosts, which none has yet (the open listener needs none).
+  certificates from paths on the host; the open listener needs none. Depends on:
+  the secrets management rollout, its NixOS delivery row.
 - **NixOS hardening, in order of intrusiveness**: trust the Tailscale interface
   in the NixOS firewall on the hosts that join the tailnet (the firewall itself
   is on for every NixOS host); harden each service unit with the systemd
@@ -536,6 +576,21 @@ reliability risks first, then security exposure, then automation):
 
 ### Monitoring and alerting
 
+- **A secrets agent that cannot log in raises no alert (2026-12-14)**: the
+  OpenBao Agent retries without failing, so a host that is not enrolled, or
+  whose certificate expired, keeps its old files unnoticed
+  ([Secrets Management](./secrets-management.md#monitoring)). First step: read
+  whether the agent's `exit_on_retry_failure` option, with the restart policy of
+  its unit, turns a login that keeps failing into a failed unit, which the unit
+  rules report. Depends on: the secrets management rollout
+  ([Security](#security)), its NixOS delivery row.
+- **The copy of the secrets store outside the lab has no age alert
+  (2026-12-14)**: only `scripts/backup-secrets.sh` knows when it last ran
+  ([Secrets Management](./secrets-management.md#backup)). First step: decide
+  where the script records its last verified snapshot so that a collector of the
+  lab reads it; the automatic run of the secret files backup ([Backup](#backup))
+  would keep that record fresh. Depends on: the secrets management rollout
+  ([Security](#security)), its Backup row.
 - **One metered smart plug per remaining node and one for the network stack
   (2026-11-29)**: pve2 has a plug of its own, as the
   [host power guide](../guides/operations/host-power.md#instrument) records. The

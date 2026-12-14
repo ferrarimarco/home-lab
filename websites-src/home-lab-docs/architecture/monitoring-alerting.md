@@ -25,6 +25,7 @@
 | **Alert Rules: ZFS Pools**                 | **Fully Implemented** | A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15); the collector has not read a pool that is resilvering or suspended. |
 | **Alert Rules: Router Firmware**           | **Missing**           | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                                                                       |
 | **Alert Rules: ZFS Replication**           | **Missing**           | Four rules on the replication series of the pool status collector: a source that stopped taking snapshots, a replica behind, content older than 30 days, and pruning that stopped (§6.17).                                                                                                                                                          |
+| **Alert Rules: Secrets Store**             | **Missing**           | A stale snapshot of the secrets store, on the series of a collector on pve1, and its listener certificate close to its expiry, on the series of its probe job, which the HTTP probe rule extends to (§6.18).                                                                                                                                        |
 | **Restart Policy Migration**               | **Fully Implemented** | All four monitoring backend services run with `restart: unless-stopped`, verified via `docker inspect` after deployment (§8).                                                                                                                                                                                                                       |
 | **HA Pair: Prometheus Replicas**           | **Fully Implemented** | Deployed on hl01 and raspberrypi2; cross-scrapes verified up from both replicas, hl01 seeded from the raspberrypi2 TSDB with history queryable (§3.3).                                                                                                                                                                                              |
 | **HA Pair: Alertmanager Cluster**          | **Fully Implemented** | Gossip cluster healthy over host networking; silence replication both ways and exactly-once Telegram delivery verified (§3.3).                                                                                                                                                                                                                      |
@@ -578,6 +579,22 @@ a dataset with nothing to report yet, fires its rule, so a declared replica is a
 standing warning until its first pull; a dataset that the collector fails to
 read has no series and fires none. The promtool cases cover both sides of each
 threshold and of each gate, and the value 0.
+
+### 6.18 Secrets Store
+
+The [Secrets Management specification](./secrets-management.md#monitoring)
+defines the probe job, `blackbox-http-secrets-store`, and the collector that
+these rules read. `BlackboxHttpProbeFailed` (§6.5) extends to that job.
+
+| Alert                                | Severity | Condition                                                                                 | Duration | Rationale                                                                                                                                                                                  |
+| :----------------------------------- | :------- | :---------------------------------------------------------------------------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OpenBaoSnapshotStale`               | warning  | `time() - openbao_snapshot_newest_timestamp_seconds > 36 * 3600`                          | —        | The store's daily snapshot is half a day late. The unit rules cover a snapshot timer that fails; this rule covers a snapshot that the directory does not hold, whatever the unit reported. |
+| `OpenBaoListenerCertificateExpiring` | warning  | `probe_ssl_earliest_cert_expiry{job="blackbox-http-secrets-store"} - time() < 30 * 86400` | 1 h      | The store's listener certificate expires within 30 days. Every client verifies the store against the committed certificate, so its renewal is a commit that has to land before the expiry. |
+
+The collector writes 0 for an empty directory, which fires the first rule: a
+store without a snapshot is a standing warning. `NodeTextfileStale` covers a
+collector that stopped writing. The promtool cases cover both sides of each
+threshold and the value 0.
 
 ## 7. Alerting Pipeline Health
 
