@@ -337,6 +337,13 @@ reliability risks first, then security exposure, then automation):
       host enables the rsync daemon without `rsync_daemon_modules`, so the loop
       that builds the daemon's templates list never runs in CI, and a defect in
       it only fails on hl01.
+    - Scope the verify plays that always run (2026-12-14): the verify playbooks
+      of `monitoring`, `proxmox-node`, and `update-os-packages` have the
+      `always` tag without the early end that the
+      [Ansible development guide](../guides/development/ansible.md#scenario-playbooks-named-after-a-playbook)
+      asks for, so a test scoped to tags that leave their part out can fail at
+      the verify step. First step: run each test scoped to a tag without
+      `untagged`.
 - Ansible:
     - Read the effective SSH policy after the writes (2026-11-10): the node
       role's lockout assertion reasons about the variables, and `lineinfile`

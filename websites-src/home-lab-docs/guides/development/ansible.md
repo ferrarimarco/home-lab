@@ -572,10 +572,12 @@ which `scripts/run-ansible.sh` selects when they exist: `prepare-<name>.yml`
 when it needs more on the instances than a fresh host has, `converge-<name>.yml`
 when it requires extra variables, which the wrapper sets while importing it, and
 `verify-<name>.yml` for what the three passes cannot assert. Molecule passes
-`ANSIBLE_TEST_TAGS` to the verify playbook as well: a scope without `untagged`
+`ANSIBLE_TEST_TAGS` to the prepare and verify playbooks as well (read in
+`provisioner/ansible_playbook.py` at Molecule 26.9): a scope without `untagged`
 skips an untagged assertion and the step still passes (seen with a scope that
-selected nothing, 2026-11-19). A verify play that must run in a scoped test has
-the `always` tag, and ends early when the scope leaves out what it checks.
+selected nothing, 2026-11-19), and skips the untagged prepare tasks. A verify
+play that must run in a scoped test has the `always` tag, and ends early when
+the scope leaves out what it checks, since what it needs may not be prepared.
 
 - `home-lab-node` has a prepare playbook that applies the bootstrap and
   container engine playbooks first. The node playbook runs on hosts that got
