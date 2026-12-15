@@ -1,6 +1,6 @@
 ---
 # The router runs BusyBox without Python, so every task that touches it uses
-# the raw module. The reads run in check mode too, and the write runs only
+# the raw module. The reads run in check mode too, and the writes run only
 # when a variable differs from its desired value, so a converged router
 # reports no change on a second run.
 - name: Collect the inventory hosts' network interfaces that declare an address
@@ -49,7 +49,9 @@
     # firmware stores (read from the router on 2026-10-23), with the per-client
     # DNS field empty and the entries sorted by address so the rendering is
     # stable across runs.
-    gateway_dhcp_nvram_desired:
+    # The two variables of the gateway's own services follow the DHCP ones, so
+    # their restarts come after the dnsmasq one.
+    gateway_nvram_desired:
       dhcp_start: "{{ gateway_dhcp.pool_start }}"
       dhcp_end: "{{ gateway_dhcp.pool_end }}"
       dhcp_lease: "{{ gateway_dhcp.lease_seconds | string }}"
@@ -58,29 +60,31 @@
       lan_domain: "{{ gateway_dhcp.lan_domain }}"
       dhcp_static_x: "1"
       dhcp_staticlist: "{% for reservation in gateway_dhcp_rendered_reservations | sort(attribute='ipv4_address') %}<{{ reservation.mac_address }}>{{ reservation.ipv4_address }}>>{{ reservation.hostname }}{% endfor %}"
+      enable_samba: "{{ gateway_samba_enabled | bool | ternary('1', '0') }}"
+      sshd_pass: "{{ gateway_ssh_password_login_enabled | bool | ternary('1', '0') }}"
 
 - name: Check that the reservation list fits the configured NVRAM size limit
   ansible.builtin.assert:
     that:
-      - gateway_dhcp_nvram_desired.dhcp_staticlist | length <= gateway_dhcp_staticlist_max_length
+      - gateway_nvram_desired.dhcp_staticlist | length <= gateway_dhcp_staticlist_max_length
     fail_msg: >-
-      The rendered dhcp_staticlist is {{ gateway_dhcp_nvram_desired.dhcp_staticlist | length }}
+      The rendered dhcp_staticlist is {{ gateway_nvram_desired.dhcp_staticlist | length }}
       characters long, above gateway_dhcp_staticlist_max_length
       ({{ gateway_dhcp_staticlist_max_length }}). Raise the limit only after
       verifying that the router reads a value of that size back intact.
 
 - name: Read the current NVRAM variables
   ansible.builtin.raw: >-
-    for variable in {{ gateway_dhcp_nvram_desired.keys() | join(' ') }}; do
+    for variable in {{ gateway_nvram_desired.keys() | join(' ') }}; do
     echo "${variable}=$(nvram get "${variable}")"; done
-  register: gateway_dhcp_nvram_read
+  register: gateway_nvram_read
   changed_when: false
   check_mode: false
 
 - name: Parse the current NVRAM variables
   ansible.builtin.set_fact:
-    gateway_dhcp_nvram_actual: >-
-      {{ dict(gateway_dhcp_nvram_read.stdout_lines
+    gateway_nvram_actual: >-
+      {{ dict(gateway_nvram_read.stdout_lines
         | map('trim')
         | select('match', '^[a-z0-9_]+=')
         | map('regex_search', '^([a-z0-9_]+)=(.*)$', '\1', '\2')) }}
@@ -88,30 +92,86 @@
 - name: Check that every managed variable was read
   ansible.builtin.assert:
     that:
-      - gateway_dhcp_nvram_desired.keys() | difference(gateway_dhcp_nvram_actual.keys()) | length == 0
-    fail_msg: "The router did not return every managed variable: {{ gateway_dhcp_nvram_read.stdout }}"
+      - gateway_nvram_desired.keys() | difference(gateway_nvram_actual.keys()) | length == 0
+    fail_msg: "The router did not return every managed variable: {{ gateway_nvram_read.stdout }}"
 
 - name: Determine the NVRAM variables that differ from their desired value
   ansible.builtin.set_fact:
-    gateway_dhcp_nvram_changes: >-
-      {{ gateway_dhcp_nvram_changes | default([])
-        + ([item] if gateway_dhcp_nvram_actual[item.key] != item.value else []) }}
-  loop: "{{ gateway_dhcp_nvram_desired | dict2items }}"
+    gateway_nvram_changes: >-
+      {{ gateway_nvram_changes | default([])
+        + ([item | combine({'restart_action': gateway_nvram_restart_actions[item.key]
+            | default(gateway_nvram_default_restart_action)})]
+          if gateway_nvram_actual[item.key] != item.value else []) }}
+  loop: "{{ gateway_nvram_desired | dict2items }}"
 
 - name: Report the NVRAM variables to change
   ansible.builtin.debug:
     msg: >-
-      {{ gateway_dhcp_nvram_changes | map(attribute='key')
-        | zip(gateway_dhcp_nvram_changes | map(attribute='key') | map('extract', gateway_dhcp_nvram_actual),
-              gateway_dhcp_nvram_changes | map(attribute='value'))
+      {{ gateway_nvram_changes | map(attribute='key')
+        | zip(gateway_nvram_changes | map(attribute='key') | map('extract', gateway_nvram_actual),
+              gateway_nvram_changes | map(attribute='value'))
         | map('join', ': ') | list }}
-  changed_when: gateway_dhcp_nvram_changes | length > 0
+  changed_when: gateway_nvram_changes | length > 0
 
-# A write commits the variables to flash, so they survive a reboot, and
-# restarts dnsmasq, which re-renders its configuration from them. The restart
-# interrupts DNS and DHCP for a few seconds and keeps the existing leases.
-- name: Write the NVRAM variables that differ, commit them, and restart dnsmasq
+# The firmware's web interface refuses the same change: without an authorized
+# key, a router that refuses passwords lets nobody in over SSH.
+- name: Check that the gateway authorizes a key before its SSH server refuses passwords
+  ansible.builtin.raw: test -n "$(nvram get sshd_authkeys)"
+  changed_when: false
+  check_mode: false
+  when: gateway_nvram_changes | selectattr('key', 'equalto', 'sshd_pass') | selectattr('value', 'equalto', '0') | list | length > 0
+
+# A write commits the variables to flash, so they survive a reboot, and runs
+# the action of each written variable. The dnsmasq restart re-renders its
+# configuration from the variables: it interrupts DNS and DHCP for a few seconds
+# and keeps the existing leases.
+- name: Write the NVRAM variables that differ, commit them, and restart their services
   ansible.builtin.raw: >-
-    {% for change in gateway_dhcp_nvram_changes %}nvram set {{ change.key }}={{ change.value | quote }} && {% endfor %}nvram commit && service restart_dnsmasq
+    {% for change in gateway_nvram_writes %}nvram set {{ change.key }}={{ change.value | quote }} && {% endfor %}nvram commit{% for action in gateway_nvram_writes | map(attribute='restart_action') | unique %} && service {{ action }}{% endfor %}
   changed_when: true
-  when: gateway_dhcp_nvram_changes | length > 0
+  when: gateway_nvram_writes | length > 0
+  vars:
+    gateway_nvram_writes: "{{ gateway_nvram_changes | rejectattr('restart_action', 'equalto', gateway_nvram_ssh_restart_action) | list }}"
+
+# The firmware queues the action, and its restart of the SSH server ends every
+# session with it, this one included: the command runs last, and a connection
+# lost to the restart is not an error. The read that follows shows that the
+# variables were written, not that the server restarted.
+- name: Write the NVRAM variables of the SSH server, commit them, and restart it
+  ansible.builtin.raw: >-
+    {% for change in gateway_nvram_writes %}nvram set {{ change.key }}={{ change.value | quote }} && {% endfor %}nvram commit && service {{ gateway_nvram_ssh_restart_action }}
+  changed_when: true
+  ignore_unreachable: true
+  when: gateway_nvram_writes | length > 0
+  vars:
+    gateway_nvram_writes: "{{ gateway_nvram_changes | selectattr('restart_action', 'equalto', gateway_nvram_ssh_restart_action) | list }}"
+
+- name: Wait for the SSH server to listen again
+  ansible.builtin.pause:
+    seconds: 5
+  when:
+    - not ansible_check_mode
+    - gateway_nvram_changes | selectattr('restart_action', 'equalto', gateway_nvram_ssh_restart_action) | list | length > 0
+
+- name: Read the written NVRAM variables back
+  ansible.builtin.raw: >-
+    for variable in {{ gateway_nvram_changes | map(attribute='key') | join(' ') }}; do
+    echo "${variable}=$(nvram get "${variable}")"; done
+  register: gateway_nvram_read_back
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - gateway_nvram_changes | length > 0
+
+- name: Check that the gateway holds every written value
+  ansible.builtin.assert:
+    that:
+      - (item.key ~ '=' ~ item.value) in (gateway_nvram_read_back.stdout_lines | map('trim'))
+    fail_msg: "The gateway does not hold {{ item.key }}={{ item.value }}: {{ gateway_nvram_read_back.stdout }}"
+    quiet: true
+  loop: "{{ gateway_nvram_changes }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - not ansible_check_mode
+    - gateway_nvram_changes | length > 0

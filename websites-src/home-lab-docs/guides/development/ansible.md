@@ -219,6 +219,11 @@ rendered only while `dhcp_static_x` is 1). Directives with no NVRAM variable (a
 CNAME, a per-zone forward, `dhcp-boot`) are out of reach and belong to the lab
 resolver.
 
+The role converges two services of the router itself the same way, both off
+unless the inventory turns them on, as the role's defaults describe: whether SSH
+accepts a password (`sshd_pass`) and the Samba service that shares a USB disk
+(`enable_samba`).
+
 The playbook, `gateway-dnsmasq.yaml`, is not chained into `main.yaml` and the
 router is not in the static inventory: it runs BusyBox without Python, so the
 fact gathering of every other play would fail on it. The first play registers it
@@ -233,14 +238,16 @@ connection and address are the router's unless the inventory sets
 inventory does, pointing them at the test instance. The scenario's
 `prepare-gateway-dnsmasq.yml` gives that instance the administration user and
 two scripts in place of the firmware's `nvram` and `service` commands (one file
-per variable; any `service` call other than the dnsmasq restart fails). The
-three passes show that the role reads back what it wrote and that a second run
-changes nothing, which a wrong rendering would pass too, so the scenario's
-`verify-gateway-dnsmasq.yml` compares what the stand-in holds with literal
-values written by hand from the test inventory (the reservations sorted by
-address, every MAC in uppercase). The test does not cover the router's shell or
-the size limit of a real NVRAM variable, for which the check run against the
-router stays the test.
+per variable; the `service` one records its calls and fails on an action the
+role does not use). The three passes show that the role reads back what it wrote
+and that a second run changes nothing, which a wrong rendering would pass too,
+so the scenario's `verify-gateway-dnsmasq.yml` compares what the stand-in holds
+with literal values written by hand from the test inventory (the reservations
+sorted by address, every MAC in uppercase), and the recorded service calls with
+the expected ones in their order. The test does not cover the router's shell,
+the size limit of a real NVRAM variable, or what a service action does on the
+router, for which the check run against the router and a read of the running
+service stay the test.
 
 The router's shell is BusyBox (1.24.1 on the current firmware;
 `busybox | head -1` prints the version): `/bin/sh` is the shell while the `sh`
@@ -254,10 +261,18 @@ does.
 The role follows the read-then-act pattern: it reads every managed variable in
 one short `nvram get` loop (long batched commands have crashed the router's
 shell), compares each with its desired value, prints the differences, and writes
-only the differing variables, in one command that also commits them to flash and
-restarts dnsmasq. In check mode the read still runs, the report task reports the
-predicted changes as `changed`, and the write is skipped (`raw` does not support
-check mode). A converged router reports no change.
+only the differing variables, with a commit to flash and the service action that
+the role's `vars` pair with each. On the 3.0.0.4.388 firmware, `restart_samba`
+restarts dnsmasq as well, and `restart_sshd` ends every SSH session with the
+router, those of the units that log in from raspberrypi2 included. The SSH
+variable is therefore written last, after a check that the router authorizes a
+key, and a connection lost to the restart is not an error. The role then reads
+the written variables back, which fails the run when one does not hold its
+value, and shows nothing about the running service: after a change of the SSH
+variable, read `ps w | grep '[d]ropbear'` on the router, where the `-s` flag is
+what refuses passwords. In check mode the reads still run, the report task
+reports the predicted changes as `changed`, and the writes are skipped (`raw`
+does not support check mode). A converged router reports no change.
 
 The desired values come from the inventory: `gateway_dhcp` carries the service
 settings, and the reservations are the union of every `network_interfaces` entry

@@ -1,0 +1,8 @@
+---
+# The service action that applies each NVRAM variable. A variable without an
+# entry is a DHCP one, which dnsmasq reads when it starts.
+gateway_nvram_default_restart_action: restart_dnsmasq
+gateway_nvram_restart_actions:
+  enable_samba: restart_samba
+  sshd_pass: "{{ gateway_nvram_ssh_restart_action }}"
+gateway_nvram_ssh_restart_action: restart_sshd

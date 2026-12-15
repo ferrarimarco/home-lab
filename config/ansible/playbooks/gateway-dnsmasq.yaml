@@ -20,7 +20,7 @@
         ansible_user: "{{ asuswrt_administrator_username }}"
       changed_when: false
 
-- name: Configure the gateway's DHCP service
+- name: Configure the gateway's DHCP service and its own services
   hosts: gateways
   gather_facts: false
   roles:

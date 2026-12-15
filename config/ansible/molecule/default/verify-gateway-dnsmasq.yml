@@ -5,7 +5,10 @@
 # test inventory: the pool, the lease, and the domain of gateway_dhcp, and the
 # reservations of both instances and of the declared device, sorted by address,
 # with every MAC in uppercase. The two DNS variables are not in the list: the
-# inventory hands out no resolver, so the role leaves them unset.
+# inventory hands out no resolver, so the role leaves them unset. The two
+# service variables are off, as the role's defaults are, and the stand-in for
+# the service command recorded one call per action of the converge, the SSH
+# one last, and none of the idempotence pass.
 - name: Check what the gateway role wrote to the stand-in
   hosts: instance
   gather_facts: false
@@ -17,6 +20,12 @@
       lan_domain: "edge.lab.ferrari.how"
       dhcp_static_x: "1"
       dhcp_staticlist: "<12:34:56:78:90:AB>10.0.0.2>>instance<12:34:56:78:90:AC>10.0.0.3>>proxmox<12:34:56:78:90:AD>10.0.0.4>>camera"
+      enable_samba: "0"
+      sshd_pass: "0"
+    gateway_expected_service_calls:
+      - restart_dnsmasq
+      - restart_samba
+      - restart_sshd
   tasks:
     - name: Read the variables the role manages
       ansible.builtin.slurp:
@@ -34,3 +43,15 @@
       loop: "{{ gateway_nvram_files.results }}"
       loop_control:
         label: "{{ item.item }}"
+
+    - name: Read the service calls the role made
+      ansible.builtin.slurp:
+        src: /var/lib/gateway-service/calls
+      become: true
+      register: gateway_service_calls
+
+    - name: Check the service calls and their order
+      ansible.builtin.assert:
+        that:
+          - (gateway_service_calls.content | b64decode).splitlines() == gateway_expected_service_calls
+        fail_msg: "The role called: {{ (gateway_service_calls.content | b64decode).splitlines() }}"

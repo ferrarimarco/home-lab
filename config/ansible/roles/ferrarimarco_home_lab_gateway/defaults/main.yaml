@@ -20,3 +20,10 @@ gateway_dhcp_reservations: []
 # the limit is found deliberately, by raising this value and reading the
 # variable back, rather than by a silently truncated write.
 gateway_dhcp_staticlist_max_length: 2048
+# The gateway's own services, each off unless the inventory turns it on:
+#   gateway_samba_enabled: the Samba service that shares a USB disk
+#     (enable_samba)
+#   gateway_ssh_password_login_enabled: whether SSH accepts a password
+#     (sshd_pass); the keys the router authorizes log in either way
+gateway_samba_enabled: false
+gateway_ssh_password_login_enabled: false

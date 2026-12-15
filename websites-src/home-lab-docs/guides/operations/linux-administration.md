@@ -9,8 +9,8 @@ resolve from the control machine. Log in as `root` on the Proxmox nodes, as
 of the `common` Nix role on the NixOS hosts. hl01 has no Zsh: wrap a multi-step
 remote command in `bash -ec '...'`.
 
-The gateway router accepts the lab key too, on a port and as a user that are
-vault values (`vault_asuswrt_administration_ssh_port` and
+The gateway router accepts the lab key too, and no password, on a port and as a
+user that are vault values (`vault_asuswrt_administration_ssh_port` and
 `vault_asuswrt_administrator_username`): take them from a playbook log or a
 rendered unit, and keep them out of replies and committed files. Prefer the
 `gateway-dnsmasq.yaml` playbook, which the
@@ -23,12 +23,13 @@ agent holds and the lab key is authorized there.
 Failed logins trip the router's login protection: a `DROP` rule for the source
 address appears in the `PTCSRVLAN` chain and that host's connections time out
 instead of being refused, while `dropbear` logs the attempts in
-`/tmp/syslog.log` ("Bad password attempt" when the offered key is rejected and
-the client falls back to a password). Read the chain from a host that is not
-blocked (`iptables -S PTCSRVLAN`) or the router's web interface; fix what the
-blocked host offers first (its key on the router's authorized keys), since a
-retry with the bad key re-arms the block, which was observed to expire about
-hourly on its own.
+`/tmp/syslog.log`. The block was seen with a client that fell back to a password
+after its key was rejected ("Bad password attempt"); a login that offers no
+method the router accepts logs nothing and adds no rule (3.0.0.4.388 firmware).
+Read the chain from a host that is not blocked (`iptables -S PTCSRVLAN`) or the
+router's web interface; fix what the blocked host offers first (its key on the
+router's authorized keys), since a retry with the bad key re-arms the block,
+which was observed to expire about hourly on its own.
 
 A first connection to a host from a machine fails under `BatchMode=yes` with
 "Host key verification failed", the line a changed key's output also ends with.

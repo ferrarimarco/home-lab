@@ -13,13 +13,25 @@
         name: "{{ asuswrt_administrator_username }}"
       become: true
 
-    - name: Create the directory that stands in for the NVRAM
+    - name: Create the directories that stand in for the NVRAM and record the service calls
       ansible.builtin.file:
-        path: /var/lib/gateway-nvram
+        path: "{{ item }}"
         state: directory
         owner: "{{ asuswrt_administrator_username }}"
         group: "{{ asuswrt_administrator_username }}"
         mode: "0755"
+      become: true
+      loop:
+        - /var/lib/gateway-nvram
+        - /var/lib/gateway-service
+
+    - name: Authorize a key, as the gateway role requires before SSH refuses passwords
+      ansible.builtin.copy:
+        content: "ssh-ed25519 placeholder\n"
+        dest: /var/lib/gateway-nvram/sshd_authkeys
+        owner: "{{ asuswrt_administrator_username }}"
+        group: "{{ asuswrt_administrator_username }}"
+        mode: "0644"
       become: true
 
     - name: Install the stand-ins for the gateway's commands
