@@ -25,3 +25,6 @@ scan:
   skip-files:
     - "**/.github-personal-access-token"
     - super-linter.log
+# The limit covers the download of the vulnerability database too, which can
+# take longer than the default of five minutes on its own
+timeout: 15m0s
