@@ -357,7 +357,6 @@ os_users:
   - append: true
     name: "{{ ansible_user }}"
     groups: "{{ default_user_groups }}"
-    generate_ssh_keypair: true
 prometheus_node_exporter_port: 9100
 samba_service_name: "smbd"
 sense_hat_exporter_configuration_directories:
