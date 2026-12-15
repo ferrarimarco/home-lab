@@ -107,8 +107,7 @@ workstation, since nothing in the server's own start may depend on the server.
 The server therefore starts unattended, at the [cost](#exposure) of a key beside
 the data. OpenBao's documentation recommends this seal only where another source
 of trust holds the key, and the lab has none. A key carries an identifier. It is
-rotated by declaring the old one as the previous key and restarting the server,
-and a snapshot opens with the key in use when it was taken.
+rotated by declaring the old one as the previous key and restarting the server.
 
 ### Storage, listener, and restarts
 
@@ -310,9 +309,8 @@ from stopping the lab:
 What rebuilds the store, all of it in a gitignored directory of the main
 checkout, `config/openbao/`, which a run from a worktree reads there:
 
-- The seal key and every earlier one, each named after its identifier: the
-  backup of the set keeps every snapshot, and a snapshot opens with the key of
-  its time.
+- The seal key and every earlier one, each named after its identifier, since the
+  backup of the set keeps every snapshot.
 - The operator's key pair.
 - The newest snapshot that passed its [verification](#backup).
 
