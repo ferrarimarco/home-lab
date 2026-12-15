@@ -111,8 +111,10 @@ never from the host.
   the variable name and the vault edit mode of `scripts/run-ansible.sh`, and
   verify that a variable exists by listing key names through its view mode, as
   the operational scripts guide describes.
-- **Check-mode logs embed rendered secrets:** keep them in the session
-  scratchpad and mask the values when quoting.
+- **Check-mode logs embed rendered secrets:** keep them in a directory that only
+  the user reads and mask the values when quoting; a reboot or a cleanup can
+  empty the session scratchpad, so a log that a later review needs goes
+  elsewhere.
 
 ## Operating on Deployed Hosts
 
