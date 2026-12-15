@@ -109,5 +109,6 @@ headings, no numbered headings). These rules are specific to this site:
 - Format file references as Markdown links with relative paths (for example
   `[README.md](./README.md)`), so that they are navigable from the site.
 - Do not put private or personal identifiers (people's names, personal directory
-  or share names) in committed documentation; describe them neutrally (for
-  example "a personal data directory").
+  or share names), or the kinds of media the library holds, in committed
+  documentation; describe them neutrally (for example "a personal data
+  directory", "the kept media").
