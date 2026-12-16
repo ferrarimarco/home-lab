@@ -16,7 +16,28 @@
   ansible.builtin.include_tasks:
     file: validate.yaml
 
+# On every node, since a node whose last entry was deleted is in no entry
+- name: Retire a node that is no longer a source
+  ansible.builtin.include_tasks:
+    file: retire-source.yaml
+  when: zfs_replication_source_entries | length == 0
+
 - name: Configure sanoid
   ansible.builtin.include_tasks:
     file: sanoid.yaml
-  when: inventory_hostname in (zfs_replication_entries | map(attribute='source_host') | list) + (zfs_replication_entries | map(attribute='pulling_host') | list)
+  when: zfs_replication_node_entries | length > 0
+
+- name: Configure the replication account
+  ansible.builtin.include_tasks:
+    file: account.yaml
+  when: zfs_replication_node_entries | length > 0
+
+- name: Allow the login of the pulling node
+  ansible.builtin.include_tasks:
+    file: allow-login.yaml
+  when: zfs_replication_source_entries | length > 0
+
+- name: Configure the access of the pulling node to its sources
+  ansible.builtin.include_tasks:
+    file: access-sources.yaml
+  when: zfs_replication_replica_entries | length > 0

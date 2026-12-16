@@ -1,0 +1,115 @@
+---
+- name: Create the group of the replication account
+  ansible.builtin.group:
+    name: "{{ zfs_replication_user }}"
+    gid: "{{ zfs_replication_user_id }}"
+    system: true
+  become: true
+
+# syncoid runs its commands on the source through the account's shell. With no
+# password set, the account logs in with its key alone.
+- name: Create the replication account
+  ansible.builtin.user:
+    name: "{{ zfs_replication_user }}"
+    uid: "{{ zfs_replication_user_id }}"
+    group: "{{ zfs_replication_user }}"
+    comment: ZFS replication
+    home: "{{ zfs_replication_user_home_path }}"
+    create_home: false
+    shell: /bin/bash
+    system: true
+  become: true
+
+# Every run works in this directory as root, so root owns it: the account
+# could otherwise leave a symbolic link there, and a run would give it the
+# file that the link points to
+- name: Create the home directory of the replication account
+  ansible.builtin.file:
+    path: "{{ zfs_replication_user_home_path }}"
+    state: directory
+    owner: root
+    group: "{{ zfs_replication_user }}"
+    mode: "0750"
+    follow: false
+  become: true
+
+- name: Read the ZFS permissions of the datasets
+  ansible.builtin.command:
+    argv: ["zfs", "allow", "{{ item.0 }}"]
+  register: zfs_replication_permissions_actual
+  changed_when: false
+  check_mode: false
+  # In check mode a container that the disks role would have created does not
+  # exist yet
+  failed_when:
+    - zfs_replication_permissions_actual.rc != 0
+    - not ansible_check_mode
+  become: true
+  loop: "{{ zfs_replication_delegations }}"
+  loop_control:
+    label: "{{ item.0 }}"
+
+# The facts outlive the role in a run
+- name: Start the list of ZFS permissions to set
+  ansible.builtin.set_fact:
+    zfs_replication_permissions_to_set: []
+
+# zfs allow also prints what the parents of a dataset grant, each under a
+# header of its own, and adds to what an account already has: an account with
+# anything else than the declared permissions loses them all first. Dashes fill
+# the header of a dataset, and a long name leaves room for none.
+- name: Compare the ZFS permissions of the account with the declared ones
+  ansible.builtin.set_fact:
+    zfs_replication_permissions_to_set: "{{ zfs_replication_permissions_to_set + [{'dataset': item.item.0, 'declared': item.item.1, 'actual': account_lines}] }}"
+  vars:
+    dataset_section: "{{ item.stdout.split('---- Permissions on ') | select('match', (item.item.0 | regex_escape) ~ ' -*\\n') | first | default('') }}"
+    descendents_section: "{{ dataset_section.split('Local+Descendent permissions:')[1:] | join('') }}"
+    account_lines: "{{ dataset_section.splitlines() | map('trim') | select('match', 'user ' ~ zfs_replication_user ~ ' ') | list }}"
+    declared_line: "user {{ zfs_replication_user }} {{ item.item.1 }}"
+  when: account_lines != [declared_line] or declared_line not in descendents_section.splitlines() | map('trim') | list
+  loop: "{{ zfs_replication_permissions_actual.results }}"
+  loop_control:
+    label: "{{ item.item.0 }}"
+
+# A check run skips the commands below without a word: this is the prediction
+- name: Report the ZFS permissions to set
+  ansible.builtin.debug:
+    msg: "{{ item.dataset }}: {{ item.actual | default(['nothing'], true) | join('; ') }} becomes user {{ zfs_replication_user }} {{ item.declared }}"
+  changed_when: true
+  loop: "{{ zfs_replication_permissions_to_set }}"
+  loop_control:
+    label: "{{ item.dataset }}"
+
+- name: Remove the ZFS permissions that differ from the declared ones
+  ansible.builtin.command:
+    argv:
+      [
+        "zfs",
+        "unallow",
+        "-u",
+        "{{ zfs_replication_user }}",
+        "{{ item.dataset }}",
+      ]
+  changed_when: true
+  become: true
+  when: item.actual | length > 0
+  loop: "{{ zfs_replication_permissions_to_set }}"
+  loop_control:
+    label: "{{ item.dataset }}"
+
+- name: Delegate the declared ZFS permissions
+  ansible.builtin.command:
+    argv:
+      [
+        "zfs",
+        "allow",
+        "-u",
+        "{{ zfs_replication_user }}",
+        "{{ item.declared }}",
+        "{{ item.dataset }}",
+      ]
+  changed_when: true
+  become: true
+  loop: "{{ zfs_replication_permissions_to_set }}"
+  loop_control:
+    label: "{{ item.dataset }}"

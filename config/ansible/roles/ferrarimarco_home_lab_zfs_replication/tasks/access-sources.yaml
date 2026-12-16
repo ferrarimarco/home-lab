@@ -1,0 +1,105 @@
+---
+# Root owns it, as it owns the home directory of the account
+- name: Create the directory of the replication keys
+  ansible.builtin.file:
+    path: "{{ zfs_replication_keys_directory_path }}"
+    state: directory
+    owner: root
+    group: "{{ zfs_replication_user }}"
+    mode: "0750"
+    follow: false
+  become: true
+
+- name: Generate the key pair of the replication account
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -q
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -C
+      - "{{ zfs_replication_user }}@{{ inventory_hostname }}"
+      - -f
+      - "{{ zfs_replication_private_key_path }}"
+    creates: "{{ zfs_replication_private_key_path }}"
+  become: true
+
+# The tasks on the key depend on it: a first check run only predicts it
+- name: Look for the key pair of the replication account
+  ansible.builtin.stat:
+    path: "{{ zfs_replication_private_key_path }}"
+  register: zfs_replication_private_key_actual
+  become: true
+
+# The account reads the public key and root owns it: what that file holds is
+# authorized on the sources
+- name: Set the owners of the key pair
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: "{{ item.owner }}"
+    group: "{{ zfs_replication_user }}"
+    mode: "{{ item.mode }}"
+    follow: false
+  become: true
+  when: zfs_replication_private_key_actual.stat.exists
+  loop:
+    - path: "{{ zfs_replication_private_key_path }}"
+      owner: "{{ zfs_replication_user }}"
+      mode: "0600"
+    - path: "{{ zfs_replication_private_key_path }}.pub"
+      owner: root
+      mode: "0644"
+
+- name: Read the public key of the replication account
+  ansible.builtin.slurp:
+    src: "{{ zfs_replication_private_key_path }}.pub"
+  register: zfs_replication_public_key
+  become: true
+  when: zfs_replication_private_key_actual.stat.exists
+
+- name: Report the authorization of a key that does not exist yet
+  ansible.builtin.debug:
+    msg: "{{ item }} will authorize the new key for {{ zfs_replication_user }}, in place of any other"
+  changed_when: true
+  when: not zfs_replication_private_key_actual.stat.exists
+  loop: "{{ zfs_replication_replica_entries | map(attribute='source_host') | unique | list }}"
+
+# The whole file, so that no other key stays authorized, and one key from the
+# public key file, since the options cover one line. Root owns the result: the
+# account cannot drop the options of its key.
+- name: Authorize the key alone on each source
+  ansible.builtin.copy:
+    content: |
+      restrict,from="{{ own_address }}" {{ (zfs_replication_public_key.content | b64decode).split()[:2] | join(' ') }} {{ zfs_replication_user }}@{{ inventory_hostname }}
+    dest: "{{ zfs_replication_user_home_path }}/.ssh/authorized_keys"
+    owner: root
+    group: "{{ zfs_replication_user }}"
+    mode: "0640"
+  become: true
+  delegate_to: "{{ item }}"
+  vars:
+    own_address: "{{ hostvars[inventory_hostname].network_interfaces | selectattr('interface_name', 'defined') | selectattr('ipv4_address', 'defined') | map(attribute='ipv4_address') | first }}"
+  when: zfs_replication_private_key_actual.stat.exists
+  loop: "{{ zfs_replication_replica_entries | map(attribute='source_host') | unique | list }}"
+
+# Read over Ansible's own connection, never scanned from the pulling node
+- name: Read the host key of each source
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  register: zfs_replication_source_host_keys
+  delegate_to: "{{ item }}"
+  loop: "{{ zfs_replication_replica_entries | map(attribute='source_host') | unique | sort }}"
+
+- name: Record the host keys of the sources
+  ansible.builtin.copy:
+    content: |
+      {% for source in zfs_replication_source_host_keys.results %}
+      {{ source.item }} {{ (source.content | b64decode).split()[:2] | join(' ') }}
+      {% endfor %}
+    dest: "{{ zfs_replication_known_hosts_path }}"
+    owner: root
+    group: "{{ zfs_replication_user }}"
+    mode: "0640"
+  become: true

@@ -6,7 +6,7 @@
 | :--------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dataset properties** | **Fully Implemented** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
 | **Source snapshots**   | **Fully Implemented** | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
-| **Pull access**        | **Missing**           | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
+| **Pull access**        | **Fully Implemented** | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
 | **Pull job**           | **Missing**           | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
 | **Replica retention**  | **Missing**           | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
 | **Monitoring**         | **Missing**           | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
@@ -62,9 +62,12 @@ the main playbook imports after the disk setup. A source dataset has one entry
 in the whole inventory, and the role fails on a second: the source retention and
 the content age of [monitoring](#monitoring) assume one pulling node per
 dataset. A source node has one pulling node, and the role fails on a second: the
-account authorizes one key. The role also fails on a source dataset that does
-not exist: sanoid 2.2.0 exits 0 then, and [monitoring](#monitoring) has no
-series for it.
+account authorizes one key. No node is both a source and a pulling node, and the
+role fails on one that is: both sides use the same account, so a login from its
+pulling node could read the node's own private key and go on to its sources. The
+key outlives its entry, so the operator removes it before a node that pulled
+becomes a source. The role also fails on a source dataset that does not exist:
+sanoid 2.2.0 exits 0 then, and [monitoring](#monitoring) has no series for it.
 
 Each node's own run converges what the inventory alone determines, read from the
 `zfs_replicas` of every host: on both sides, the account and its delegation; as
@@ -73,8 +76,10 @@ replicas, and the pull units; as a source, the sanoid sections of the datasets
 it sources and the allowed login. The source side therefore converges while the
 pulling node is off. Two things need both nodes, and the pulling node's run does
 them by delegation: it authorizes its public key on the source, in place of any
-key it held before, and reads the source's host key. The first application runs
-the source node, then the pulling node.
+key it held before, and reads the source's host key. With the source
+unreachable, the pulling node's run fails there, and Ansible leaves that node
+out of the later plays of a full run. The first application runs the source
+node, then the pulling node.
 
 An `absent` entry stops the replication: its units, its sanoid sections, and its
 series go, and so does the allowed login once no entry names the source. The
@@ -140,8 +145,15 @@ monthly snapshots.
   password, and no sudo. Its UID is fixed in the role, so that the account of a
   reinstalled node keeps the delegations its pools hold. sanoid, as root, takes
   and prunes the snapshots on both nodes, so the account can remove nothing.
+- **Its files.** Root owns the account's home directory, its authorized keys,
+  its public key, and the directory of its key pair, and the account reads them.
+  Every run works there as root: in a directory of its own, the account could
+  leave a symbolic link, and the run would give it the file that the link points
+  to.
 - **Its ZFS rights.** On the source, `send` and `bookmark`, delegated on each
-  replicated dataset. On the pulling node, `receive:append`, `create`, and
+  replicated dataset and its descendents: ZFS checks a snapshot against what the
+  descendents grant, and an account with `send` on the dataset alone sends
+  nothing (OpenZFS 2.4.4). On the pulling node, `receive:append`, `create`, and
   `mount`, delegated on the replica container: `receive:append` is the receive
   that cannot be forced over what a replica holds, and both it and `create`
   require `mount` (OpenZFS 2.4.4 manual). With these the account receives into
@@ -155,13 +167,14 @@ monthly snapshots.
 - **sshd.** The nodes allow root alone, in the main configuration file, which
   the node role owns. On the source, the role adds a file of its own to sshd's
   configuration directory, which allows the account from the pulling node's
-  address, derived from that node's `network_interfaces`: sshd 10.0p2 adds up
-  the allowed users of the files it reads. The file also names the user the run
-  logs in as, so that it can never narrow the policy to the account.
-- **The key.** The pulling node generates an Ed25519 key pair in a directory
-  that belongs to the account, apart from root's key, which Proxmox manages. The
-  private key never leaves the node. On the source that key alone is authorized
-  for the account, with the `restrict` option and the pulling node's address.
+  address, derived from the one entry of that node's `network_interfaces` with
+  both an interface name and an address: sshd 10.0p2 adds up the allowed users
+  of the files it reads. The file also names the user the run logs in as, so
+  that it can never narrow the policy to the account.
+- **The key.** The pulling node generates an Ed25519 key pair for the account,
+  apart from root's key, which Proxmox manages. The private key never leaves the
+  node. On the source that key alone is authorized for the account, with the
+  `restrict` option and the pulling node's address.
 - **The host key.** A known hosts file beside the key holds the source's host
   key under its inventory name, read from the source over Ansible's own
   connection, never scanned from the pulling node. Host key checking stays on.
@@ -307,28 +320,5 @@ The design rests on these. The rollout takes the rows of the
 [status table](#implementation-status) in order, the first pull with the Pull
 job row, and verifies each assumption before the row that depends on it:
 
-- A non-root account with `send` and `bookmark` delegated can send (a full
-  stream, an increment from a bookmark, a resumed one) and bookmark on OpenZFS
-  2.4.4, and syncoid needs nothing more on the source.
-- An account with `receive:append`, `create`, and `mount` delegated on a
-  container with `canmount=off` and `readonly=on` receives into its children (a
-  first stream, an increment into a mounted replica, a resumed one), and syncoid
-  needs nothing more on the pulling node. A replica that root then mounts is
-  read-only.
-- That account cannot force a receive, roll a replica back, destroy or snapshot
-  a dataset, or set a property.
-- An incremental receive without a rollback is refused when the replica changed
-  since the base, as it did when it holds a later pulled snapshot, and accepted
-  when all it holds since is a snapshot taken by hand; syncoid 2.2.0 then pulls
-  as usual.
-- A bookmark reports the creation time of its snapshot.
-- A delegation follows the UID: an account recreated with the same UID holds it.
-- After a first pull that was interrupted and whose source snapshot is gone, the
-  next run seeds the replica again without the operator: syncoid 2.2.0 reports
-  the lost snapshot in a line the run can act on, and root's discard lets the
-  second attempt start over.
-- sshd accepts an allowed user limited to an address, from a file of its
-  configuration directory beside the main file's own list, and the `restrict`
-  key option does not stop syncoid's shared connection.
 - pve2 runs an OpenZFS release, and `tank-hdd` has the pool features, that
   receive what pve1 sends, resumable streams included.

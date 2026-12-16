@@ -1,11 +1,34 @@
 ---
 zfs_replication_sanoid_configuration_directory_path: /etc/sanoid
 zfs_replication_sanoid_configuration_file_path: "{{ zfs_replication_sanoid_configuration_directory_path }}/sanoid.conf"
+zfs_replication_sshd_configuration_file_path: /etc/ssh/sshd_config.d/zfs-replication.conf
+
+# The delegations of a pool name the account by its UID, so a reinstalled node
+# gives them back to the account only when it has the same one
+zfs_replication_user: zfs-pull
+zfs_replication_user_id: 600
+zfs_replication_user_home_path: /var/lib/zfs-pull
+
+# On a pulling node: the account's key pair, and the host keys of its sources
+zfs_replication_keys_directory_path: /etc/zfs-replication
+zfs_replication_private_key_path: "{{ zfs_replication_keys_directory_path }}/id_ed25519"
+zfs_replication_known_hosts_path: "{{ zfs_replication_keys_directory_path }}/known_hosts"
 
 # An entry is present unless it says otherwise
 zfs_replication_present_entries: >-
   {{ (zfs_replication_entries | selectattr('state', 'undefined') | list)
   + (zfs_replication_entries | selectattr('state', 'defined') | selectattr('state', 'equalto', 'present') | list) }}
 
-# The present entries whose source dataset is on this node
+# The present entries whose source dataset is on this node, those whose
+# replica is, and both
 zfs_replication_source_entries: "{{ zfs_replication_present_entries | selectattr('source_host', 'equalto', inventory_hostname) | list }}"
+zfs_replication_replica_entries: "{{ zfs_replication_present_entries | selectattr('pulling_host', 'equalto', inventory_hostname) | list }}"
+zfs_replication_node_entries: "{{ zfs_replication_source_entries + zfs_replication_replica_entries }}"
+
+# What the account may do on each dataset, as zfs allow prints it: sorted,
+# with commas. ZFS applies to a snapshot only what is granted on the
+# descendents of its dataset, so a grant on the dataset alone lets the account
+# send nothing.
+zfs_replication_source_delegations: "{{ zfs_replication_source_entries | map(attribute='source_dataset') | unique | product(['bookmark,send']) | list }}"
+zfs_replication_container_delegations: "{{ zfs_replication_replica_entries | map(attribute='replica_dataset') | map('regex_replace', '/[^/]+$', '') | unique | product(['create,mount,receive:append']) | list }}"
+zfs_replication_delegations: "{{ zfs_replication_source_delegations + zfs_replication_container_delegations }}"

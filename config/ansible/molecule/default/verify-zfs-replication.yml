@@ -1,14 +1,27 @@
 ---
-# What the passes before this one cannot show: the sanoid configuration the
-# role rendered, compared with literal values, the entries it rejects, and
-# what it removes when the last entry of a source is retired. Molecule passes
-# the test's tag scope to this playbook, and a scope without untagged would
-# skip every assertion: the play has the always tag.
+# What the passes before this one cannot show: the sanoid configuration and
+# the access the role set up, compared with literal values, the entries it
+# rejects, and what it removes when the last entry of a source is retired.
+# Molecule passes the test's tag scope to this playbook, and a scope without
+# untagged would skip every assertion: the play has the always tag.
 - name: Check the ZFS replication role
   hosts: home_lab_proxmox_nodes
   gather_facts: false
   tags:
     - always
+  vars:
+    zfs_replication_test_entry:
+      pulling_host: proxmox
+      source_host: instance
+      source_dataset: tank-test/media
+      replica_dataset: tank-test/replicas/instance-tank-test-media
+      source_snapshots_to_keep: 2
+      replica_snapshots_to_keep: 7
+    # The role removes the first two with the last entry of a source
+    zfs_replication_test_source_files:
+      - /etc/sanoid/sanoid.conf
+      - /etc/ssh/sshd_config.d/zfs-replication.conf
+      - /var/lib/zfs-pull/.ssh/authorized_keys
   tasks:
     - name: Leave the checks to the runs that include the replication role
       ansible.builtin.meta: end_play
@@ -52,8 +65,170 @@
         zfs_replication_test_settings: "{{ (zfs_replication_test_configuration_content.content | b64decode).splitlines() | reject('match', '^(#.*)?$') | list }}"
       when: inventory_hostname == 'instance'
 
-    # A second pulling node for the last rejected case, with a container of its
-    # own, so that the case passes the checks before the one it is for
+    - name: Read the replication account
+      ansible.builtin.command: getent passwd zfs-pull
+      register: zfs_replication_test_account
+      changed_when: false
+
+    - name: Read the ZFS permissions
+      ansible.builtin.command: "zfs allow {{ {'instance': 'tank-test/media', 'proxmox': 'tank-test/replicas'}[inventory_hostname] }}"
+      register: zfs_replication_test_permissions
+      changed_when: false
+      become: true
+
+    - name: Check the replication account and its ZFS permissions
+      ansible.builtin.assert:
+        that:
+          - zfs_replication_test_account.stdout == 'zfs-pull:x:600:600:ZFS replication:/var/lib/zfs-pull:/bin/bash'
+          - zfs_replication_test_permissions.stdout_lines | map('trim') | list == zfs_replication_test_expected_permissions[inventory_hostname]
+      vars:
+        zfs_replication_test_expected_permissions:
+          instance:
+            - "---- Permissions on tank-test/media ----------------------------------"
+            - "Local+Descendent permissions:"
+            - user zfs-pull bookmark,send
+          proxmox:
+            - "---- Permissions on tank-test/replicas -------------------------------"
+            - "Local+Descendent permissions:"
+            - user zfs-pull create,mount,receive:append
+
+    - name: Read the owners and the modes of the files of the access
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      become: true
+      register: zfs_replication_test_files
+      loop:
+        - /etc/ssh/sshd_config.d/zfs-replication.conf
+        - /var/lib/zfs-pull
+        - /var/lib/zfs-pull/.ssh
+        - /var/lib/zfs-pull/.ssh/authorized_keys
+        - /etc/zfs-replication
+        - /etc/zfs-replication/id_ed25519
+        - /etc/zfs-replication/id_ed25519.pub
+        - /etc/zfs-replication/known_hosts
+
+    - name: Check the owners and the modes of the files of the access
+      ansible.builtin.assert:
+        that: zfs_replication_test_found == zfs_replication_test_expected_files[inventory_hostname]
+      vars:
+        zfs_replication_test_stats: "{{ zfs_replication_test_files.results | map(attribute='stat') | selectattr('exists') | list }}"
+        zfs_replication_test_found: >-
+          {{ zfs_replication_test_stats | map(attribute='path')
+          | zip(zfs_replication_test_stats | map(attribute='pw_name'), zfs_replication_test_stats | map(attribute='gr_name'), zfs_replication_test_stats | map(attribute='mode'))
+          | map('join', ' ') | list }}
+        zfs_replication_test_expected_files:
+          instance:
+            - /etc/ssh/sshd_config.d/zfs-replication.conf root root 0644
+            - /var/lib/zfs-pull root zfs-pull 0750
+            - /var/lib/zfs-pull/.ssh root zfs-pull 0750
+            - /var/lib/zfs-pull/.ssh/authorized_keys root zfs-pull 0640
+          proxmox:
+            - /var/lib/zfs-pull root zfs-pull 0750
+            - /etc/zfs-replication root zfs-pull 0750
+            - /etc/zfs-replication/id_ed25519 zfs-pull zfs-pull 0600
+            - /etc/zfs-replication/id_ed25519.pub root zfs-pull 0644
+            - /etc/zfs-replication/known_hosts root zfs-pull 0640
+
+    - name: Read the contents of the files of the access
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      become: true
+      register: zfs_replication_test_contents
+      loop: "{{ zfs_replication_test_paths[inventory_hostname] }}"
+      vars:
+        zfs_replication_test_paths:
+          instance:
+            - /etc/ssh/sshd_config.d/zfs-replication.conf
+            - /var/lib/zfs-pull/.ssh/authorized_keys
+            - /etc/ssh/ssh_host_ed25519_key.pub
+          proxmox:
+            - /etc/zfs-replication/id_ed25519.pub
+            - /etc/zfs-replication/known_hosts
+
+    - name: Check the contents of the files of the access
+      ansible.builtin.assert:
+        that:
+          - zfs_replication_test_source[0].splitlines()[1:] == ['AllowUsers root zfs-pull@10.0.0.3']
+          - zfs_replication_test_source[1] | trim == 'restrict,from="10.0.0.3" ' ~ zfs_replication_test_pulling[0] | trim
+          - zfs_replication_test_pulling[0].split()[2] == 'zfs-pull@proxmox'
+          - zfs_replication_test_pulling[1] | trim == 'instance ' ~ zfs_replication_test_source[2].split()[:2] | join(' ')
+      vars:
+        zfs_replication_test_source: "{{ hostvars['instance'].zfs_replication_test_contents.results | map(attribute='content') | map('b64decode') | list }}"
+        zfs_replication_test_pulling: "{{ hostvars['proxmox'].zfs_replication_test_contents.results | map(attribute='content') | map('b64decode') | list }}"
+      when: inventory_hostname == 'instance'
+
+    # One key is authorized, whatever the public key file holds
+    - name: Add a key to the public key file of the pulling node
+      ansible.builtin.lineinfile:
+        path: /etc/zfs-replication/id_ed25519.pub
+        line: ssh-ed25519 another-key
+      changed_when: false
+      become: true
+      when: inventory_hostname == 'proxmox'
+
+    - name: Declare the entry of the test inventory
+      ansible.builtin.set_fact:
+        zfs_replication_entries:
+          - "{{ zfs_replication_test_entry }}"
+
+    - name: Run the access tasks of the replication role on two keys
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_zfs_replication
+        tasks_from: access-sources.yaml
+      when: inventory_hostname == 'proxmox'
+
+    - name: Read the authorized keys of the source again
+      ansible.builtin.slurp:
+        src: /var/lib/zfs-pull/.ssh/authorized_keys
+      become: true
+      register: zfs_replication_test_authorized_keys
+      when: inventory_hostname == 'instance'
+
+    - name: Check that the source authorizes the first key alone
+      ansible.builtin.assert:
+        that: zfs_replication_test_authorized_keys.content == zfs_replication_test_contents.results[1].content
+      when: inventory_hostname == 'instance'
+
+    # The account gains a permission behind the role's back, which the role
+    # has to take away: zfs allow alone only adds. The second dataset has a name
+    # that leaves no room for the dashes of its header.
+    - name: Grant the account one permission more on two datasets
+      ansible.builtin.shell: |
+        zfs create -p tank-test/a-name-that-fills-the-header-of-the-permissions
+        zfs allow -u zfs-pull destroy tank-test/media
+        zfs allow -u zfs-pull bookmark,destroy,send tank-test/a-name-that-fills-the-header-of-the-permissions
+      changed_when: false
+      become: true
+      when: inventory_hostname == 'instance'
+
+    - name: Declare both datasets
+      ansible.builtin.set_fact:
+        zfs_replication_entries:
+          - "{{ zfs_replication_test_entry }}"
+          - "{{ zfs_replication_test_entry | combine({'source_dataset': 'tank-test/a-name-that-fills-the-header-of-the-permissions', 'replica_dataset': 'tank-test/replicas/long'}) }}"
+
+    - name: Run the account tasks of the replication role on the wider permissions
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_zfs_replication
+        tasks_from: account.yaml
+
+    - name: Read the ZFS permissions of both datasets
+      ansible.builtin.command: "zfs allow {{ item }}"
+      register: zfs_replication_test_permissions_after
+      changed_when: false
+      become: true
+      when: inventory_hostname == 'instance'
+      loop:
+        - tank-test/media
+        - tank-test/a-name-that-fills-the-header-of-the-permissions
+
+    - name: Check that the role took the permission away
+      ansible.builtin.assert:
+        that: zfs_replication_test_permissions_after.results | map(attribute='stdout_lines') | map('last') | map('trim') | list == ['user zfs-pull bookmark,send', 'user zfs-pull bookmark,send']
+      when: inventory_hostname == 'instance'
+
+    # A second pulling node for the last rejected cases, with a container of
+    # its own, so that a case passes the checks before the one it is for
     - name: Declare a third node
       ansible.builtin.add_host:
         name: third
@@ -67,14 +242,6 @@
     - name: Check that the role rejects invalid entries
       ansible.builtin.include_tasks:
         file: tasks/expect-rejected-zfs-replicas.yml
-      vars:
-        zfs_replication_test_entry:
-          pulling_host: proxmox
-          source_host: instance
-          source_dataset: tank-test/media
-          replica_dataset: tank-test/replicas/instance-tank-test-media
-          source_snapshots_to_keep: 2
-          replica_snapshots_to_keep: 7
       loop:
         - name: a source that is not a Proxmox node
           rejected_by: Validate the fields of the ZFS replicas
@@ -110,6 +277,15 @@
           entries:
             - "{{ zfs_replication_test_entry }}"
             - "{{ zfs_replication_test_entry | combine({'pulling_host': 'third', 'source_dataset': 'tank-test/other'}) }}"
+        - name: a source that is also a pulling node
+          rejected_by: Assert that no source node is a pulling node
+          entries:
+            - "{{ zfs_replication_test_entry }}"
+            - "{{ zfs_replication_test_entry | combine({'pulling_host': 'third', 'source_host': 'proxmox'}) }}"
+        - name: a pulling node without an address
+          rejected_by: Assert that each pulling node has one address
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'pulling_host': 'third'}) }}"
       loop_control:
         loop_var: zfs_replication_test_case
         label: "{{ zfs_replication_test_case.name }}"
@@ -138,27 +314,15 @@
         that: zfs_replication_test_failed_task == 'Assert that the source datasets exist'
       when: inventory_hostname == 'instance'
 
-    - name: Retire every entry
-      ansible.builtin.set_fact:
-        zfs_replication_entries:
-          - pulling_host: proxmox
-            source_host: instance
-            source_dataset: tank-test/media
-            replica_dataset: tank-test/replicas/instance-tank-test-media
-            source_snapshots_to_keep: 2
-            replica_snapshots_to_keep: 7
-            state: absent
-
-    - name: Run the sanoid tasks of the replication role on the retired entry
-      ansible.builtin.include_role:
-        name: ferrarimarco_home_lab_zfs_replication
-        tasks_from: sanoid.yaml
-
-    - name: Look for the sanoid configuration again
-      ansible.builtin.stat:
-        path: /etc/sanoid/sanoid.conf
-      register: zfs_replication_test_configuration_after
-
-    - name: Check that the sanoid configuration is gone
-      ansible.builtin.assert:
-        that: not zfs_replication_test_configuration_after.stat.exists
+    - name: Check that the role retires a source
+      ansible.builtin.include_tasks:
+        file: tasks/expect-retired-zfs-source.yml
+      loop:
+        - name: an entry that became absent
+          replicas:
+            - "{{ zfs_replication_test_entry | combine({'state': 'absent'}) }}"
+        - name: an entry that was deleted
+          replicas: []
+      loop_control:
+        loop_var: zfs_replication_test_case
+        label: "{{ zfs_replication_test_case.name }}"

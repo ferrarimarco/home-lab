@@ -63,3 +63,35 @@
   vars:
     pulling_hosts: "{{ zfs_replication_entries | selectattr('source_host', 'equalto', item) | map(attribute='pulling_host') | unique | list }}"
   loop: "{{ zfs_replication_entries | map(attribute='source_host') | unique | list }}"
+
+# This limits lateral movement. A source lets its pulling node log in as the
+# replication account, and the same account reads the private key that opens
+# the sources of a pulling node. On a node that is both, the one who logs in
+# could read that key, and go on to a node that never allowed them. Absent
+# entries count, because the role leaves their key in place. The key of an
+# entry that was deleted stays too, unseen here: remove it by hand before its
+# node becomes a source. To replicate in both directions, give each side an
+# account of its own first.
+- name: Assert that no source node is a pulling node
+  ansible.builtin.assert:
+    that: chained_hosts | length == 0
+    fail_msg: >-
+      A node cannot be both the source of a replica and the pulling node of
+      another: {{ chained_hosts | join(', ') }}
+    quiet: true
+  vars:
+    chained_hosts: "{{ zfs_replication_entries | map(attribute='source_host') | intersect(zfs_replication_entries | map(attribute='pulling_host')) | sort }}"
+
+# The source allows the login from this address. A node can declare another
+# for its management controller, which has no interface name.
+- name: Assert that each pulling node has one address
+  ansible.builtin.assert:
+    that: pulling_host_addresses | length == 1
+    fail_msg: >-
+      The network_interfaces of {{ item }} need exactly one entry with both an
+      interface_name and an ipv4_address, and have
+      {{ pulling_host_addresses | length }}.
+    quiet: true
+  vars:
+    pulling_host_addresses: "{{ hostvars[item].network_interfaces | default([]) | selectattr('interface_name', 'defined') | selectattr('ipv4_address', 'defined') | map(attribute='ipv4_address') | list }}"
+  loop: "{{ zfs_replication_entries | map(attribute='pulling_host') | unique | list }}"

@@ -3,7 +3,8 @@
 # keeps the datasets as directories and their local properties as files, and
 # answers the commands the lab's roles run with what OpenZFS 2.4.4 prints for
 # them. Any other command fails, so a role that changes what it runs fails its
-# test. Properties are not inherited here.
+# test. Properties are not inherited here, and the permissions of a dataset
+# are printed without those of its parents.
 
 set -o errexit
 set -o nounset
@@ -67,6 +68,47 @@ case "${COMMAND_LINE}" in
     mkdir -p "${STATE_DIRECTORY_PATH}/${1}"
     printf '%s' "${properties}" >"${STATE_DIRECTORY_PATH}/${1}/.properties"
   fi
+  ;;
+"zfs allow -u "*)
+  # Adds to what the user has, on the dataset and its descendents
+  if [[ "${#}" -ne 5 ]]; then
+    unsupported
+  fi
+  require_dataset "${5}"
+  permissions_file_path="${STATE_DIRECTORY_PATH}/${5}/.permissions-${3}"
+  touch "${permissions_file_path}"
+  permissions="$(tr ',' '\n' <<<"${4}" | LC_ALL=C sort --unique - "${permissions_file_path}")"
+  echo "${permissions}" >"${permissions_file_path}"
+  ;;
+"zfs unallow -u "*)
+  if [[ "${#}" -ne 4 ]]; then
+    unsupported
+  fi
+  require_dataset "${4}"
+  # An empty file is a user without permissions
+  : >"${STATE_DIRECTORY_PATH}/${4}/.permissions-${3}"
+  ;;
+"zfs allow "*)
+  if [[ "${#}" -ne 2 ]]; then
+    unsupported
+  fi
+  require_dataset "${2}"
+  header=""
+  for permissions_file_path in "${STATE_DIRECTORY_PATH}/${2}/.permissions-"*; do
+    if [[ ! -s "${permissions_file_path}" ]]; then
+      continue
+    fi
+    if [[ -z "${header}" ]]; then
+      # Dashes fill the header up to 70 columns
+      header="---- Permissions on ${2} "
+      while [[ "${#header}" -lt 70 ]]; do
+        header+="-"
+      done
+      printf '%s\nLocal+Descendent permissions:\n' "${header}"
+    fi
+    permissions="$(paste --serial --delimiters=, "${permissions_file_path}")"
+    printf '\tuser %s %s\n' "${permissions_file_path##*/.permissions-}" "${permissions}"
+  done
   ;;
 "zfs get -H -o value mountpoint "*)
   if [[ "${#}" -ne 6 ]]; then

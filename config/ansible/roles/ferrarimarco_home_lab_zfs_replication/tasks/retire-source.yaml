@@ -1,0 +1,18 @@
+---
+- name: Remove the sanoid configuration of a node with no dataset to snapshot
+  ansible.builtin.file:
+    path: "{{ zfs_replication_sanoid_configuration_file_path }}"
+    state: absent
+  become: true
+
+- name: Remove the allowed login of a node with no dataset to pull
+  ansible.builtin.file:
+    path: "{{ zfs_replication_sshd_configuration_file_path }}"
+    state: absent
+  become: true
+  notify: Reload ssh after a change to the allowed logins
+
+# A later failure would lose the notification, and the next run would find the
+# file gone already
+- name: Reload ssh before the rest of the role
+  ansible.builtin.meta: flush_handlers

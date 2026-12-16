@@ -5,5 +5,16 @@
 - name: Import the ZFS stand-in
   ansible.builtin.import_playbook: prepare-zfs.yml
 
+# The disks role creates the container of the replicas, and this test does not
+# run it
+- name: Create the container of the replicas
+  hosts: proxmox
+  gather_facts: false
+  tasks:
+    - name: Create the dataset in the ZFS stand-in
+      ansible.builtin.command: zfs create -p -o canmount=off -o readonly=on tank-test/replicas
+      changed_when: true
+      become: true
+
 - name: Import the stand-in for the package that brings ZFS
   ansible.builtin.import_playbook: prepare-zfsutils.yml

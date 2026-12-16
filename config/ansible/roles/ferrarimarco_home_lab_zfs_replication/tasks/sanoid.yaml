@@ -54,13 +54,6 @@
   become: true
   when: zfs_replication_source_entries | length > 0
 
-- name: Remove the sanoid configuration of a node with no dataset to snapshot
-  ansible.builtin.file:
-    path: "{{ zfs_replication_sanoid_configuration_file_path }}"
-    state: absent
-  become: true
-  when: zfs_replication_source_entries | length == 0
-
 - name: Enable and start the sanoid timer
   ansible.builtin.systemd_service:
     name: sanoid.timer

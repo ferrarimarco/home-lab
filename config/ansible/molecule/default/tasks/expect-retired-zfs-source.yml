@@ -1,0 +1,42 @@
+---
+# Runs the replication role on a source with a dataset to replicate, then on the
+# same source without it, and checks what the role removes and what it keeps
+- name: Declare the dataset to replicate
+  ansible.builtin.set_fact:
+    zfs_replicas:
+      - "{{ zfs_replication_test_entry }}"
+  when: inventory_hostname == 'proxmox'
+
+- name: Run the replication role on the declared dataset
+  ansible.builtin.include_role:
+    name: ferrarimarco_home_lab_zfs_replication
+
+- name: Look for the files of the source
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_before
+  loop: "{{ zfs_replication_test_source_files }}"
+
+- name: Declare the case
+  ansible.builtin.set_fact:
+    zfs_replicas: "{{ zfs_replication_test_case.replicas }}"
+  when: inventory_hostname == 'proxmox'
+
+- name: Run the replication role on the case
+  ansible.builtin.include_role:
+    name: ferrarimarco_home_lab_zfs_replication
+
+- name: Look for the files of the source again
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_after
+  loop: "{{ zfs_replication_test_source_files }}"
+
+- name: Check that the configuration and the allowed login are gone
+  ansible.builtin.assert:
+    that:
+      - zfs_replication_test_before.results | map(attribute='stat.exists') | list == [true, true, true]
+      - zfs_replication_test_after.results | map(attribute='stat.exists') | list == [false, false, true]
+  when: inventory_hostname == 'instance'

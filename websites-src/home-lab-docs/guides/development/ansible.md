@@ -668,17 +668,23 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   pool, and the test inventory declares no pool, so the pool tasks of the role
   stay untested.
 - `zfs-replication` has a prepare and a verify playbook. The prepare playbook
-  imports the ZFS stand-in, which holds the source dataset, and
-  `prepare-zfsutils.yml`, which installs an empty package named `zfsutils` on
-  both instances: sanoid depends on one of three packages that bring `zfs`, and
-  apt would install `zfs-fuse` for it. The first instance is the source and the
-  node-shaped one the pulling node, with one entry to replicate and one retired.
-  The verify playbook compares the settings of the rendered sanoid configuration
-  with literal values, runs the role's validation on entries it must reject and
-  checks which task failed on each, does the same for a source dataset that does
-  not exist, then retires the last entry and checks that the configuration is
-  gone. `main` imports both stand-ins and this verify playbook. sanoid itself
-  never takes a snapshot there.
+  imports the ZFS stand-in, which holds the source dataset and the container of
+  the replicas, and `prepare-zfsutils.yml`, which installs an empty package
+  named `zfsutils` on both instances: sanoid depends on one of three packages
+  that bring `zfs`, and apt would install `zfs-fuse` for it. The first instance
+  is the source and the node-shaped one the pulling node, with one entry to
+  replicate and one retired. The verify playbook compares with literal values
+  the sanoid configuration, the account, its ZFS permissions, and the files of
+  its login on both sides. It adds a key to the public key file and checks that
+  the source still authorizes one, grants the account one permission more and
+  checks that the role takes it away, also for a dataset whose name leaves no
+  room for the dashes that `zfs allow` prints after it, runs the role's
+  validation on entries it must reject and checks which task failed on each,
+  does the same for a source dataset that does not exist, then runs the role
+  with the entry absent and with the entry deleted, each time from a configured
+  source, and checks what is gone. `main` imports both stand-ins and this verify
+  playbook. No snapshot is taken there, and nothing logs in with the key: the
+  addresses of the test inventory are not those of the instances.
 - `update-os-packages` has a verify playbook for the guards of the
   [OS package upgrades spec](../../architecture/os-package-upgrades.md), which
   must fail a run, and a failed play cannot be caught by the playbook that

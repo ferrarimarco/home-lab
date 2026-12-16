@@ -1,0 +1,27 @@
+---
+- name: Create the SSH directory of the replication account
+  ansible.builtin.file:
+    path: "{{ zfs_replication_user_home_path }}/.ssh"
+    state: directory
+    owner: root
+    group: "{{ zfs_replication_user }}"
+    mode: "0750"
+    follow: false
+  become: true
+
+# sshd adds up the AllowUsers of the files it reads. The file names the user
+# the run logs in as too, so that it never narrows a policy without a list of
+# its own to the replication account.
+- name: Allow the login of the replication account from the pulling node
+  ansible.builtin.template:
+    src: sshd/zfs-replication.conf.jinja
+    dest: "{{ zfs_replication_sshd_configuration_file_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  become: true
+  vars:
+    pulling_host: "{{ zfs_replication_source_entries | map(attribute='pulling_host') | first }}"
+    pulling_host_address: "{{ hostvars[pulling_host].network_interfaces | selectattr('interface_name', 'defined') | selectattr('ipv4_address', 'defined') | map(attribute='ipv4_address') | first }}"
+  notify: Reload ssh after a change to the allowed logins

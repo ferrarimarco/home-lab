@@ -1,0 +1,6 @@
+---
+- name: Reload ssh after a change to the allowed logins
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+  become: true

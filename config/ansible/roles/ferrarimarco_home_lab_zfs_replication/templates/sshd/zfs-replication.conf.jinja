@@ -1,0 +1,2 @@
+# Rendered by Ansible: the login of the node that pulls the ZFS replicas
+AllowUsers {{ ansible_user }} {{ zfs_replication_user }}@{{ pulling_host_address }}
