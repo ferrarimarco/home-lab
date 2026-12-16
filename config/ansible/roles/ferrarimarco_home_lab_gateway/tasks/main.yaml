@@ -49,8 +49,8 @@
     # firmware stores (read from the router on 2026-10-23), with the per-client
     # DNS field empty and the entries sorted by address so the rendering is
     # stable across runs.
-    # The two variables of the gateway's own services follow the DHCP ones, so
-    # their restarts come after the dnsmasq one.
+    # The variables of the gateway's own services and of its radio follow the
+    # DHCP ones, so their restarts come after the dnsmasq one, the SSH one last.
     gateway_nvram_desired:
       dhcp_start: "{{ gateway_dhcp.pool_start }}"
       dhcp_end: "{{ gateway_dhcp.pool_end }}"
@@ -61,6 +61,8 @@
       dhcp_static_x: "1"
       dhcp_staticlist: "{% for reservation in gateway_dhcp_rendered_reservations | sort(attribute='ipv4_address') %}<{{ reservation.mac_address }}>{{ reservation.ipv4_address }}>>{{ reservation.hostname }}{% endfor %}"
       enable_samba: "{{ gateway_samba_enabled | bool | ternary('1', '0') }}"
+      wl1_auth_mode_x: "{{ gateway_wifi_5ghz_auth_mode }}"
+      wl1_mfp: "{{ gateway_wifi_management_frame_protection[gateway_wifi_5ghz_auth_mode] }}"
       sshd_pass: "{{ gateway_ssh_password_login_enabled | bool | ternary('1', '0') }}"
 
 - name: Check that the reservation list fits the configured NVRAM size limit
@@ -131,7 +133,35 @@
   changed_when: true
   when: gateway_nvram_writes | length > 0
   vars:
-    gateway_nvram_writes: "{{ gateway_nvram_changes | rejectattr('restart_action', 'equalto', gateway_nvram_ssh_restart_action) | list }}"
+    gateway_nvram_writes: "{{ gateway_nvram_changes | rejectattr('restart_action', 'in', gateway_nvram_disconnecting_restart_actions) | list }}"
+
+# The restart of the radios cuts off a control machine on the Wi-Fi, so a
+# connection lost to it is not an error.
+- name: Write the NVRAM variables of the radios, commit them, and restart them
+  ansible.builtin.raw: >-
+    {% for change in gateway_nvram_writes %}nvram set {{ change.key }}={{ change.value | quote }} && {% endfor %}nvram commit && service {{ gateway_nvram_wifi_restart_action }}
+  changed_when: true
+  ignore_unreachable: true
+  when: gateway_nvram_writes | length > 0
+  vars:
+    gateway_nvram_writes: "{{ gateway_nvram_changes | selectattr('restart_action', 'equalto', gateway_nvram_wifi_restart_action) | list }}"
+
+# The firmware can drop an action requested while another one runs, and empties
+# this variable when the action ends. Without this wait, the SSH server could
+# keep its old setting while every later run reads the new one.
+- name: Wait until the restart of the radios ends
+  ansible.builtin.raw: test -z "$(nvram get rc_service)"
+  register: gateway_pending_restart
+  until: gateway_pending_restart.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: false
+  vars:
+    # Retries a lost connection for over a minute, with a growing pause
+    ansible_ssh_retries: 7
+  when:
+    - not ansible_check_mode
+    - gateway_nvram_changes | selectattr('restart_action', 'equalto', gateway_nvram_wifi_restart_action) | list | length > 0
 
 # The firmware queues the action, and its restart of the SSH server ends every
 # session with it, this one included: the command runs last, and a connection

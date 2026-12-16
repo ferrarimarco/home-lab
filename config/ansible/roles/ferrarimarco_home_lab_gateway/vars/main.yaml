@@ -5,4 +5,18 @@ gateway_nvram_default_restart_action: restart_dnsmasq
 gateway_nvram_restart_actions:
   enable_samba: restart_samba
   sshd_pass: "{{ gateway_nvram_ssh_restart_action }}"
+  wl1_auth_mode_x: "{{ gateway_nvram_wifi_restart_action }}"
+  wl1_mfp: "{{ gateway_nvram_wifi_restart_action }}"
 gateway_nvram_ssh_restart_action: restart_sshd
+gateway_nvram_wifi_restart_action: restart_wireless
+# The actions that can end the SSH session that runs them, each with a write
+# task of its own
+gateway_nvram_disconnecting_restart_actions:
+  - "{{ gateway_nvram_wifi_restart_action }}"
+  - "{{ gateway_nvram_ssh_restart_action }}"
+# The protection of the management frames for each authentication method: 0 is
+# off, 1 is optional. WPA3 needs it, and a required one (2) would refuse the
+# WPA2 clients that lack it.
+gateway_wifi_management_frame_protection:
+  psk2: "0"
+  psk2sae: "1"

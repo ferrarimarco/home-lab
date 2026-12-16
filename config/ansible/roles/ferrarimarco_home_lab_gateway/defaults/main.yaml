@@ -27,3 +27,8 @@ gateway_dhcp_staticlist_max_length: 2048
 #     (sshd_pass); the keys the router authorizes log in either way
 gateway_samba_enabled: false
 gateway_ssh_password_login_enabled: false
+# The authentication method of the 5 GHz radio (wl1_auth_mode_x): psk2 is
+# WPA2-Personal, psk2sae lets each client join with WPA3 or with WPA2. The
+# protection of the management frames (wl1_mfp) follows it, as the role's vars
+# pair them.
+gateway_wifi_5ghz_auth_mode: psk2

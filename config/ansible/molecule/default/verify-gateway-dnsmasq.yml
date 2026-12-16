@@ -6,9 +6,11 @@
 # reservations of both instances and of the declared device, sorted by address,
 # with every MAC in uppercase. The two DNS variables are not in the list: the
 # inventory hands out no resolver, so the role leaves them unset. The two
-# service variables are off, as the role's defaults are, and the stand-in for
-# the service command recorded one call per action of the converge, the SSH
-# one last, and none of the idempotence pass.
+# service variables are off, as the role's defaults are, the 5 GHz radio accepts
+# WPA3 beside WPA2, with optional protection of the management frames, and the
+# stand-ins recorded the commits and the service calls of the converge, one per
+# action, the radios and the SSH server each after a commit of its own, and none
+# of the idempotence pass.
 - name: Check what the gateway role wrote to the stand-in
   hosts: instance
   gather_facts: false
@@ -22,9 +24,15 @@
       dhcp_staticlist: "<12:34:56:78:90:AB>10.0.0.2>>instance<12:34:56:78:90:AC>10.0.0.3>>proxmox<12:34:56:78:90:AD>10.0.0.4>>camera"
       enable_samba: "0"
       sshd_pass: "0"
+      wl1_auth_mode_x: "psk2sae"
+      wl1_mfp: "1"
     gateway_expected_service_calls:
+      - commit
       - restart_dnsmasq
       - restart_samba
+      - commit
+      - restart_wireless
+      - commit
       - restart_sshd
   tasks:
     - name: Read the variables the role manages

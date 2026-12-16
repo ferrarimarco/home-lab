@@ -28,6 +28,9 @@ gateway_dhcp:
   lease_seconds: 86400
   dns_servers: []
   lan_domain: "{{ edge_environment_root_fqdn }}"
+# The 5 GHz radio accepts WPA3 beside WPA2 (the field reference is in the
+# gateway role's defaults).
+gateway_wifi_5ghz_auth_mode: psk2sae
 # Reservations for the devices the inventory does not declare as hosts: the
 # cameras, at the addresses they held when the reservations were created.
 gateway_dhcp_reservations:

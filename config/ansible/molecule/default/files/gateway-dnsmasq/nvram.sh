@@ -20,7 +20,11 @@ get)
 set)
   printf '%s\n' "${2#*=}" >"${NVRAM_DIRECTORY}/${2%%=*}"
   ;;
-commit) ;;
+commit)
+  # Beside the service calls, so the verify playbook sees which writes share a
+  # commit
+  echo commit >>/var/lib/gateway-service/calls
+  ;;
 *)
   echo "Unsupported nvram arguments: $*" >&2
   exit 1

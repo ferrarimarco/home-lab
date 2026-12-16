@@ -222,7 +222,15 @@ resolver.
 The role converges two services of the router itself the same way, both off
 unless the inventory turns them on, as the role's defaults describe: whether SSH
 accepts a password (`sshd_pass`) and the Samba service that shares a USB disk
-(`enable_samba`).
+(`enable_samba`). It also converges the authentication method of the 5 GHz radio
+(`wl1_auth_mode_x`) with the protection of its management frames (`wl1_mfp`),
+which the role derives from the method. The web interface of the 3.0.0.4.388
+firmware warns that an old device may fail to join a radio that accepts WPA3
+beside WPA2: after such a change, compare the associated clients
+(`wl -i eth7 assoclist`) with a list saved before it, and read the method that a
+client used in the `auth` line of `wl -i eth7 sta_info <MAC>`. A client can take
+more than half an hour to join again, with no failed attempt in the router's
+log.
 
 The playbook, `gateway-dnsmasq.yaml`, is not chained into `main.yaml` and the
 router is not in the static inventory: it runs BusyBox without Python, so the
@@ -238,16 +246,17 @@ connection and address are the router's unless the inventory sets
 inventory does, pointing them at the test instance. The scenario's
 `prepare-gateway-dnsmasq.yml` gives that instance the administration user and
 two scripts in place of the firmware's `nvram` and `service` commands (one file
-per variable; the `service` one records its calls and fails on an action the
-role does not use). The three passes show that the role reads back what it wrote
-and that a second run changes nothing, which a wrong rendering would pass too,
-so the scenario's `verify-gateway-dnsmasq.yml` compares what the stand-in holds
-with literal values written by hand from the test inventory (the reservations
-sorted by address, every MAC in uppercase), and the recorded service calls with
-the expected ones in their order. The test does not cover the router's shell,
-the size limit of a real NVRAM variable, or what a service action does on the
-router, for which the check run against the router and a read of the running
-service stay the test.
+per variable; both record the commits and the service calls in one list, and the
+`service` one fails on an action the role does not use). The three passes show
+that the role reads back what it wrote and that a second run changes nothing,
+which a wrong rendering would pass too, so the scenario's
+`verify-gateway-dnsmasq.yml` compares what the stand-in holds with literal
+values written by hand from the test inventory (the reservations sorted by
+address, every MAC in uppercase), and the recorded calls with the expected ones
+in their order. The test does not cover the router's shell, the size limit of a
+real NVRAM variable, the loss of the connection to a restart, or what a service
+action does on the router, for which the check run against the router and a read
+of the running service stay the test.
 
 The router's shell is BusyBox (1.24.1 on the current firmware;
 `busybox | head -1` prints the version): `/bin/sh` is the shell while the `sh`
@@ -264,11 +273,16 @@ shell), compares each with its desired value, prints the differences, and writes
 only the differing variables, with a commit to flash and the service action that
 the role's `vars` pair with each. On the 3.0.0.4.388 firmware, `restart_samba`
 restarts dnsmasq as well, and `restart_sshd` ends every SSH session with the
-router, those of the units that log in from raspberrypi2 included. The SSH
-variable is therefore written last, after a check that the router authorizes a
-key, and a connection lost to the restart is not an error. The role then reads
-the written variables back, which fails the run when one does not hold its
-value, and shows nothing about the running service: after a change of the SSH
+router, those of the units that log in from raspberrypi2 included, while
+`restart_wireless` cuts off the Wi-Fi clients, a control machine on the Wi-Fi
+included. The variables of these two actions are therefore written last, each in
+a task of its own, the SSH one after a check that the router authorizes a key,
+and a connection lost to a restart is not an error. The firmware can also drop
+an action requested while another one runs (the `skip the event` message in its
+`libshared.so`), so the role writes the SSH variable only once `rc_service`, the
+variable that holds the running action, is empty again. The role then reads the
+written variables back and fails the run when one does not hold its value. The
+read shows nothing about the running service: after a change of the SSH
 variable, read `ps w | grep '[d]ropbear'` on the router, where the `-s` flag is
 what refuses passwords. In check mode the reads still run, the report task
 reports the predicted changes as `changed`, and the writes are skipped (`raw`

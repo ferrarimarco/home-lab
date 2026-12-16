@@ -91,6 +91,7 @@ provisioner:
           - mac_address: "12:34:56:78:90:ad"
             ipv4_address: "10.0.0.4"
             hostname: camera
+        gateway_wifi_5ghz_auth_mode: psk2sae
         home_assistant_http_endpoint_fqdn: "home-assistant"
         home_assistant_internal_url_home: "http://home-assistant"
         home_assistant_secrets:

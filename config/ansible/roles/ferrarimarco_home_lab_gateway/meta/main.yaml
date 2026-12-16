@@ -3,8 +3,8 @@ galaxy_info:
   author: https://github.com/ferrarimarco
   description: |
     Role to converge the DHCP settings of the home lab gateway, an Asus router
-    on the stock Asuswrt firmware, and two services of the router itself,
-    through its NVRAM variables.
+    on the stock Asuswrt firmware, two services of the router itself, and the
+    authentication method of its 5 GHz radio, through its NVRAM variables.
   license: MIT
   min_ansible_version: "2.17.3"
   platforms:

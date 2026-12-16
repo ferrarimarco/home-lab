@@ -286,9 +286,10 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   [Linux administration notes](../operations/linux-administration.md#os-package-upgrade)
   describe; `gateway-dnsmasq.yaml` converges the DHCP settings of the gateway's
   dnsmasq (pool bounds, lease time, the DNS option, the LAN domain, and the
-  reservations rendered from the inventory) and keeps SSH password login and the
-  Samba share of the gateway off, through the router's NVRAM over SSH, as the
-  [Ansible development guide](./ansible.md) describes: it stays out of
+  reservations rendered from the inventory), keeps SSH password login and the
+  Samba share of the gateway off, and sets the authentication method of its 5
+  GHz radio (a change restarts the Wi-Fi), through the router's NVRAM over SSH,
+  as the [Ansible development guide](./ansible.md) describes: it stays out of
   `main.yaml`, since the router is not a lab host, and needs the control
   machine's lab key in the router's authorized keys (Administration, System, in
   the web UI) before its first run; `boot-bare-metal.yaml` powers on the hosts

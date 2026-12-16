@@ -8,7 +8,7 @@ set -o errexit
 set -o nounset
 
 case "$*" in
-restart_dnsmasq | restart_samba | restart_sshd)
+restart_dnsmasq | restart_samba | restart_sshd | restart_wireless)
   echo "$*" >>/var/lib/gateway-service/calls
   ;;
 *)
