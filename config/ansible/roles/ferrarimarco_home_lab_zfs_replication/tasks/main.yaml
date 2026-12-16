@@ -1,0 +1,22 @@
+---
+# The node that holds a replica declares it, and the node that holds its
+# source converges its own side from the same entry, so every node reads the
+# zfs_replicas of the whole inventory. The facts outlive the role in a run:
+# the list starts empty each time.
+- name: Start the list of ZFS replicas
+  ansible.builtin.set_fact:
+    zfs_replication_entries: []
+
+- name: Collect the ZFS replicas that the inventory declares
+  ansible.builtin.set_fact:
+    zfs_replication_entries: "{{ zfs_replication_entries + (hostvars[item].zfs_replicas | default([]) | map('combine', {'pulling_host': item}) | list) }}"
+  loop: "{{ groups['all'] }}"
+
+- name: Validate the ZFS replicas
+  ansible.builtin.include_tasks:
+    file: validate.yaml
+
+- name: Configure sanoid
+  ansible.builtin.include_tasks:
+    file: sanoid.yaml
+  when: inventory_hostname in (zfs_replication_entries | map(attribute='source_host') | list) + (zfs_replication_entries | map(attribute='pulling_host') | list)

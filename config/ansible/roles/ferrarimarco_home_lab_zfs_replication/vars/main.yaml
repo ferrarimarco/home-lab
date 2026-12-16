@@ -1,0 +1,11 @@
+---
+zfs_replication_sanoid_configuration_directory_path: /etc/sanoid
+zfs_replication_sanoid_configuration_file_path: "{{ zfs_replication_sanoid_configuration_directory_path }}/sanoid.conf"
+
+# An entry is present unless it says otherwise
+zfs_replication_present_entries: >-
+  {{ (zfs_replication_entries | selectattr('state', 'undefined') | list)
+  + (zfs_replication_entries | selectattr('state', 'defined') | selectattr('state', 'equalto', 'present') | list) }}
+
+# The present entries whose source dataset is on this node
+zfs_replication_source_entries: "{{ zfs_replication_present_entries | selectattr('source_host', 'equalto', inventory_hostname) | list }}"

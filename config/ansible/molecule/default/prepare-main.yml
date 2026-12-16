@@ -1,8 +1,12 @@
 ---
 # The main playbook chains the disk setup playbook, which needs the ZFS
-# stand-in for the datasets of the test inventory
+# stand-in for the datasets of the test inventory, and the ZFS replication
+# playbook, which installs sanoid
 - name: Import the scenario's prepare playbook
   ansible.builtin.import_playbook: prepare.yml
 
 - name: Import the ZFS stand-in
   ansible.builtin.import_playbook: prepare-zfs.yml
+
+- name: Import the stand-in for the package that brings ZFS
+  ansible.builtin.import_playbook: prepare-zfsutils.yml

@@ -1,0 +1,42 @@
+---
+# sanoid depends on one of three packages that bring zfs, and a Proxmox node
+# has the one from the Proxmox repositories. The test instances have none, and
+# apt would install zfs-fuse there: an empty package under the name of one of
+# the three satisfies the dependency.
+- name: Stand in for the package that brings ZFS
+  hosts: home_lab_proxmox_nodes
+  gather_facts: false
+  tasks:
+    - name: Create the directory of the empty package
+      ansible.builtin.file:
+        path: /opt/zfs-replication-test/zfsutils/DEBIAN
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Describe the empty package
+      ansible.builtin.copy:
+        content: |
+          Package: zfsutils
+          Version: 1.0
+          Architecture: all
+          Maintainer: Home lab tests <root@localhost>
+          Description: Empty package that satisfies the dependency of sanoid
+        dest: /opt/zfs-replication-test/zfsutils/DEBIAN/control
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Build the empty package
+      ansible.builtin.command:
+        cmd: dpkg-deb --build /opt/zfs-replication-test/zfsutils /opt/zfs-replication-test/zfsutils.deb
+        creates: /opt/zfs-replication-test/zfsutils.deb
+      become: true
+
+    - name: Install the empty package
+      ansible.builtin.apt:
+        deb: /opt/zfs-replication-test/zfsutils.deb
+      become: true

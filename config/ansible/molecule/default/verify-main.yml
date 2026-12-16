@@ -8,3 +8,6 @@
 
 - name: Import the checks on the disks role
   ansible.builtin.import_playbook: verify-setup-disks.yml
+
+- name: Import the checks on the ZFS replication role
+  ansible.builtin.import_playbook: verify-zfs-replication.yml

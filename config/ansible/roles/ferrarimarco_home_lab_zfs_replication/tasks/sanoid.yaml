@@ -1,0 +1,74 @@
+---
+# sanoid 2.2.0 exits 0 when a dataset it has to snapshot does not exist, so
+# its unit would never fail on a mistyped entry
+- name: List the ZFS datasets of a source node
+  ansible.builtin.command: zfs list -H -o name -t filesystem
+  register: zfs_replication_datasets_actual
+  changed_when: false
+  check_mode: false
+  become: true
+  when: zfs_replication_source_entries | length > 0
+
+- name: Assert that the source datasets exist
+  ansible.builtin.assert:
+    # In check mode a dataset that the disks role would have created is
+    # only declared
+    that: >-
+      item.source_dataset in zfs_replication_datasets_actual.stdout_lines
+      or (ansible_check_mode and item.source_dataset in (zfs_datasets | default([]) | map(attribute='name') | list))
+    fail_msg: >-
+      The dataset {{ item.source_dataset }}, which {{ item.pulling_host }}
+      replicates, does not exist on {{ inventory_hostname }}. Correct the
+      source_dataset of its zfs_replicas entry, or import the pool.
+    quiet: true
+  loop: "{{ zfs_replication_source_entries }}"
+  loop_control:
+    label: "{{ item.source_dataset }}"
+
+# The package brings sanoid, which takes and prunes the snapshots, syncoid,
+# and a timer that starts sanoid every 15 minutes. Its services skip while the
+# configuration file does not exist.
+- name: Install sanoid
+  ansible.builtin.apt:
+    name: sanoid
+    state: present
+  become: true
+
+- name: Create the sanoid configuration directory
+  ansible.builtin.file:
+    path: "{{ zfs_replication_sanoid_configuration_directory_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+# sanoid reads the file at every run, so nothing restarts
+- name: Configure the snapshots of the replicated datasets
+  ansible.builtin.template:
+    src: sanoid/sanoid.conf.jinja
+    dest: "{{ zfs_replication_sanoid_configuration_file_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: zfs_replication_source_entries | length > 0
+
+- name: Remove the sanoid configuration of a node with no dataset to snapshot
+  ansible.builtin.file:
+    path: "{{ zfs_replication_sanoid_configuration_file_path }}"
+    state: absent
+  become: true
+  when: zfs_replication_source_entries | length == 0
+
+- name: Enable and start the sanoid timer
+  ansible.builtin.systemd_service:
+    name: sanoid.timer
+    enabled: true
+    state: started
+  become: true
+  register: zfs_replication_sanoid_timer
+  # In check mode the package of a first deployment is only predicted
+  failed_when:
+    - zfs_replication_sanoid_timer.failed == true
+    - not (ansible_check_mode and "Could not find the requested service" in zfs_replication_sanoid_timer.msg)

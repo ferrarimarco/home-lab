@@ -1,0 +1,65 @@
+---
+- name: Validate the fields of the ZFS replicas
+  ansible.builtin.assert:
+    that:
+      - item.source_host in groups['home_lab_proxmox_nodes']
+      - item.source_host != item.pulling_host
+      - item.source_dataset is string
+      - item.replica_dataset is string
+      - item.source_snapshots_to_keep is integer
+      - item.source_snapshots_to_keep > 0
+      - item.replica_snapshots_to_keep is integer
+      - item.replica_snapshots_to_keep > 0
+      - item.state | default('present') in ['present', 'absent']
+    fail_msg: >-
+      A zfs_replicas entry of {{ item.pulling_host }} needs a source_host that
+      is another Proxmox node, a source_dataset, a replica_dataset, the two
+      snapshot counts as positive integers, and a state that is present or
+      absent when it has one: {{ item }}
+    quiet: true
+  loop: "{{ zfs_replication_entries }}"
+  loop_control:
+    label: "{{ item.replica_dataset | default(item) }}"
+
+# syncoid creates only the last dataset of a path, and a replica inherits
+# readonly from its container, so the container is declared with both
+# properties and is the replica's parent.
+- name: Validate the containers of the ZFS replicas
+  ansible.builtin.assert:
+    that: item.replica_dataset | regex_replace('/[^/]+$', '') in replica_containers
+    fail_msg: >-
+      The replica {{ item.replica_dataset }} of {{ item.pulling_host }} is not
+      a direct child of a dataset that its zfs_datasets declares with canmount
+      "off" and readonly "on".
+    quiet: true
+  vars:
+    replica_containers: >-
+      {{ hostvars[item.pulling_host].zfs_datasets | default([])
+      | selectattr('properties', 'defined')
+      | selectattr('properties.canmount', 'defined') | selectattr('properties.canmount', 'equalto', 'off')
+      | selectattr('properties.readonly', 'defined') | selectattr('properties.readonly', 'equalto', 'on')
+      | map(attribute='name') | list }}
+  loop: "{{ zfs_replication_entries }}"
+  loop_control:
+    label: "{{ item.replica_dataset }}"
+
+# The retention on the source assumes one pulling node per dataset
+- name: Assert that each source dataset has one replica
+  ansible.builtin.assert:
+    that: source_datasets | length == source_datasets | unique | length
+    fail_msg: >-
+      A dataset is the source of more than one zfs_replicas entry of the
+      inventory: {{ source_datasets | sort | join(', ') }}
+    quiet: true
+  vars:
+    source_datasets: "{{ zfs_replication_entries | map(attribute='source_host') | zip(zfs_replication_entries | map(attribute='source_dataset')) | map('join', ':') | list }}"
+
+# The account on the source authorizes one key
+- name: Assert that each source node has one pulling node
+  ansible.builtin.assert:
+    that: pulling_hosts | length == 1
+    fail_msg: "{{ item }} is the source of replicas on more than one node: {{ pulling_hosts | join(', ') }}"
+    quiet: true
+  vars:
+    pulling_hosts: "{{ zfs_replication_entries | selectattr('source_host', 'equalto', item) | map(attribute='pulling_host') | unique | list }}"
+  loop: "{{ zfs_replication_entries | map(attribute='source_host') | unique | list }}"

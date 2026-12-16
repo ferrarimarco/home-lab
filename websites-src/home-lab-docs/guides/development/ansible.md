@@ -653,20 +653,32 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   run included.
 - `setup-disks` has a prepare and a verify playbook for the ZFS tasks of the
   disks role, since the instances have no ZFS. The prepare playbook imports
-  `prepare-zfs.yml`, which gives the node-shaped instance a stand-in for `zfs`
-  and `zpool`: it keeps datasets and their properties in a directory and answers
-  the commands the roles run, and no other, with what OpenZFS 2.4.4 prints for
-  them. The test inventory declares a mounted dataset and one that is never
-  mounted, with properties. The verify playbook compares what the stand-in holds
-  with literal values, changes a property behind the role, asserts that the
-  role's ZFS tasks then fail at the assertion on the properties, and runs them
-  again on the restored value. It then runs them on four entries the role must
-  reject, each of which has to fail at the validation and create nothing. The
-  play ends early in a test whose tag scope leaves the role's untagged tasks
-  out. `main` has a prepare playbook that imports the same stand-in, and its
-  verify playbook imports this one. The stand-in knows neither inheritance nor
-  the members of a pool, and the test inventory declares no pool, so the pool
-  tasks of the role stay untested.
+  `prepare-zfs.yml`, which gives the instances a stand-in for `zfs` and `zpool`:
+  it keeps datasets and their properties in a directory and answers the commands
+  the roles run, and no other, with what OpenZFS 2.4.4 prints for them. The test
+  inventory declares a mounted dataset and one that is never mounted, with
+  properties. The verify playbook compares what the stand-in holds with literal
+  values, changes a property behind the role, asserts that the role's ZFS tasks
+  then fail at the assertion on the properties, and runs them again on the
+  restored value. It then runs them on four entries the role must reject, each
+  of which has to fail at the validation and create nothing. The play ends early
+  in a test whose tag scope leaves the role's untagged tasks out. `main` has a
+  prepare playbook that imports the same stand-in, and its verify playbook
+  imports this one. The stand-in knows neither inheritance nor the members of a
+  pool, and the test inventory declares no pool, so the pool tasks of the role
+  stay untested.
+- `zfs-replication` has a prepare and a verify playbook. The prepare playbook
+  imports the ZFS stand-in, which holds the source dataset, and
+  `prepare-zfsutils.yml`, which installs an empty package named `zfsutils` on
+  both instances: sanoid depends on one of three packages that bring `zfs`, and
+  apt would install `zfs-fuse` for it. The first instance is the source and the
+  node-shaped one the pulling node, with one entry to replicate and one retired.
+  The verify playbook compares the settings of the rendered sanoid configuration
+  with literal values, runs the role's validation on entries it must reject and
+  checks which task failed on each, does the same for a source dataset that does
+  not exist, then retires the last entry and checks that the configuration is
+  gone. `main` imports both stand-ins and this verify playbook. sanoid itself
+  never takes a snapshot there.
 - `update-os-packages` has a verify playbook for the guards of the
   [OS package upgrades spec](../../architecture/os-package-upgrades.md), which
   must fail a run, and a failed play cannot be caught by the playbook that

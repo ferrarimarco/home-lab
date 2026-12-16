@@ -5,7 +5,7 @@
 | Component / Feature    | Status                | Details                                                                                                                                                     |
 | :--------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dataset properties** | **Fully Implemented** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
-| **Source snapshots**   | **Missing**           | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
+| **Source snapshots**   | **Fully Implemented** | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
 | **Pull access**        | **Missing**           | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
 | **Pull job**           | **Missing**           | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
 | **Replica retention**  | **Missing**           | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
@@ -62,7 +62,9 @@ the main playbook imports after the disk setup. A source dataset has one entry
 in the whole inventory, and the role fails on a second: the source retention and
 the content age of [monitoring](#monitoring) assume one pulling node per
 dataset. A source node has one pulling node, and the role fails on a second: the
-account authorizes one key.
+account authorizes one key. The role also fails on a source dataset that does
+not exist: sanoid 2.2.0 exits 0 then, and [monitoring](#monitoring) has no
+series for it.
 
 Each node's own run converges what the inventory alone determines, read from the
 `zfs_replicas` of every host: on both sides, the account and its delegation; as
@@ -84,9 +86,10 @@ operator destroys them.
 ## Snapshots and retention
 
 sanoid (2.2.0, the Debian package) manages the snapshots on both nodes, with one
-section per declared dataset and nothing pool-wide. In every section the hourly,
-weekly, monthly, and yearly counts are zero, since its defaults keep 48 hourly
-and 6 monthly snapshots.
+section per declared dataset and nothing pool-wide. The package's timer takes
+and prunes every 15 minutes, in UTC. In every section the hourly, weekly,
+monthly, and yearly counts are zero, since its defaults keep 48 hourly and 6
+monthly snapshots.
 
 - **On the source** sanoid takes one snapshot a day, at its first run after
   23:59 UTC (its default hour; the node role keeps the nodes' clocks on UTC), or
@@ -327,7 +330,5 @@ job row, and verifies each assumption before the row that depends on it:
 - sshd accepts an allowed user limited to an address, from a file of its
   configuration directory beside the main file's own list, and the `restrict`
   key option does not stop syncoid's shared connection.
-- The Debian sanoid package ships a timer and units that take and prune every 15
-  minutes, in UTC, as upstream's packaging does.
 - pve2 runs an OpenZFS release, and `tank-hdd` has the pool features, that
   receive what pve1 sends, resumable streams included.

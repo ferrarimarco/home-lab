@@ -1,0 +1,9 @@
+---
+- name: Import the scenario's prepare playbook
+  ansible.builtin.import_playbook: prepare.yml
+
+- name: Import the ZFS stand-in
+  ansible.builtin.import_playbook: prepare-zfs.yml
+
+- name: Import the stand-in for the package that brings ZFS
+  ansible.builtin.import_playbook: prepare-zfsutils.yml

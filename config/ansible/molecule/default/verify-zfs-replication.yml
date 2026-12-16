@@ -1,0 +1,164 @@
+---
+# What the passes before this one cannot show: the sanoid configuration the
+# role rendered, compared with literal values, the entries it rejects, and
+# what it removes when the last entry of a source is retired. Molecule passes
+# the test's tag scope to this playbook, and a scope without untagged would
+# skip every assertion: the play has the always tag.
+- name: Check the ZFS replication role
+  hosts: home_lab_proxmox_nodes
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    - name: Leave the checks to the runs that include the replication role
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'untagged' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Look for the sanoid configuration
+      ansible.builtin.stat:
+        path: /etc/sanoid/sanoid.conf
+      register: zfs_replication_test_configuration
+
+    - name: Check that the source alone has a sanoid configuration
+      ansible.builtin.assert:
+        that: zfs_replication_test_configuration.stat.exists == (inventory_hostname == 'instance')
+
+    - name: Predict the changes to the sanoid timer
+      ansible.builtin.systemd_service:
+        name: sanoid.timer
+        enabled: true
+        state: started
+      check_mode: true
+      register: zfs_replication_test_timer
+
+    - name: Check that the sanoid timer is enabled and started
+      ansible.builtin.assert:
+        that: zfs_replication_test_timer is not changed
+
+    - name: Read the sanoid configuration
+      ansible.builtin.slurp:
+        src: /etc/sanoid/sanoid.conf
+      register: zfs_replication_test_configuration_content
+      when: inventory_hostname == 'instance'
+
+    # The retired entry of the test inventory has no section
+    - name: Check the settings of the sanoid configuration
+      ansible.builtin.assert:
+        that:
+          - zfs_replication_test_settings == ['[tank-test/media]', 'autosnap = yes', 'autoprune = yes', 'hourly = 0', 'daily = 2', 'weekly = 0', 'monthly = 0', 'yearly = 0']
+      vars:
+        zfs_replication_test_settings: "{{ (zfs_replication_test_configuration_content.content | b64decode).splitlines() | reject('match', '^(#.*)?$') | list }}"
+      when: inventory_hostname == 'instance'
+
+    # A second pulling node for the last rejected case, with a container of its
+    # own, so that the case passes the checks before the one it is for
+    - name: Declare a third node
+      ansible.builtin.add_host:
+        name: third
+        zfs_datasets:
+          - name: tank-test/replicas
+            properties:
+              canmount: "off"
+              readonly: "on"
+      changed_when: false
+
+    - name: Check that the role rejects invalid entries
+      ansible.builtin.include_tasks:
+        file: tasks/expect-rejected-zfs-replicas.yml
+      vars:
+        zfs_replication_test_entry:
+          pulling_host: proxmox
+          source_host: instance
+          source_dataset: tank-test/media
+          replica_dataset: tank-test/replicas/instance-tank-test-media
+          source_snapshots_to_keep: 2
+          replica_snapshots_to_keep: 7
+      loop:
+        - name: a source that is not a Proxmox node
+          rejected_by: Validate the fields of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'source_host': 'elsewhere'}) }}"
+        - name: a node that pulls from itself
+          rejected_by: Validate the fields of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'source_host': 'proxmox'}) }}"
+        - name: a source that keeps no snapshot
+          rejected_by: Validate the fields of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'source_snapshots_to_keep': 0}) }}"
+        - name: an unknown state
+          rejected_by: Validate the fields of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'state': 'retired'}) }}"
+        - name: a replica in a dataset that is not a container
+          rejected_by: Validate the containers of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'replica_dataset': 'tank-test/data/media'}) }}"
+        - name: a replica below a child of its container
+          rejected_by: Validate the containers of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'replica_dataset': 'tank-test/replicas/instance/media'}) }}"
+        - name: a dataset with two replicas
+          rejected_by: Assert that each source dataset has one replica
+          entries:
+            - "{{ zfs_replication_test_entry }}"
+            - "{{ zfs_replication_test_entry | combine({'replica_dataset': 'tank-test/replicas/second'}) }}"
+        - name: a source with two pulling nodes
+          rejected_by: Assert that each source node has one pulling node
+          entries:
+            - "{{ zfs_replication_test_entry }}"
+            - "{{ zfs_replication_test_entry | combine({'pulling_host': 'third', 'source_dataset': 'tank-test/other'}) }}"
+      loop_control:
+        loop_var: zfs_replication_test_case
+        label: "{{ zfs_replication_test_case.name }}"
+
+    - name: Declare a source dataset that does not exist
+      ansible.builtin.set_fact:
+        zfs_replication_entries:
+          - "{{ {'pulling_host': 'proxmox', 'source_host': 'instance', 'source_dataset': 'tank-test/missing', 'replica_dataset': 'tank-test/replicas/missing', 'source_snapshots_to_keep': 2, 'replica_snapshots_to_keep': 7} }}"
+        zfs_replication_test_failed_task: ""
+      when: inventory_hostname == 'instance'
+
+    - name: Run the sanoid tasks of the replication role on the missing dataset
+      when: inventory_hostname == 'instance'
+      block:
+        - name: Include the sanoid tasks of the replication role
+          ansible.builtin.include_role:
+            name: ferrarimarco_home_lab_zfs_replication
+            tasks_from: sanoid.yaml
+      rescue:
+        - name: Record the task that failed
+          ansible.builtin.set_fact:
+            zfs_replication_test_failed_task: "{{ ansible_failed_task.name }}"
+
+    - name: Check that the role failed on the missing dataset
+      ansible.builtin.assert:
+        that: zfs_replication_test_failed_task == 'Assert that the source datasets exist'
+      when: inventory_hostname == 'instance'
+
+    - name: Retire every entry
+      ansible.builtin.set_fact:
+        zfs_replication_entries:
+          - pulling_host: proxmox
+            source_host: instance
+            source_dataset: tank-test/media
+            replica_dataset: tank-test/replicas/instance-tank-test-media
+            source_snapshots_to_keep: 2
+            replica_snapshots_to_keep: 7
+            state: absent
+
+    - name: Run the sanoid tasks of the replication role on the retired entry
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_zfs_replication
+        tasks_from: sanoid.yaml
+
+    - name: Look for the sanoid configuration again
+      ansible.builtin.stat:
+        path: /etc/sanoid/sanoid.conf
+      register: zfs_replication_test_configuration_after
+
+    - name: Check that the sanoid configuration is gone
+      ansible.builtin.assert:
+        that: not zfs_replication_test_configuration_after.stat.exists

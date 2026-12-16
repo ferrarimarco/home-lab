@@ -267,6 +267,20 @@ provisioner:
             properties:
               canmount: "off"
               readonly: "on"
+        # The other instance is the source: one dataset to replicate, and one
+        # whose replication was retired
+        zfs_replicas:
+          - source_host: instance
+            source_dataset: tank-test/media
+            replica_dataset: tank-test/replicas/instance-tank-test-media
+            source_snapshots_to_keep: 2
+            replica_snapshots_to_keep: 7
+          - source_host: instance
+            source_dataset: tank-test/retired
+            replica_dataset: tank-test/replicas/instance-tank-test-retired
+            source_snapshots_to_keep: 2
+            replica_snapshots_to_keep: 7
+            state: absent
         network_interfaces:
           - mac_address: "12:34:56:78:90:AC"
             interface_name: eth0

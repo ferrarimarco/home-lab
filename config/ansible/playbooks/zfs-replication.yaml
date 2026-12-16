@@ -1,0 +1,6 @@
+---
+- name: Replicate ZFS datasets
+  hosts: home_lab_proxmox_nodes
+  gather_facts: false
+  roles:
+    - role: ferrarimarco_home_lab_zfs_replication

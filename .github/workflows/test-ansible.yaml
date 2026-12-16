@@ -104,4 +104,5 @@ jobs:
           - proxmox-node
           - restore-workloads
           - setup-disks
+          - zfs-replication
           - main

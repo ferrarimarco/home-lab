@@ -1,0 +1,23 @@
+---
+# Runs the validation of the replication role on entries it must reject, and
+# checks which of its tasks failed
+- name: Forget the previous failure
+  ansible.builtin.set_fact:
+    zfs_replication_test_failed_task: ""
+    zfs_replication_entries: "{{ zfs_replication_test_case.entries }}"
+
+- name: Run the validation of the replication role on rejected entries
+  block:
+    - name: Include the validation of the replication role
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_zfs_replication
+        tasks_from: validate.yaml
+  rescue:
+    - name: Record the task that failed
+      ansible.builtin.set_fact:
+        zfs_replication_test_failed_task: "{{ ansible_failed_task.name }}"
+
+- name: Check that the role rejected the entries
+  ansible.builtin.assert:
+    that:
+      - zfs_replication_test_failed_task == zfs_replication_test_case.rejected_by

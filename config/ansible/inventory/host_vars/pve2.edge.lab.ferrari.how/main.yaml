@@ -85,6 +85,14 @@ zfs_datasets:
     mount_point: /tank-ssd-scratch/scratch
     owner: "1000"
     group: "100"
+# The datasets of other nodes this node keeps a copy of (see the ZFS dataset
+# replication spec)
+zfs_replicas:
+  - source_host: pve1.edge.lab.ferrari.how
+    source_dataset: rpool-usb-2/media
+    replica_dataset: tank-hdd/replicas/pve1-rpool-usb-2-media
+    source_snapshots_to_keep: 2
+    replica_snapshots_to_keep: 7
 # Pools are asserted, not created; topology and options document the manual
 # creation command, and the role compares the topology's devices with each
 # pool's members (see the NAS LXC container spec, section 11.1).
