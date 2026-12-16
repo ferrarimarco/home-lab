@@ -548,8 +548,7 @@ reliability risks first, then security exposure, then automation):
   raised the band's noise floor until the radio reset itself repeatedly and
   dropped every 2.4 GHz client; clearing it restored them):
     - Record the incident, its cause, and the measurements in the manual changes
-      diary, and correct the firmware entry there: the router runs
-      3.0.0.4.388_24436, while the diary last records 24386.
+      diary.
     - Move the 2.4 GHz band from channel 11 at 40 MHz to channel 1 at 20 MHz:
       the per-channel sweep (`wl -i eth6 chanim_stats all` over SSH) showed
       channel 1 as the quietest, and 20 MHz halves the exposure to the next

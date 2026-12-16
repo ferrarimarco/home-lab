@@ -160,6 +160,12 @@ to eventually get to a state where we don't need this file anymore.
       `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq`.
     - Preventive maintenance: clean the heatsink fins yearly, in early summer.
 
+## 2026-05-22
+
+- `gateway`: updated the Asus RT-AX86U firmware to 3.0.0.4.388_24436. The date
+  is the one of the router's last boot: the update was not recorded, and came no
+  later.
+
 ## 2026-04-23
 
 - `pve2`: manually created (through the Proxmox GUI) two new ZFS pools:
