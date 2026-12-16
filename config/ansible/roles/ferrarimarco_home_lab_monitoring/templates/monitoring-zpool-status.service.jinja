@@ -8,9 +8,9 @@ After=zfs-import.target
 Type=oneshot
 # zpool status can block on a suspended pool
 TimeoutStartSec=2min
-ExecStart={{ monitoring_zpool_status_collector_path }} {{ monitoring_node_exporter_textfile_directory_path }}/zpool_status.prom
+ExecStart={{ monitoring_zpool_status_collector_path }} {{ monitoring_textfile_collector_directory }}/zpool_status.prom
 ProtectSystem=strict
-ReadWritePaths={{ monitoring_node_exporter_textfile_directory_path }}
+ReadWritePaths={{ monitoring_textfile_collector_directory }}
 ProtectHome=true
 PrivateTmp=true
 NoNewPrivileges=true

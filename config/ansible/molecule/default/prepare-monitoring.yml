@@ -1,5 +1,5 @@
 ---
-# The test instances have no ZFS. This playbook gives one of them a stand-in
+# The test instances have no ZFS and no router. This playbook gives one of them a stand-in
 # for zpool that prints a pool status with errors, so that the verify playbook
 # can compare what the collector of the monitoring role writes with values
 # worked out by hand; the other instance keeps none, and its collector must
@@ -32,4 +32,64 @@
         owner: root
         group: root
         mode: "0755"
+      become: true
+
+# The collector of the router's firmware state runs at the end of the role, so
+# the converge needs what it reads: the other instance gets a stand-in for ssh
+# that runs the command it is given on the instance, with the nvram stand-in of
+# the gateway playbook's test, and a support page
+- name: Stand in for the Asus router and its support page
+  hosts: instance
+  gather_facts: false
+  tasks:
+    - name: Create the directory that holds the router's variables
+      ansible.builtin.file:
+        path: /var/lib/gateway-nvram
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Set the router's variables
+      ansible.builtin.copy:
+        content: "{{ item.value }}\n"
+        dest: "/var/lib/gateway-nvram/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      loop:
+        - name: firmver
+          value: 3.0.0.4
+        - name: buildno
+          value: "388"
+        - name: extendno
+          value: 24436-ge7c0b5e
+        - name: webs_state_info
+          value: 3004_388_24447-g81951d7
+        - name: webs_update_ts
+          value: 1700000000>WDG
+
+    - name: Install the stand-ins for nvram and ssh
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/usr/local/bin/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+      loop:
+        - src: gateway-dnsmasq/nvram.sh
+          name: nvram
+        - src: monitoring/ssh.sh
+          name: ssh
+
+    - name: Copy the support page
+      ansible.builtin.copy:
+        src: monitoring/asus-support-page.html
+        dest: /usr/local/share/asus-support-page.html
+        owner: root
+        group: root
+        mode: "0644"
       become: true

@@ -1,0 +1,25 @@
+[Unit]
+Description=Collect the Asus router's firmware metrics for the node exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3min
+# The user whose SSH key the router authorizes
+User={{ monitoring_asuswrt_user }}
+ExecStart={{ monitoring_asuswrt_firmware_collector_path }} \
+    --ssh-destination {{ asuswrt_administrator_username }}@{{ edge_environment_gateway.fqdn }} \
+    --ssh-port {{ asuswrt_administration_ssh_port }} \
+    --support-page-url {{ monitoring_asuswrt_support_page_url }} \
+    --state-path ${STATE_DIRECTORY}/firmware.json \
+    --metrics-path ${STATE_DIRECTORY}/asuswrt_firmware.prom
+# As root and outside the sandbox (+), since the user cannot write to the
+# textfile directory: a rename, so the node exporter never reads a partial file
+ExecStartPost=+mv --force ${STATE_DIRECTORY}/asuswrt_firmware.prom {{ monitoring_asuswrt_firmware_metrics_path }}
+StateDirectory={{ monitoring_asuswrt_state_directory_name }}
+ProtectSystem=strict
+# The SSH key and the known hosts
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true

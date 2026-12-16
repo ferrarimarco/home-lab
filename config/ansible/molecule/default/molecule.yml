@@ -156,11 +156,15 @@ provisioner:
         # configure_home_assistant: true
         configure_media_manifest: true
         configure_media_stack: true
+        # The router and the support page are the stand-ins of
+        # prepare-monitoring.yml
+        configure_monitoring_asuswrt: true
         configure_monitoring_backend: true
         # TODO: Enable configure_monitoring_nut after we install packages before rendering templates
         # configure_monitoring_nut: true
         # TODO: Enable configure_monitoring_ont after we don't fail running the service if the ONT is not reachable
         # configure_monitoring_ont: true
+        configure_monitoring_packaged_node_exporter: true
         configure_network_shares: true
         configure_network_stack: true
         configure_rsync_daemon: true
@@ -185,6 +189,7 @@ provisioner:
             path: /media/test-share
             src: //nas.example/share
             state: present
+        monitoring_asuswrt_support_page_url: file:///usr/local/share/asus-support-page.html
         has_coral_pci_accelerator: true
         # The other instance sends this instance's magic packets, so the boot
         # role's delegation to a relay runs; the proxmox instance keeps the
@@ -230,6 +235,7 @@ provisioner:
         # the packaged exporter reads its own directory, and the Debian
         # origins upgrade unattended
         configure_monitoring_apt: false
+        configure_monitoring_packaged_node_exporter: true
         configure_monitoring_sata: false
         monitoring_textfile_collector_directory: /var/lib/prometheus/node-exporter
         # Two VMs for the cloud-init snippets of the Proxmox role. The prepare

@@ -1,0 +1,101 @@
+---
+rule_files:
+  - ../../config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/prometheus-alerting-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # The gateway is behind the support page, then is offered at 10m a build the
+  # last reading of the page lacks, and runs it at 20m. Each step ends the
+  # series of the one before it.
+  - name: AsusFirmwareUpdateAvailable follows a build from its publication to its installation
+    interval: 1m
+    input_series:
+      - series: 'asuswrt_firmware_update_available{instance="raspberrypi2:9100", running="3.0.0.4.388_24436", newest="3.0.0.4.388_24648", offered="3.0.0.4.388_24447", published="3.0.0.4.388_24648", published_date="2026/12/16"}'
+        values: "1x9 stale"
+      - series: 'asuswrt_firmware_update_available{instance="raspberrypi2:9100", running="3.0.0.4.388_24436", newest="3.0.0.4.388_24700", offered="3.0.0.4.388_24700", published="3.0.0.4.388_24648", published_date="2026/12/16"}'
+        values: "_x10 1x9 stale"
+      - series: 'asuswrt_firmware_update_available{instance="raspberrypi2:9100", running="3.0.0.4.388_24700", newest="3.0.0.4.388_24700", offered="3.0.0.4.388_24700", published="3.0.0.4.388_24700", published_date="2027/01/10"}'
+        values: "_x20 0x9"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AsusFirmwareUpdateAvailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: raspberrypi2:9100
+              running: 3.0.0.4.388_24436
+              newest: 3.0.0.4.388_24648
+              offered: 3.0.0.4.388_24447
+              published: 3.0.0.4.388_24648
+              published_date: 2026/12/16
+            exp_annotations:
+              summary: "Firmware 3.0.0.4.388_24648 is available for the gateway"
+              description: >-
+                The gateway runs 3.0.0.4.388_24436. The newest build on the Asus support
+                page is 3.0.0.4.388_24648, of 2026/12/16, and the last one offered to the
+                gateway is 3.0.0.4.388_24447. Install an offered build from the web
+                interface of the gateway, or upload the file from the support
+                page.
+      - eval_time: 15m
+        alertname: AsusFirmwareUpdateAvailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: raspberrypi2:9100
+              running: 3.0.0.4.388_24436
+              newest: 3.0.0.4.388_24700
+              offered: 3.0.0.4.388_24700
+              published: 3.0.0.4.388_24648
+              published_date: 2026/12/16
+            exp_annotations:
+              summary: "Firmware 3.0.0.4.388_24700 is available for the gateway"
+              description: >-
+                The gateway runs 3.0.0.4.388_24436. The newest build on the Asus support
+                page is 3.0.0.4.388_24648, of 2026/12/16, and the last one offered to the
+                gateway is 3.0.0.4.388_24700. Install an offered build from the web
+                interface of the gateway, or upload the file from the support
+                page.
+      - eval_time: 25m
+        alertname: AsusFirmwareUpdateAvailable
+        exp_alerts: []
+
+  # Both sources were last read at 0: their age is exactly two days at 48h, and
+  # past it one minute later.
+  - name: AsusFirmwareCheckStale fires for each source once its reading is older than two days
+    interval: 1m
+    input_series:
+      - series: 'asuswrt_firmware_check_timestamp_seconds{instance="raspberrypi2:9100", source="router"}'
+        values: "0x2900"
+      - series: 'asuswrt_firmware_check_timestamp_seconds{instance="raspberrypi2:9100", source="support-page"}'
+        values: "0x2900"
+    alert_rule_test:
+      - eval_time: 48h
+        alertname: AsusFirmwareCheckStale
+        exp_alerts: []
+      - eval_time: 48h1m
+        alertname: AsusFirmwareCheckStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: raspberrypi2:9100
+              source: router
+            exp_annotations:
+              summary: "Asus firmware check stale: router"
+              description: >-
+                The gateway has not checked for a firmware update for two days,
+                or raspberrypi2:9100 cannot read it over SSH. A new firmware
+                can go unnoticed: check the journal of
+                monitoring-asuswrt-firmware.service.
+          - exp_labels:
+              severity: warning
+              instance: raspberrypi2:9100
+              source: support-page
+            exp_annotations:
+              summary: "Asus firmware check stale: support-page"
+              description: >-
+                raspberrypi2:9100 has not read the releases on the Asus support
+                page for two days: the page is unreachable, or its markup or
+                the title of a release changed. A new firmware can go
+                unnoticed: check the journal of
+                monitoring-asuswrt-firmware.service.

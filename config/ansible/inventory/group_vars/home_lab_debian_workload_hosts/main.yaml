@@ -28,4 +28,5 @@ restic_backup_jobs:
     restic_restore_drill_include: "{{ home_lab_configuration_directory_path }}/restic/entrypoint.sh"
 # The hosts run the node role's containerized node exporter, which reads this
 # textfile directory
+monitoring_textfile_collector_directory: /var/lib/node_exporter/textfile_collector
 restic_textfile_collector_directory: /var/lib/node_exporter/textfile_collector

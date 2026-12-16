@@ -23,14 +23,14 @@
 | **Alert Rules: ONT**                       | **Fully Implemented** | Missing ONT metrics and the GPON operation state on the ONT exporter textfile (§6.13).                                                                                                                                                                                                                                                              |
 | **Alert Rules: Network Boot**              | **Fully Implemented** | A rescue toggle left started for a day, on the boot server's unit states, which its node exporter exports through the systemd collector of the NixOS hosts (§6.14).                                                                                                                                                                                 |
 | **Alert Rules: ZFS Pools**                 | **Fully Implemented** | A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15); the collector has not read a pool that is resilvering or suspended. |
-| **Alert Rules: Router Firmware**           | **Missing**           | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                                                                       |
+| **Alert Rules: Router Firmware**           | **Fully Implemented** | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                                                                       |
 | **Alert Rules: ZFS Replication**           | **Missing**           | Four rules on the replication series of the pool status collector: a source that stopped taking snapshots, a replica behind, content older than 30 days, and pruning that stopped (§6.17).                                                                                                                                                          |
 | **Alert Rules: Secrets Store**             | **Missing**           | A stale snapshot of the secrets store, on the series of a collector on pve1, and its listener certificate close to its expiry, on the series of its probe job, which the HTTP probe rule extends to (§6.18).                                                                                                                                        |
 | **Restart Policy Migration**               | **Fully Implemented** | All four monitoring backend services run with `restart: unless-stopped`, verified via `docker inspect` after deployment (§8).                                                                                                                                                                                                                       |
 | **HA Pair: Prometheus Replicas**           | **Fully Implemented** | Deployed on hl01 and raspberrypi2; cross-scrapes verified up from both replicas, hl01 seeded from the raspberrypi2 TSDB with history queryable (§3.3).                                                                                                                                                                                              |
 | **HA Pair: Alertmanager Cluster**          | **Fully Implemented** | Gossip cluster healthy over host networking; silence replication both ways and exactly-once Telegram delivery verified (§3.3).                                                                                                                                                                                                                      |
 | **HA Pair: Per-Host Grafana and Blackbox** | **Fully Implemented** | Grafana and the Blackbox exporter run on both replica hosts from identical templates; all backend targets up (§3.3).                                                                                                                                                                                                                                |
-| **Alert Rules: Unit Tests**                | **Fully Implemented** | `promtool test rules` cases for all 66 rules under `test/prometheus-rules/`, run in CI from the pinned Prometheus image by the `Test Prometheus rules` workflow (§9).                                                                                                                                                                               |
+| **Alert Rules: Unit Tests**                | **Fully Implemented** | `promtool test rules` cases for all 68 rules under `test/prometheus-rules/`, run in CI from the pinned Prometheus image by the `Test Prometheus rules` workflow (§9).                                                                                                                                                                               |
 
 ## 1. Goal
 
@@ -541,20 +541,30 @@ now"), and the model's support page publishes earlier; the
 record the NVRAM variables, the log path, the page, and a measurement of the
 gap.
 
-A `monitoring-asuswrt` textfile stack runs on the host that holds the router SSH
-key (raspberrypi2, next to the ChkWAN and ONT units; it moves with them),
-modeled on the `monitoring-apt` stack. A daily timer reads the running version
-and the `webs_state_info`, `webs_state_flag`, and `webs_update_ts` values over
-SSH, takes the highest version string of the form `3.0.0.4.<build>_<number>` on
-the support page with its release date, and writes an update-available gauge
-labelled by running, offered, and published version, plus a check-timestamp
-gauge per source. Two rules, each with promtool tests:
+The collector is a script of the Ansible monitoring role that a timer runs every
+six hours on the host that holds the router SSH key (raspberrypi2, next to the
+ChkWAN and ONT units; it moves with them). It reads the running version, the
+offered build, and the time of the router's check (`webs_state_info`,
+`webs_update_ts`) over SSH, takes the highest version on the support page with
+its release date, betas excluded, and writes two gauges:
+`asuswrt_firmware_update_available`, which compares the running version with the
+newer of the offered and the published one and carries all of them as labels,
+and `asuswrt_firmware_check_timestamp_seconds`, one per source.
 
-- `AsusFirmwareUpdateAvailable` fires when the published version is newer than
-  the running one, and its description says whether the router already offers
-  it.
-- A stale-check rule fires when the support page is unreachable or unparsable
-  for two days, or the router's own check is older than two days.
+A source that cannot be read keeps its last reading, so a failed run does not
+resolve the update alert and fire it again at the next one; a source that was
+never read fails the unit. A title the collector does not know counts as a
+failed read of the page: skipping it would hide a release behind the older ones.
+The router checks once a day, so a daily read could see a check almost two days
+old with nothing wrong: hence the six hours.
+
+| Alert                         | Severity | Condition                                                       | Duration | Rationale                                                                                                                                                                                                                                     |
+| :---------------------------- | :------- | :-------------------------------------------------------------- | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AsusFirmwareUpdateAvailable` | warning  | `asuswrt_firmware_update_available == 1`                        | —        | The newer of the published and the offered version is newer than the running one. The description gives the three of them. The versions are labels, so a newer release or a new offer is a new alert with its own message.                    |
+| `AsusFirmwareCheckStale`      | warning  | `time() - asuswrt_firmware_check_timestamp_seconds > 2 * 86400` | —        | The support page has been unreachable, or held a title or markup the collector does not know, for two days, or the router's own check is older than that or cannot be read. The update alert cannot see either, since the last reading stays. |
+
+A run that crashes falls under the unit rules (§6.2), and a timer that stopped
+under `NodeTextfileStale`.
 
 Out of scope: triggering the router's check from the lab, and scripts on the
 router.

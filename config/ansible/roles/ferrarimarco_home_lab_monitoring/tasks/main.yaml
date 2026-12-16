@@ -12,10 +12,20 @@
 - name: Setup OS
   ansible.builtin.include_tasks:
     file: "{{ item }}"
+  # The search runs before the condition: without skip, a host whose OS has no
+  # file fails here with the exporter off
   with_first_found:
-    - "setup-{{ ansible_facts['distribution'] }}-{{ ansible_facts['distribution_version'] }}.yaml"
-    - "setup-{{ ansible_facts['distribution'] }}.yaml"
-    - "setup-{{ ansible_facts['os_family'] }}.yaml"
+    - files:
+        - "setup-{{ ansible_facts['distribution'] }}-{{ ansible_facts['distribution_version'] }}.yaml"
+        - "setup-{{ ansible_facts['distribution'] }}.yaml"
+        - "setup-{{ ansible_facts['os_family'] }}.yaml"
+      skip: true
+  when: configure_monitoring_packaged_node_exporter
+
+- name: Set up the Asus router collectors
+  ansible.builtin.include_tasks:
+    file: "{{ configure_monitoring_asuswrt | ternary('setup', 'remove') }}-asuswrt.yaml"
+  when: ansible_facts['os_family'] == 'Debian'
 
 - name: Ensure handlers are notified now
   ansible.builtin.meta: flush_handlers

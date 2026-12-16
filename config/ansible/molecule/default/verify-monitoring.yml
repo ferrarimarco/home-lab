@@ -124,3 +124,165 @@
         that:
           - monitoring_test_zpool_status_condition.stdout == "no"
           - not monitoring_test_zpool_status_file.stat.exists
+
+- name: Check the metrics of the Asus firmware collector
+  hosts: instance
+  gather_facts: false
+  tags:
+    - always
+  vars:
+    monitoring_test_asuswrt_metrics_path: /var/lib/prometheus/node-exporter/asuswrt_firmware.prom
+  tasks:
+    - name: Read the metrics of the run at the end of the role
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_asuswrt_metrics_path }}"
+      register: monitoring_test_asuswrt_converged
+
+    # The values are the ones prepare-monitoring.yml gives the router and the
+    # ones of files/monitoring/asus-support-page.html. The time the page was
+    # read is the only value the test cannot know.
+    - name: Check the metrics against the router's variables and the page
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_asuswrt_series | length == 3
+          - >-
+            monitoring_test_asuswrt_series[0] ==
+            'asuswrt_firmware_update_available{running="3.0.0.4.388_24436",newest="3.0.0.4.388_24648",offered="3.0.0.4.388_24447",published="3.0.0.4.388_24648",published_date="2026/12/16"} 1'
+          - monitoring_test_asuswrt_series[1] == 'asuswrt_firmware_check_timestamp_seconds{source="router"} 1700000000'
+          - monitoring_test_asuswrt_series[2] is match('asuswrt_firmware_check_timestamp_seconds\{source="support-page"\} [0-9]{10}$')
+      vars:
+        monitoring_test_asuswrt_series: >-
+          {{ (monitoring_test_asuswrt_converged.content | b64decode).splitlines() | reject('match', '#') }}
+
+    - name: Read the time of the metrics
+      ansible.builtin.stat:
+        path: "{{ monitoring_test_asuswrt_metrics_path }}"
+      register: monitoring_test_asuswrt_converged_file
+
+    # A read that went through would show this build
+    - name: Change the build the router runs
+      ansible.builtin.copy:
+        content: "24500-g0000000\n"
+        dest: /var/lib/gateway-nvram/extendno
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Make the router unreachable
+      ansible.builtin.file:
+        path: /run/router-unreachable
+        state: touch
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    # The older releases stay on the page and must not count as a reading
+    - name: Add a release with an unknown title to the support page
+      ansible.builtin.copy:
+        content: >-
+          <div>Firmware version 3.0.0.4.388_24700 (Hotfix)</div><div>2027/01/10</div>
+          {{ lookup('ansible.builtin.file', 'monitoring/asus-support-page.html') }}
+        dest: /usr/local/share/asus-support-page.html
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    # It fails when the unit does
+    - name: Run the collector with neither source readable
+      ansible.builtin.systemd_service:
+        name: monitoring-asuswrt-firmware.service
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Read the metrics of the failed reads
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_asuswrt_metrics_path }}"
+      register: monitoring_test_asuswrt_unreadable
+
+    - name: Read the time of the metrics of the failed reads
+      ansible.builtin.stat:
+        path: "{{ monitoring_test_asuswrt_metrics_path }}"
+      register: monitoring_test_asuswrt_unreadable_file
+
+    - name: Check that the last readings are written again with their times
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_asuswrt_unreadable.content == monitoring_test_asuswrt_converged.content
+          - monitoring_test_asuswrt_unreadable_file.stat.mtime > monitoring_test_asuswrt_converged_file.stat.mtime
+
+    - name: Make the router reachable again
+      ansible.builtin.file:
+        path: /run/router-unreachable
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Restore the support page
+      ansible.builtin.copy:
+        src: monitoring/asus-support-page.html
+        dest: /usr/local/share/asus-support-page.html
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Check the metrics after a change on the router
+      ansible.builtin.include_tasks: tasks/expect-asuswrt-firmware.yml
+      loop:
+        # The router after the update: it runs the newest build and has no offer
+        - running: 24648-g0000000
+          offer: ""
+          series: >-
+            asuswrt_firmware_update_available{running="3.0.0.4.388_24648",newest="3.0.0.4.388_24648",offered="3.0.0.4.388_24648",published="3.0.0.4.388_24648",published_date="2026/12/16"} 0
+        # The router is offered a build that the page does not list
+        - running: 24648-g0000000
+          offer: 3004_388_24700-g0000000
+          series: >-
+            asuswrt_firmware_update_available{running="3.0.0.4.388_24648",newest="3.0.0.4.388_24700",offered="3.0.0.4.388_24700",published="3.0.0.4.388_24648",published_date="2026/12/16"} 1
+      loop_control:
+        loop_var: monitoring_test_asuswrt_case
+
+    - name: Forget the readings
+      ansible.builtin.file:
+        path: /var/lib/monitoring-asuswrt/firmware.json
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Make the router unreachable again
+      ansible.builtin.file:
+        path: /run/router-unreachable
+        state: touch
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Run the collector with a router it never read
+      ansible.builtin.systemd_service:
+        name: monitoring-asuswrt-firmware.service
+        state: started
+      become: true
+      register: monitoring_test_asuswrt_never_read
+      changed_when: false
+      failed_when: monitoring_test_asuswrt_never_read is not failed
+
+    # What the role does on a host whose flag was turned off, here with the
+    # unit in the failed state of the run above, which outlives its file
+    - name: Remove the collector
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_monitoring
+        tasks_from: remove-asuswrt.yaml
+
+    - name: Look for what the collector leaves behind # noqa: command-instead-of-module
+      ansible.builtin.shell: >-
+        ls -d /usr/local/bin/asuswrt-firmware-collector /var/lib/monitoring-asuswrt {{ monitoring_test_asuswrt_metrics_path }} 2>/dev/null;
+        systemctl list-units --all --plain --no-legend 'monitoring-asuswrt*';
+        systemctl list-unit-files --no-legend 'monitoring-asuswrt*' || true
+      register: monitoring_test_asuswrt_leftovers
+      changed_when: false
+
+    - name: Check that nothing is left
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_asuswrt_leftovers.stdout == ""
+        fail_msg: "Left behind: {{ monitoring_test_asuswrt_leftovers.stdout }}"

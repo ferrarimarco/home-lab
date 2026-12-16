@@ -136,8 +136,9 @@ require additional parameters:
 ## Script launchers and firmware update signals
 
 Findings of 2026-10-23 on the stock firmware (3.0.0.4.388_24436), gathered for
-the node exporter and the firmware update alert items of the
-[specs todo list](../architecture/README.md#host-configuration):
+the node exporter item of the
+[specs todo list](../architecture/README.md#host-configuration) and for the
+[router firmware rules](../architecture/monitoring-alerting.md#616-router-firmware):
 
 - The firmware has no `init-start` hook: the `rc` binary carries no `jffs2_exec`
   or `script_usbmount` string, only `.asusrouter`, untested. The

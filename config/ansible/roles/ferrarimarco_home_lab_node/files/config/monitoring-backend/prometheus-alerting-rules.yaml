@@ -623,6 +623,45 @@ groups:
             state (O5) for 5 minutes: the optical link to the ISP is down or
             re-registering, and the WAN is down with it.
 
+  - name: router-firmware
+    rules:
+      - alert: AsusFirmwareUpdateAvailable
+        # The builds are labels, so a newer release, or a new offer, is a new
+        # alert and sends its own message.
+        expr: asuswrt_firmware_update_available == 1
+        labels:
+          severity: warning
+        annotations:
+          summary: "Firmware {{ $labels.newest }} is available for the gateway"
+          description: >-
+            The gateway runs {{ $labels.running }}. The newest build on the
+            Asus support page is {{ $labels.published }}, of
+            {{ $labels.published_date }}, and the last one offered to the
+            gateway is {{ $labels.offered }}. Install an offered build from the
+            web interface of the gateway, or upload the file from the support
+            page.
+      - alert: AsusFirmwareCheckStale
+        # The collector keeps the last reading of a source it cannot read, so
+        # the update alert above cannot see this. The gateway checks once a day
+        # and the collector reads every six hours: two days is a missed check,
+        # not a late one.
+        expr: time() - asuswrt_firmware_check_timestamp_seconds > 2 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "Asus firmware check stale: {{ $labels.source }}"
+          description: >-
+            {{ if eq $labels.source "router" -}}
+            The gateway has not checked for a firmware update for two days, or
+            {{ $labels.instance }} cannot read it over SSH.
+            {{- else -}}
+            {{ $labels.instance }} has not read the releases on the Asus support
+            page for two days: the page is unreachable, or its markup or the
+            title of a release changed.
+            {{- end }}
+            A new firmware can go unnoticed: check the journal of
+            monitoring-asuswrt-firmware.service.
+
   - name: containers
     rules:
       - alert: ContainerRestartLooping

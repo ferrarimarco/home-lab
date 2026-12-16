@@ -386,9 +386,9 @@ reliability risks first, then security exposure, then automation):
 - **Move the monitoring stack from the node role to the monitoring role**: the
   node role deploys the containerized exporters and textfile collectors on
   Docker hosts while the monitoring role installs the Debian packages on the
-  Proxmox nodes, so the apt success-stamp snippet lives in both (2026-10-12);
-  the monitoring playbook also targets every host with no gate, so it must run
-  with a host limit until the roles merge.
+  Proxmox nodes, so the apt success-stamp snippet lives in both (2026-10-12).
+  New collectors go to the monitoring role, each behind a flag, as the one of
+  the router's firmware does.
 - **Guard the removal of the Samba configuration file (deferred on
   2026-11-10)**: the network-shares stack removes `/etc/samba/smb.conf` wherever
   it is disabled, the debconf-generated file of `samba-common` included (pve1
@@ -696,13 +696,6 @@ reliability risks first, then security exposure, then automation):
   cumulative counter per device and signature (block I/O errors, medium errors,
   USB device resets, UAS aborts, ext4 errors) from a journal cursor file,
   alerting with `increase(...[1h]) > 0` as `EdacUncorrectableErrors` does.
-- **Asus firmware update alert (2026-10-24)**: nothing reports that Asus
-  published a newer RT-AX86U firmware than the one the gateway runs. Build the
-  `monitoring-asuswrt` collector and the two rules of the
-  [router firmware design](./monitoring-alerting.md#616-router-firmware), with
-  their promtool cases, then update the spec's status row. The
-  [gateway notes](../archive/asus-rt-ax86u-tim-gateway.md#script-launchers-and-firmware-update-signals)
-  hold the two signals.
 - **Check the rendered Alertmanager configuration in a test (2026-12-02)**:
   nothing parses the configuration the node role renders, since the Molecule
   tests do not start the Compose services and the rules workflow renders the

@@ -6,8 +6,10 @@ install_debian_non_free_firmware: true
 # series the alerts read, so the node role's own collectors stay off
 configure_monitoring_apt: false
 configure_monitoring_sata: false
+configure_monitoring_packaged_node_exporter: true
 # The textfile directory of the packaged node exporter the nodes run, where
-# the node role's static metrics and the restic jobs' metrics are scraped
+# the static metrics, the collectors' metrics, and the restic jobs' metrics are
+# scraped
 monitoring_textfile_collector_directory: /var/lib/prometheus/node-exporter
 # The nodes are reached as root with the lab key, as is Proxmox's own
 # inter-node SSH: keep the key-only root login the hardening would forbid

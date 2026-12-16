@@ -1,1 +1,7 @@
 ---
+monitoring_asuswrt_firmware_collector_path: /usr/local/bin/asuswrt-firmware-collector
+monitoring_asuswrt_firmware_metrics_path: "{{ monitoring_textfile_collector_directory }}/asuswrt_firmware.prom"
+monitoring_asuswrt_state_directory_name: monitoring-asuswrt
+monitoring_asuswrt_units:
+  - monitoring-asuswrt-firmware.service
+  - monitoring-asuswrt-firmware.timer

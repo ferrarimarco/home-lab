@@ -1,0 +1,32 @@
+---
+# Gives the router stand-in the build it runs and the one it is offered, runs
+# the collector, and expects one series of the monitoring_test_asuswrt_case.
+- name: Set the builds of the router
+  ansible.builtin.copy:
+    content: "{{ item.value }}\n"
+    dest: "/var/lib/gateway-nvram/{{ item.name }}"
+    mode: "0644"
+  become: true
+  changed_when: false
+  loop:
+    - name: extendno
+      value: "{{ monitoring_test_asuswrt_case.running }}"
+    - name: webs_state_info
+      value: "{{ monitoring_test_asuswrt_case.offer }}"
+
+- name: Run the collector
+  ansible.builtin.systemd_service:
+    name: monitoring-asuswrt-firmware.service
+    state: started
+  become: true
+  changed_when: false
+
+- name: Read the metrics
+  ansible.builtin.slurp:
+    src: "{{ monitoring_test_asuswrt_metrics_path }}"
+  register: monitoring_test_asuswrt_case_metrics
+
+- name: Check the update gauge
+  ansible.builtin.assert:
+    that:
+      - monitoring_test_asuswrt_case.series in (monitoring_test_asuswrt_case_metrics.content | b64decode).splitlines()

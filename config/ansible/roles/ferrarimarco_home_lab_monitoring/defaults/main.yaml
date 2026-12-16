@@ -1,7 +1,19 @@
 ---
 configure_monitoring: false
+# The collector of the Asus router's firmware state, for a host that holds an
+# SSH key the router authorizes. It writes to the textfile directory, which has
+# to exist.
+configure_monitoring_asuswrt: false
+# Debian's packaged node exporter with its collectors, for a host that does not
+# run the node role's containerized exporter, which listens on the same port
+configure_monitoring_packaged_node_exporter: false
+monitoring_asuswrt_support_page_url: "https://www.asus.com/it/networking-iot-servers/wifi-routers/asus-gaming-routers/rt-ax86u/helpdesk_bios?model2Name=RT-AX86U"
+monitoring_asuswrt_user: "{{ ansible_user }}"
 # USB bridges that smartmontools does not know, as a list of description,
 # usb_id (0x<vendor>:0x<product>), and device_type (the smartctl -d value that
 # reads the disk). smartctl leaves a disk behind an unknown bridge out of its
 # device scan, so the SMART collector exports nothing for it.
 monitoring_smartmontools_usb_bridges: []
+# The directory the node exporter of the host reads textfile metrics from; the
+# default is the one of Debian's package
+monitoring_textfile_collector_directory: /var/lib/prometheus/node-exporter

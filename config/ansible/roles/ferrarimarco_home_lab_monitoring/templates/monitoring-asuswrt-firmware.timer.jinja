@@ -1,0 +1,12 @@
+[Unit]
+Description=Collect the Asus router's firmware metrics every six hours
+
+[Timer]
+# More often than the router's own daily check, whose age an alert reads: a
+# daily read could see it almost two days old with nothing wrong
+OnCalendar=*-*-* 0/6:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -2,6 +2,8 @@
 # Backup: the workloads job comes from the home_lab_debian_workload_hosts
 # group.
 configure_asuswrt_chkwan: true
+# The router authorizes this host's SSH key
+configure_monitoring_asuswrt: true
 configure_monitoring_backend: true
 configure_monitoring_ont: true
 configure_openssh_keypair: true

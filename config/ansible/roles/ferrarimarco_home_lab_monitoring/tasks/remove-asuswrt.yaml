@@ -1,0 +1,49 @@
+---
+- name: Look for the timer of the Asus firmware collector
+  ansible.builtin.stat:
+    path: /etc/systemd/system/monitoring-asuswrt-firmware.timer
+  register: monitoring_asuswrt_firmware_timer_file
+
+- name: Stop the timer of the Asus firmware collector
+  ansible.builtin.systemd_service:
+    name: monitoring-asuswrt-firmware.timer
+    enabled: false
+    state: stopped
+  become: true
+  when: monitoring_asuswrt_firmware_timer_file.stat.exists
+
+# A run in progress would write the metrics again after their removal
+- name: Stop the Asus firmware collector
+  ansible.builtin.systemd_service:
+    name: monitoring-asuswrt-firmware.service
+    state: stopped
+  become: true
+  when: monitoring_asuswrt_firmware_timer_file.stat.exists
+
+# systemd keeps a failed unit after its file is gone, and the failed unit alert
+# with it. A unit that did not fail can be unloaded already.
+- name: Clear the failed state of the Asus firmware collector
+  ansible.builtin.command: systemctl reset-failed monitoring-asuswrt-firmware.service
+  become: true
+  register: monitoring_asuswrt_firmware_reset
+  changed_when: false
+  failed_when:
+    - monitoring_asuswrt_firmware_reset.rc != 0
+    - "'not loaded' not in monitoring_asuswrt_firmware_reset.stderr"
+  when: monitoring_asuswrt_firmware_timer_file.stat.exists
+
+- name: Remove the Asus firmware collector, its state, and its metrics
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  become: true
+  loop: >-
+    {{ (monitoring_asuswrt_units | map('regex_replace', '^', '/etc/systemd/system/'))
+    + [monitoring_asuswrt_firmware_collector_path,
+    '/var/lib/' + monitoring_asuswrt_state_directory_name,
+    monitoring_asuswrt_firmware_metrics_path] }}
+
+- name: Unload the units of the Asus firmware collector
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true

@@ -500,24 +500,28 @@ The containerized exporters of the monitoring stack (the compose file, its
 directory and its project unit) follow
 `configure_monitoring and configure_docker`, so a host without Docker gets the
 host-side collectors alone. The nodes run Debian's packaged node exporter, which
-the monitoring role installs: its playbook, `monitoring.yaml`, has no enablement
-flag, so a run is limited to the nodes group (the Debian workload hosts run the
-containerized exporter on the same port). The packaged unit takes its arguments
-from the `ARGS` line of `/etc/default/prometheus-node-exporter`, which the role
-owns whole (an argument added by hand on a node is gone at the next run, so
-another argument goes into the role's task) and sets to enable the restart
-counts of the systemd collector, as the compose template does for the
-containerized exporter and the Nix `monitoring` role for the NixOS hosts: an
-exporter configured in a fourth place needs the flag too, or
-`NodeSystemdMetricsMissing` reports it. The same role installs the pool status
-collector that the ZFS alerts read: a script, a oneshot service, and a timer
-(`monitoring-zpool-status`) that runs it every 15 minutes and catches up on a
-missed run at boot. The service is conditioned on `/usr/sbin/zpool`, so it stays
-off on a host without ZFS, and a change to the script or to the units runs it
-once at the end of the role, where a collector that fails on the host fails the
-play instead of the next timer run. The kernel command line of the nodes is the
-Proxmox role's: a dictionary of option name to value
-(`proxmox_kernel_command_line_options`, the IOMMU options in the group
+the monitoring role installs where `configure_monitoring_packaged_node_exporter`
+is true: the nodes group sets it, and the Debian workload hosts leave it off,
+since they run the containerized exporter on the same port. The role has one
+more part, behind a flag of its own: `configure_monitoring_asuswrt` installs the
+collector of the Asus router's firmware state (a script, a service, and a timer)
+on the host whose SSH key the router authorizes, and removes it where the flag
+is off. Both parts write to `monitoring_textfile_collector_directory`. The
+packaged unit takes its arguments from the `ARGS` line of
+`/etc/default/prometheus-node-exporter`, which the role owns whole (an argument
+added by hand on a node is gone at the next run, so another argument goes into
+the role's task) and sets to enable the restart counts of the systemd collector,
+as the compose template does for the containerized exporter and the Nix
+`monitoring` role for the NixOS hosts: an exporter configured in a fourth place
+needs the flag too, or `NodeSystemdMetricsMissing` reports it. The same role
+installs the pool status collector that the ZFS alerts read: a script, a oneshot
+service, and a timer (`monitoring-zpool-status`) that runs it every 15 minutes
+and catches up on a missed run at boot. The service is conditioned on
+`/usr/sbin/zpool`, so it stays off on a host without ZFS, and a change to the
+script or to the units runs it once at the end of the role, where a collector
+that fails on the host fails the play instead of the next timer run. The kernel
+command line of the nodes is the Proxmox role's: a dictionary of option name to
+value (`proxmox_kernel_command_line_options`, the IOMMU options in the group
 variables) merged into the line the host boots with, the declared options
 replacing the ones of the same name and the rest kept, written to
 `/etc/kernel/cmdline` with `proxmox-boot-tool refresh` where
@@ -636,7 +640,17 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   the collector exporting the pool's root device too, the wait timed out in a
   run with the timer's `Persistent` setting off, and a converge with the
   condition removed failed on that other instance, at the role's run of the
-  collector (2026-11-30).
+  collector (2026-11-30). For the collector of the router's firmware state, the
+  prepare playbook gives the other instance a stand-in for `ssh` that runs the
+  command on the instance itself, against the `nvram` stand-in of the gateway
+  test, and a support page with the traps of the real one (a beta with a higher
+  build, the older version formats). The verify playbook compares the series of
+  the run at the end of the role with literal values, then asserts that a run
+  with the router unreachable and an unknown title on the page writes them
+  again, that an updated router has no update available while one offered a
+  build the page lacks has, that a run with a source it never read fails, and
+  that the role's removal tasks leave nothing behind, the failed state of that
+  run included.
 - `setup-disks` has a prepare and a verify playbook for the ZFS tasks of the
   disks role, since the instances have no ZFS. The prepare playbook imports
   `prepare-zfs.yml`, which gives the node-shaped instance a stand-in for `zfs`
