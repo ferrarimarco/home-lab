@@ -15,14 +15,10 @@ rules:
   # TODO: disable these ignores after we pin versions
   unpinned-uses:
     ignore:
-      - build-arduino-projects.yaml
       - build-container-images.yaml
-      - build-firmware-images.yaml
       - build-mkdocs-site.yaml
       - dependency-review.yaml
       - lint.yaml
       - renovate.yaml
       - scorecard.yaml
       - test-ansible.yaml
-      - test-shell-scripts.yaml
-      - website-ferrarimarco.github.io.yaml

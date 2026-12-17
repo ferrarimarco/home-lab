@@ -225,11 +225,10 @@ reliability risks first, then security exposure, then automation):
   altogether. First step: mount a known hosts file that the control machine
   keeps into the container, and read what the first run against each host then
   reports.
-- **Pin every GitHub Action to a commit SHA**: 4 of the 14 third-party actions
-  the workflows use are SHA-pinned, the rest by tag, and
-  `config/lint/zizmor.yaml` ignores the `unpinned-uses` audit for twelve
-  workflows until they are. Pin them with the release tag in a trailing comment
-  and drop the ignores.
+- **Pin every GitHub Action to a commit SHA**: most of the actions that the
+  workflows use are still referenced by tag. Pin each to a commit, with the
+  release tag in a trailing comment, and drop the `unpinned-uses` ignores of
+  `config/lint/zizmor.yaml`.
 - Restrict the Frigate configuration file to root only (the node role renders it
   with mode `0640` today).
 - **Mosquitto encryption, authentication, and mTLS**: the broker runs on hl02 as
