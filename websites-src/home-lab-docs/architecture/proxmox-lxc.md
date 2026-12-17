@@ -407,10 +407,8 @@ resource "proxmox_virtual_environment_container" "example_pve1" {
   correctly inside LXC.
 - **`unprivileged`**: A privileged container (`unprivileged = false`) maps host
   UID/GID directly, so bind-mounted host-owned paths retain their ownership
-  without an `lxc.idmap`. That avoids raw LXC config keys (which the
-  `bpg/proxmox` provider does not expose and would otherwise require a
-  provisioner) at the cost of a weaker isolation boundary. Unprivileged is the
-  default; workloads that bind-mount host-owned data opt into privileged.
+  without an `lxc.idmap`. Unprivileged is the default; workloads that bind-mount
+  host-owned data opt into privileged.
 - **Small OS disk**: The rootfs only needs enough space for the NixOS system
   closure. Workload data resides on bind-mounted host paths.
 - **Bind mount parameterization**: Mounts are declared via standard Terraform

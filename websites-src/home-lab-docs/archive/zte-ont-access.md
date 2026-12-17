@@ -63,12 +63,6 @@ the tag: connect an ethernet cable directly to the ONT instead.
 ## Log in
 
 The management interface is at `https://192.168.1.1` (self-signed certificate).
-The credentials are the vendor defaults, which are easy to guess and publicly
-documented:
-
-- User: admin
-- Password: admin
-
 The interface behaves as follows (firmware V6.0.10N20, probed from raspberrypi2
 on 2026-11-16, 12 days after a power cycle):
 

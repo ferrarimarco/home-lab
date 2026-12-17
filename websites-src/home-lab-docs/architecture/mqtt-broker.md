@@ -40,15 +40,13 @@ restart of either consumer host does not take the bus down for the other.
 
 `config/nix/roles/mosquitto/default.nix` enables `services.mosquitto` with one
 listener on port 1883 and opens that port in the NixOS firewall, which the
-module does not do by itself. The listener is open, like the broker it replaces:
-the nixpkgs module writes a password file and an ACL file for every listener, so
-open access takes `omitPasswordAuth`, `allow_anonymous`, and a
-`pattern readwrite #` ACL rule together. Without the rule, clients connect but
-are denied every topic, and the rule is a pattern rather than a topic line
-because a topic line covers anonymous clients only: a client that presents a
-username (the Home Assistant MQTT entry may) would be denied every topic.
-Authentication and TLS are a [Security](./README.md#security) todo item, blocked
-on a secret delivery path for the NixOS hosts.
+module does not do by itself. The nixpkgs module writes a password file and an
+ACL file for every listener, so the role sets `omitPasswordAuth`,
+`allow_anonymous`, and a `pattern readwrite #` ACL rule together. Without the
+rule, clients connect but are denied every topic, and the rule is a pattern
+rather than a topic line because a topic line covers anonymous clients only: a
+client that presents a username (the Home Assistant MQTT entry may) would be
+denied every topic.
 
 Persistence stays on, in the module's data directory under `/var/lib`, so
 retained messages (the Home Assistant discovery payloads, the Zigbee2MQTT device

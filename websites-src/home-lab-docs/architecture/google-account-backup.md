@@ -155,14 +155,14 @@ Decisions:
 ## Credentials
 
 Nothing at rest in the lab can change or delete anything in a Google account
-(decided on 2026-11-30). Google stays a copy that a compromise of pve2 cannot
-destroy, and what such a compromise costs is disclosure:
+(decided on 2026-11-30), so nothing that happens to the lab can destroy the copy
+that Google holds:
 
-| Credential at rest on pve2       | Scope            | Used by                          | What its theft adds to the data that pve2 holds                                                                                |
-| :------------------------------- | :--------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
-| Drive token, one per account     | `drive.readonly` | The archive pull and the mirror  | Reading the account's Drive until the token is revoked                                                                         |
-| Mail token, one per account      | `gmail.readonly` | The mail backup                  | Reading the mail and the settings until the token is revoked, new mail included: the password reset messages of other services |
-| The OAuth client's ID and secret | None             | Every tool that presents a token | Nothing without a token                                                                                                        |
+| Credential at rest on pve2       | Scope            | Used by                          |
+| :------------------------------- | :--------------- | :------------------------------- |
+| Drive token, one per account     | `drive.readonly` | The archive pull and the mirror  |
+| Mail token, one per account      | `gmail.readonly` | The mail backup                  |
+| The OAuth client's ID and secret | None             | Every tool that presents a token |
 
 - The tokens belong to an OAuth client of the lab's own, in its Google Cloud
   project. rclone's shared client "will stop working during 2026"
@@ -193,9 +193,7 @@ Decisions:
 
 - **Tokens at rest, not given at each run.** The photo library gives its Immich
   API keys to the tools when a person runs them. The same choice here would put
-  a person behind every nightly run. The exposure of the mail token, the one
-  credential whose theft reaches further than the copy on pve2, is accepted
-  (2026-11-30).
+  a person behind every nightly run.
 - **No IMAP.** The one scope that Gmail accepts for IMAP,
   `https://mail.google.com/`, also sends and permanently deletes mail
   ([IMAP and OAuth](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol),

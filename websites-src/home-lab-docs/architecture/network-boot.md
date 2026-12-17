@@ -360,16 +360,12 @@ playbooks, except:
 
 ## Security Considerations
 
-- The NFS exports are root filesystems, so root squashing is off. They are
-  limited to the lab network, hold public images only, exist only during a
-  rescue, and are created fresh for each one, so nothing written during a rescue
-  persists or lingers.
+- The NFS exports hold public images only, exist only during a rescue, and are
+  created fresh for each one, so nothing written during a rescue persists or
+  lingers.
 - Flashing is never automatic: a rescue system boots into an idle shell, and the
   write needs an SSH session, a confirmation token, and a disk named by its
   stable ID.
-- The boot firmware's trust is the LAN: a rogue server could serve a different
-  system to a host whose toggle is started. The lab network is private and the
-  toggle is started on demand; secure boot with signed payloads is out of scope.
 
 ## Monitoring
 

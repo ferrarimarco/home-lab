@@ -28,11 +28,9 @@ The monitoring stack works as follows:
 
 Alertmanager runs in the monitoring backend Docker Compose stack of each
 monitoring replica (the hosts that set `configure_monitoring_backend`), with its
-API and UI on port 9093 of the host, like the Prometheus API on port 9090. Both
-listen on every interface (read with `ss -ltn` on both replicas, 2026-11-26),
-since each replica scrapes the other and sends its alerts to both Alertmanagers,
-and neither API asks for credentials. Reach them over SSH, from the replica
-itself.
+API and UI on port 9093 of the host, like the Prometheus API on port 9090: each
+replica scrapes the other and sends its alerts to both Alertmanagers. Reach them
+over SSH, from the replica itself.
 
 Alerts carry a `severity` label: `critical` alerts re-notify about every 4
 hours, `warning` alerts about every 24 hours. Both route to the same Telegram

@@ -12,7 +12,6 @@ rules:
   self-repository:
     ignore:
       - website-ferrarimarco.github.io.yaml
-  # TODO: disable these ignores after we pin versions
   unpinned-uses:
     ignore:
       - build-container-images.yaml

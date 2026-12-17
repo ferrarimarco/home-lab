@@ -19,15 +19,11 @@ in
       {
         port = mqttPort;
 
-        # Open listener, like the broker it replaces: the module writes a
-        # password file and an ACL file for every listener, so open access
-        # needs all three settings. The ACL rule is a pattern, not a topic
+        # The module writes a password file and an ACL file for every listener,
+        # hence the three settings. The ACL rule is a pattern, not a topic
         # line: a topic line covers anonymous clients only, and a client that
         # presents a username (Home Assistant's entry may) would be denied
-        # every topic. Authentication and TLS are tracked in the specs todo
-        # list (Security): the module takes password files and certificates
-        # from host paths, which needs a secret delivery path the NixOS hosts
-        # do not have yet.
+        # every topic.
         omitPasswordAuth = true;
         settings.allow_anonymous = true;
         acl = [ "pattern readwrite #" ];

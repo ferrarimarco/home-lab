@@ -32,10 +32,9 @@ describes. That has three costs:
 
 - **The NixOS hosts have no delivery path.** comin pulls their configuration
   from the public repository, so a secret cannot travel with it: the Samba
-  passwords and the tailnet join are set by hand, and the MQTT broker runs
-  without authentication.
-- **One password opens everything.** Every run decrypts every secret, whatever
-  it applies.
+  passwords and the tailnet join are set by hand.
+- **Secrets have no scope.** A run cannot be limited to the secrets that it
+  needs.
 - **The workstation is the only reader, and the operator the only writer.** A
   host cannot fetch a rotated secret by itself, and every password is typed into
   a vault file.
@@ -51,24 +50,6 @@ describes. That has three costs:
 A secret that a host can generate is never delivered: a run registers its public
 part where it is needed, as the [replication key](./zfs-replication.md#access)
 is. OpenBao holds the second class alone.
-
-## Exposure
-
-The design accepts these:
-
-- **Root on pve1, and root in the store's container, read everything.** The seal
-  key and the storage are on the node's disk, and the container holds the key of
-  a login that [administers the store](#logins).
-- **Whoever reads the workstation's main checkout reads everything.** It holds
-  the [recovery material](#recovery-material) in clear, as it holds the vault
-  password today.
-- **A rendered secret is in clear on its host:** in a root-only file where the
-  agent renders it, and with the mode of its template where Ansible does.
-- **The default branch decides who reads what.** A commit there enrolls a host
-  and changes a policy, as it changes the system of every NixOS host: push
-  access to the repository is the root of trust of both.
-- **The listener is open to the lab's network.** A login needs a registered
-  certificate; the web interface is off.
 
 ## The server
 
@@ -104,9 +85,7 @@ the [recovery material](#recovery-material), and Ansible writes it to the `seal`
 directory. It is the one secret that Ansible takes from a file of the
 workstation, since nothing in the server's own start may depend on the server.
 
-The server therefore starts unattended, at the [cost](#exposure) of a key beside
-the data. OpenBao's documentation recommends this seal only where another source
-of trust holds the key, and the lab has none. A key carries an identifier. It is
+The server therefore starts unattended. A key carries an identifier. It is
 rotated by declaring the old one as the previous key and restarting the server.
 
 ### Storage, listener, and restarts

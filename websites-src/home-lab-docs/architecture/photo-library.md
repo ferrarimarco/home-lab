@@ -486,9 +486,7 @@ Decision:
   `http://photos-pve2.edge.lab.ferrari.how:2283`, which exists on the home
   network only. The guest takes its address by DHCP on a pinned MAC address with
   a reservation on the gateway, as the other guests do.
-- The traffic is plain HTTP on the home network, accepted for this iteration:
-  whoever can observe that network can read the uploads and the session. Backup
-  away from home and TLS are an idea in the [todo list](./README.md#ideas).
+- Backup away from home is an idea in the [todo list](./README.md#ideas).
 - The Google Photos backup stays enabled on the phones, so each phone runs two
   backup apps, and the [Backup](./README.md#backup) todo items cover the quota.
   Two cases leave an item in Google Photos and not in the library, where a
@@ -515,9 +513,9 @@ new major version therefore follows the phones' update.
 
 A stable NixOS release keeps the major version it shipped with (observed with
 Immich 2 on 25.11 and 26.05), so the server can end up on a version upstream no
-longer updates until the next NixOS release. This is accepted (2026-11-23).
-nixpkgs marks such a version as vulnerable, which fails the evaluation of the
-host, and so the flake check, at the next lock update.
+longer updates until the next NixOS release. nixpkgs marks such a version as
+vulnerable, which fails the evaluation of the host, and so the flake check, at
+the next lock update.
 
 The response to that failure is decided (2026-11-27). The guest's configuration
 permits that one package, by its name and version, so the rest of the guest
@@ -527,8 +525,8 @@ guest's Immich package to a newer nixpkgs:
 
 - Upstream releases the second major version after the server's: the app on the
   phones then stops working with the server, with no error on the server.
-- A published vulnerability of the server can be reached from the home network
-  or through an uploaded file.
+- A vulnerability is published that applies to the way the guest runs the
+  server.
 
 Decision:
 

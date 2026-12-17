@@ -86,9 +86,8 @@ through a guest filesystem stacked on a virtual disk. The LXC bind mount is a
 direct passthrough onto the host ZFS dataset, so Samba writes land on ZFS with
 no intermediate filesystem.
 
-The cost is weaker isolation and the UID-mapping handling this requires. That
-trade-off is accepted deliberately; see
-[Privileged Container](#81-privileged-container).
+The cost is the UID-mapping handling this requires; see
+[Privileged Container](#61-privileged-container).
 
 ## 3. Architecture Overview
 
@@ -322,9 +321,7 @@ setting for bind-mount ownership, and the ZFS dataset bind mounts.
 
 A privileged container maps host UID/GID directly (host `1000` = container
 `1000`), so the bind-mounted ZFS datasets retain their ownership without an
-`lxc.idmap`. This avoids raw LXC config keys (which the `bpg/proxmox` provider
-does not expose and would otherwise require a provisioner) at the cost of a
-weaker isolation boundary (see §8.1).
+`lxc.idmap`.
 
 > **Keep both sides in agreement.** This Terraform setting is what actually
 > makes the container privileged; the `proxmoxLXC.privileged = true` in the
@@ -454,20 +451,11 @@ GUI credentials on nas-pve1, which are imperative for the same reason
 ### 8.1 Privileged Container
 
 The container runs privileged so bind-mounted ZFS datasets retain their host
-UID/GID without an idmap (see §6.1). This means the container's root user maps
-directly to the host's UID 0 inside the container namespace.
+UID/GID without an idmap (see §6.1). Chowning the host datasets into a shifted
+UID range instead would make the data look alien to host-side tooling (scrubs,
+snapshots, direct host access); the 1:1 mapping keeps bind-mounted data owned
+consistently on both sides. Within the container:
 
-Running privileged is a deliberate trade-off, chosen over the alternatives
-because they are worse under this lab's constraints: an unprivileged container
-with an `lxc.idmap` needs raw LXC config keys the `bpg/proxmox` provider does
-not expose (forcing a provisioner this design avoids), and chowning the host
-datasets into the shifted UID range makes the data look alien to host-side
-tooling (scrubs, snapshots, direct host access). Privileged 1:1 UID mapping
-keeps bind-mounted data owned consistently on both sides. The isolation cost is
-bounded by the following mitigations:
-
-- The container runs only the Samba service; no user-facing shell access is
-  expected.
 - SSH is enabled (from the `common` role) but restricted to key-based
   authentication with root login disabled.
 - The container has no direct access to ZFS administrative commands; it sees
@@ -1149,10 +1137,8 @@ the lab and its peers to network locations.
   access token through the untracked tfvars files, like the Proxmox credentials,
   and adds a Tailscale control-plane dependency to Terraform runs; the device
   must exist in the tailnet before the first apply that references it.
-- **Access control** stays on the tailnet's default allow-all policy for now:
-  the free plan's ACL capacity (three groups) is not a constraint at this scale,
-  and the tailnet has a single administrator. Tightening the policy to port
-  22000 between the peers is possible later without touching the guest.
+- **Access control** is the tailnet's policy, not the guest's: the peers need
+  port 22000 between them, and a change of the policy does not touch the guest.
 - **Peer swap**: once the guest is on the tailnet, the migration's peer swap
   (§12.5) proceeds — the remote peer adds the new device ID and the guest's
   tailnet address, and drops raspberrypi2.

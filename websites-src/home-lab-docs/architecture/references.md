@@ -58,6 +58,11 @@
 - [Choosing the right ZFS pool layout](https://klarasystems.com/articles/choosing-the-right-zfs-pool-layout/),
   by Klara Systems
 
+## Proxmox hardening
+
+- [Hardening Proxmox against physical attacks](https://dustri.org/b/hardening-proxmox-against-physical-attacks.html)
+- [Proxmox VE 9 hardening steps](https://www.virtualizationhowto.com/2025/08/top-security-hardening-steps-for-proxmox-ve-9/)
+
 ## Out-of-band management
 
 - [DIY out-of-band management: remote console server](https://michael.stapelberg.ch/posts/2022-08-27-out-of-band-remote-console/),

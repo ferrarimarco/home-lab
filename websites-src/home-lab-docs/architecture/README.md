@@ -77,8 +77,6 @@ reliability risks first, then security exposure, then automation):
   the bootstrap role of Ansible authorizes a key for its own user on the Debian
   hosts and the nodes. First step: list, host by host, where the users and their
   authorized keys come from, then choose the one file that both toolchains read.
-  The known hosts item under [Security](#security) is the other half of the
-  distribution of keys.
 - **x86 network boot with a NixOS installer (2026-12-14)**: the "x86 PXE boot
   path" row of the
   [Network Boot Service status table](./network-boot.md#implementation-status)
@@ -181,9 +179,8 @@ reliability risks first, then security exposure, then automation):
 - **Secrets management rollout (2026-12-14)**: the rows of the
   [Secrets Management status table](./secrets-management.md#implementation-status),
   in order. Before a row, prove what it rests on, on scratch instances and a
-  scratch container, as the sub-items list. Blocks: the Mosquitto item below,
-  until its NixOS delivery row; the listener certificate item below, until its
-  Server container row; under
+  scratch container, as the sub-items list. Blocks: the listener certificate
+  item below, until its Server container row; under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
   until its NixOS delivery row, and the copy age item, until its Backup row.
     - Temporary instance: a snapshot restores, without the force option, into an
@@ -217,24 +214,6 @@ reliability risks first, then security exposure, then automation):
   challenge without reading it from the store, and whether the certificate names
   the host or a wildcard, since the names of issued certificates are public.
   Depends on: the secrets management rollout above, its Server container row.
-- **The Ansible container trusts every host key it meets (2026-11-26)**: the
-  inventory sets `StrictHostKeyChecking=accept-new` for every host, and the
-  container of `scripts/run-ansible.sh` starts without a known hosts file, so a
-  changed host key passes unnoticed; the rescue run of the
-  [network boot guide](../guides/operations/network-boot.md) disables the check
-  altogether. First step: mount a known hosts file that the control machine
-  keeps into the container, and read what the first run against each host then
-  reports.
-- **Pin every GitHub Action to a commit SHA**: most of the actions that the
-  workflows use are still referenced by tag. Pin each to a commit, with the
-  release tag in a trailing comment, and drop the `unpinned-uses` ignores of
-  `config/lint/zizmor.yaml`.
-- Restrict the Frigate configuration file to root only (the node role renders it
-  with mode `0640` today).
-- **Mosquitto encryption, authentication, and mTLS**: the broker runs on hl02 as
-  a NixOS module ([MQTT Broker](./mqtt-broker.md)) that takes password files and
-  certificates from paths on the host; the open listener needs none. Depends on:
-  the secrets management rollout, its NixOS delivery row.
 - **NixOS hardening, in order of intrusiveness**: trust the Tailscale interface
   in the NixOS firewall on the hosts that join the tailnet (the firewall itself
   is on for every NixOS host); harden each service unit with the systemd
@@ -252,15 +231,10 @@ reliability risks first, then security exposure, then automation):
   in a self-hosted pipeline (Gitea or Forgejo) once one exists, so consumers
   fetch pinned artifacts instead of depending on a local build. Related: the
   automated template upload item ([NAS](#nas)).
-- Compose:
-    - Move secrets to
-      [Docker Compose secrets](https://docs.docker.com/compose/use-secrets/).
-    - Move environment variables to env files.
-    - Replace FlareSolverr's anonymous `/config` volume (a browser cache that
-      its image declares, the only volume in the fleet as of the 2026-10-10
-      audit) with a declared bind mount or `tmpfs`, so every stack keeps its
-      state in the two backed-up trees the [Backups specification](./backups.md)
-      names.
+- Compose: replace FlareSolverr's anonymous `/config` volume (a browser cache
+  that its image declares, the only volume in the fleet as of the 2026-10-10
+  audit) with a declared bind mount or `tmpfs`, so every stack keeps its state
+  in the two backed-up trees the [Backups specification](./backups.md) names.
 - Terraform:
     - **Bring the Cloudflare configuration under Terraform (2026-10-19)**:
       Cloudflare is the authoritative name server for the root zone
@@ -429,14 +403,6 @@ reliability risks first, then security exposure, then automation):
   [site guide](../guides/development/website-development.md#build-the-site-from-committed-sources-only)
   says. First step: restore the ownership in an exit trap, and confirm it with a
   build that must fail.
-- **Decide whether the site deployment needs a stronger gate (2026-12-02)**: the
-  branch policy of the `github-pages` environment, which the
-  [site guide](../guides/development/website-development.md#publication)
-  describes, binds only a job that names that environment, and
-  `actions/deploy-pages` v5.0.1 lets a job name another (its readme, "Security
-  Considerations"), so a branch of this repository may be able to deploy. First
-  step: try it from a scratch branch whose site is identical, then record the
-  outcome in the site guide.
 
 ### Host configuration
 
@@ -554,9 +520,9 @@ reliability risks first, then security exposure, then automation):
       noise source. Record the change in the diary.
     - Investigate the chronic 2.4 GHz radio resets
       (`wl0: fatal error, reinitializing` in the router syslog, about four per
-      day, none on 5 GHz): check for a firmware build newer than 24436, and
-      consider exporting the reset counter and the noise floor once the node
-      exporter runs on the router ([Host configuration](#host-configuration)).
+      day, none on 5 GHz): check for a newer firmware build, and consider
+      exporting the reset counter and the noise floor once the node exporter
+      runs on the router ([Host configuration](#host-configuration)).
 - Network stack: deploy and harden the design of the
   [Network Stack](./network-stack.md) specification. The node role's stack is
   behind `configure_network_stack`, which no host enables, so the
@@ -607,11 +573,10 @@ reliability risks first, then security exposure, then automation):
   offline for five hours on 2026-11-04) and lets Alertmanager deliver normally,
   at the cost of a SIM and a modem. The WAN check must then probe the primary
   interface (`i=wan0`), since a failover would hide the ONT fault from it.
-- **Disable UPnP on the gateway, or at least its PCP logging, and forward the
-  router log off the router**: miniupnpd's "Invalid PCP v2 MAP message" lines
-  were more than half of the router's 256 KB log on 2026-11-04 and rotated it
-  every two hours, so the start of that day's WAN outage was gone by the time
-  the log was read. The router's log settings can send syslog to a remote host.
+- **Forward the router log off the router**: the router's 256 KB log rotated
+  every two hours on 2026-11-04, so the start of that day's WAN outage was gone
+  by the time the log was read. The router's log settings can send syslog to a
+  remote host.
 
 ### Monitoring and alerting
 
@@ -911,14 +876,6 @@ reliability risks first, then security exposure, then automation):
     Depends on: the photo library rollout, its Deletion check row; for the bulk
     deletions, the second copy of the restic repositories.
 
-- **pve2's state repository is on a writable share (2026-11-29)**: the
-  repository of the `restic-backup-nas-state` job of pve2 is on
-  `tank-hdd/backups`, which nas-pve2 exports writable as the `backups` share, so
-  a client of the share can delete the node's only backup of the Samba state.
-  The node writes the repository through its own path and needs no share for it.
-  First step: decide between a dataset that no share exports, as the photo
-  library's records have, and accepting the exposure, and record the decision in
-  the [Backups specification](./backups.md).
 - **Rehearse the secret files restore on a blank workstation (2026-11-20)**: the
   script restores every snapshot it writes, but the
   [procedure](../guides/operations/backup.md#restore-on-a-blank-workstation)
@@ -1134,30 +1091,15 @@ first step; software alternatives go to
     - Automated troubleshooting playbook: test the DNS server, test the DNS
       resolver.
 - Security:
-    - Reference container images by hashes.
     - Centralized user management: configure Linux system users, configure
       network shares permissions.
     - Check security vulnerabilities:
-      [code scanning](https://github.com/ferrarimarco/home-lab/security/code-scanning),
       [routersploit](https://github.com/threat9/routersploit).
     - Ansible:
       [dev-sec hardening collection](https://github.com/dev-sec/ansible-collection-hardening/).
     - Secure Debian:
       [Securing Debian manual](https://www.debian.org/doc/manuals/securing-debian-manual/index.en.html).
-    - Docker: remove users from the Docker group?; Docker socket hardening
-      ([Traefik Docker API access](https://doc.traefik.io/traefik/providers/docker/#docker-api-access),
-      [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy));
-      don't bind ports to every host interface.
-    - Block internet access to local-only devices.
     - [Securing Home Assistant](https://www.home-assistant.io/docs/configuration/securing/).
-    - [Commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
-    - qBittorrent: enable HTTPS.
-    - Proxmox hardening:
-      [against physical attacks](https://dustri.org/b/hardening-proxmox-against-physical-attacks.html),
-      [Proxmox VE 9 hardening steps](https://www.virtualizationhowto.com/2025/08/top-security-hardening-steps-for-proxmox-ve-9/).
-    - Encrypt disks; unlock remotely:
-      [LUKS unlock via Dropbear SSH](https://www.cyberciti.biz/security/how-to-unlock-luks-using-dropbear-ssh-keys-remotely-in-linux/).
-    - SSH: sshd AuthorizedKeysCommand; IdentitiesOnly.
 - Host configuration:
     - pve2: run it around the clock (about 46 W at the wall, 37 EUR per year
       more than off and plugged in), wake it on demand, or power it on on a
@@ -1197,7 +1139,7 @@ first step; software alternatives go to
 - Monitoring and alerting:
     - To monitor: EdgeTPU (custom exporter, or
       [edgetpu-exporter](https://github.com/adaptant-labs/edgetpu-exporter));
-      CPU C states; CPU vulnerabilities;
+      CPU C states;
       [Docker engine metrics](https://docs.docker.com/engine/daemon/prometheus/);
       the ONT login endpoint (`https://192.168.1.1/login.html`);
       [Tailscale client metrics](https://tailscale.com/blog/client-metrics);
