@@ -1,6 +1,8 @@
 # Rendered by Ansible from the zfs_replicas of the inventory.
 # The counts of zero replace sanoid's defaults, which keep hourly and monthly
 # snapshots too.
+# A section that takes no snapshot is a replica: sanoid prunes the snapshots
+# that the pulls bring.
 {% for entry in zfs_replication_source_entries | sort(attribute='source_dataset') %}
 
 [{{ entry.source_dataset }}]
@@ -8,6 +10,17 @@ autosnap = yes
 autoprune = yes
 hourly = 0
 daily = {{ entry.source_snapshots_to_keep }}
+weekly = 0
+monthly = 0
+yearly = 0
+{% endfor %}
+{% for entry in zfs_replication_replica_entries | sort(attribute='replica_dataset') %}
+
+[{{ entry.replica_dataset }}]
+autosnap = no
+autoprune = yes
+hourly = 0
+daily = {{ entry.replica_snapshots_to_keep }}
 weekly = 0
 monthly = 0
 yearly = 0

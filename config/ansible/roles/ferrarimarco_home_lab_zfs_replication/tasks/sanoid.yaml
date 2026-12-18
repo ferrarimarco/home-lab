@@ -44,7 +44,7 @@
   become: true
 
 # sanoid reads the file at every run, so nothing restarts
-- name: Configure the snapshots of the replicated datasets
+- name: Configure the snapshots of the replicated datasets and of the replicas
   ansible.builtin.template:
     src: sanoid/sanoid.conf.jinja
     dest: "{{ zfs_replication_sanoid_configuration_file_path }}"
@@ -52,7 +52,6 @@
     group: root
     mode: "0644"
   become: true
-  when: zfs_replication_source_entries | length > 0
 
 - name: Enable and start the sanoid timer
   ansible.builtin.systemd_service:

@@ -72,11 +72,15 @@ zfs_datasets:
     group: "100"
     mode: "0700"
   # The container of the replicas this node pulls: never mounted, bound by no
-  # guest and exported by no share. Each replica inherits readonly.
+  # guest and exported by no share. Each replica inherits readonly, and setuid
+  # and devices, which make inert a setuid program or a device node that a
+  # source sends.
   - name: tank-hdd/replicas
     properties:
       canmount: "off"
       readonly: "on"
+      setuid: "off"
+      devices: "off"
   - name: tank-hdd-scratch/scratch
     mount_point: /tank-hdd-scratch/scratch
     owner: "1000"

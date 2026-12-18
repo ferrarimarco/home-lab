@@ -674,17 +674,27 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   that bring `zfs`, and apt would install `zfs-fuse` for it. The first instance
   is the source and the node-shaped one the pulling node, with one entry to
   replicate and one retired. The verify playbook compares with literal values
-  the sanoid configuration, the account, its ZFS permissions, and the files of
-  its login on both sides. It adds a key to the public key file and checks that
-  the source still authorizes one, grants the account one permission more and
-  checks that the role takes it away, also for a dataset whose name leaves no
-  room for the dashes that `zfs allow` prints after it, runs the role's
-  validation on entries it must reject and checks which task failed on each,
-  does the same for a source dataset that does not exist, then runs the role
-  with the entry absent and with the entry deleted, each time from a configured
-  source, and checks what is gone. `main` imports both stand-ins and this verify
-  playbook. No snapshot is taken there, and nothing logs in with the key: the
-  addresses of the test inventory are not those of the instances.
+  the sanoid configuration, the account, its ZFS permissions, the files of its
+  login on both sides, and the pull units, and checks that the role enabled the
+  timer and started no pull. It then puts stand-ins for `syncoid` and `ssh`
+  ahead of the real commands on the pulling node and starts the pull unit once
+  per case, each from a written state of the replica and of the source: the
+  script of the role runs, and the playbook compares what it left (the result of
+  the unit, the calls of syncoid, the bookmarks, the mount, a receive to resume)
+  with literal values. It adds a key to the public key file and checks that the
+  source still authorizes one, grants the account one permission more and checks
+  that the role takes it away, also for a dataset whose name leaves no room for
+  the dashes that `zfs allow` prints after it, runs the role's validation on
+  entries it must reject and checks which task failed on each, does the same for
+  a source dataset that does not exist, then runs the role with the entry absent
+  and with the entry deleted, each time from a configured source and a
+  configured pulling node, and checks what is gone on both. `main` imports both
+  stand-ins and this verify playbook. No snapshot is taken there, no stream is
+  sent, and nothing logs in with the key: the addresses of the test inventory
+  are not those of the instances. The verify playbook needs instances that no
+  earlier verify used, since it leaves behind a key, a run of the pull unit, and
+  the stand-ins for `syncoid` and `ssh`, the second of which shadows the real
+  command: after a failure, destroy them before the next run.
 - `update-os-packages` has a verify playbook for the guards of the
   [OS package upgrades spec](../../architecture/os-package-upgrades.md), which
   must fail a run, and a failed play cannot be caught by the playbook that

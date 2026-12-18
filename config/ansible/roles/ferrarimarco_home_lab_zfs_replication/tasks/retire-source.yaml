@@ -1,10 +1,4 @@
 ---
-- name: Remove the sanoid configuration of a node with no dataset to snapshot
-  ansible.builtin.file:
-    path: "{{ zfs_replication_sanoid_configuration_file_path }}"
-    state: absent
-  become: true
-
 - name: Remove the allowed login of a node with no dataset to pull
   ansible.builtin.file:
     path: "{{ zfs_replication_sshd_configuration_file_path }}"

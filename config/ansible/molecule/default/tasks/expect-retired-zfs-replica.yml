@@ -1,0 +1,82 @@
+---
+# Runs the replication role on a source with a dataset to replicate and on its
+# pulling node, then on both without the dataset, and checks what the role
+# removes and what it keeps
+- name: Declare the dataset to replicate
+  ansible.builtin.set_fact:
+    zfs_replicas:
+      - "{{ zfs_replication_test_entry }}"
+  when: inventory_hostname == 'proxmox'
+
+- name: Run the replication role on the declared dataset
+  ansible.builtin.include_role:
+    name: ferrarimarco_home_lab_zfs_replication
+
+- name: Look for the files of the source
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_before
+  loop: "{{ zfs_replication_test_source_files }}"
+
+- name: Look for the files of the pulling node
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_pulling_before
+  loop: "{{ zfs_replication_test_pulling_files }}"
+
+# The state file of the syncoid stand-in is gone, so the pull fails. A failed
+# unit stays loaded without its file, and counts as failed, until its state
+# is reset.
+- name: Fail a pull before the entry goes # noqa: command-instead-of-module
+  ansible.builtin.command: "systemctl start {{ zfs_replication_test_pull_unit }}.service"
+  register: zfs_replication_test_failed_pull
+  changed_when: false
+  failed_when: zfs_replication_test_failed_pull.rc == 0
+  become: true
+  when: inventory_hostname == 'proxmox'
+
+- name: Declare the case
+  ansible.builtin.set_fact:
+    zfs_replicas: "{{ zfs_replication_test_case.replicas }}"
+  when: inventory_hostname == 'proxmox'
+
+- name: Run the replication role on the case
+  ansible.builtin.include_role:
+    name: ferrarimarco_home_lab_zfs_replication
+
+- name: Look for the files of the source again
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_after
+  loop: "{{ zfs_replication_test_source_files }}"
+
+- name: Look for the files of the pulling node again
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  become: true
+  register: zfs_replication_test_pulling_after
+  loop: "{{ zfs_replication_test_pulling_files }}"
+
+- name: List the pull units that systemd knows # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl list-units --all --no-legend --plain "zfs-replication-pull-*"
+  register: zfs_replication_test_pull_units_loaded
+  changed_when: false
+
+- name: Check that the configuration and the allowed login are gone
+  ansible.builtin.assert:
+    that:
+      - zfs_replication_test_before.results | map(attribute='stat.exists') | list == [true, true, true]
+      - zfs_replication_test_after.results | map(attribute='stat.exists') | list == [false, false, true]
+  when: inventory_hostname == 'instance'
+
+# The key outlives the entry: the operator removes it
+- name: Check that the sanoid configuration, the script, and the pull units are gone
+  ansible.builtin.assert:
+    that:
+      - zfs_replication_test_pulling_before.results | map(attribute='stat.exists') | list == [true, true, true, true, true]
+      - zfs_replication_test_pulling_after.results | map(attribute='stat.exists') | list == [false, false, false, false, true]
+      - zfs_replication_test_pull_units_loaded.stdout == ''
+  when: inventory_hostname == 'proxmox'

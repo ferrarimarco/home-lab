@@ -14,6 +14,14 @@ zfs_replication_keys_directory_path: /etc/zfs-replication
 zfs_replication_private_key_path: "{{ zfs_replication_keys_directory_path }}/id_ed25519"
 zfs_replication_known_hosts_path: "{{ zfs_replication_keys_directory_path }}/known_hosts"
 
+# On a pulling node: the script that the pull units run, and the units, one
+# service and one timer per replica, named after the last component of its
+# name
+zfs_replication_pull_script_path: /usr/local/sbin/zfs-replication-pull
+zfs_replication_systemd_units_directory_path: /etc/systemd/system
+zfs_replication_pull_unit_prefix: zfs-replication-pull-
+zfs_replication_pull_unit_names: "{{ zfs_replication_replica_entries | map(attribute='replica_dataset') | map('basename') | map('regex_replace', '^', zfs_replication_pull_unit_prefix) | list }}"
+
 # An entry is present unless it says otherwise
 zfs_replication_present_entries: >-
   {{ (zfs_replication_entries | selectattr('state', 'undefined') | list)

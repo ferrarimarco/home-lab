@@ -4,7 +4,10 @@
 # answers the commands the lab's roles run with what OpenZFS 2.4.4 prints for
 # them. Any other command fails, so a role that changes what it runs fails its
 # test. Properties are not inherited here, and the permissions of a dataset
-# are printed without those of its parents.
+# are printed without those of its parents. The snapshots and the bookmarks of
+# a dataset are the lines of two files that a test writes, a name and a GUID
+# each, oldest first; a test that lets an account create bookmarks gives it
+# the bookmarks file, as a delegation would. An interrupted receive is a file.
 
 set -o errexit
 set -o nounset
@@ -26,6 +29,28 @@ require_dataset() {
   fi
 }
 
+# Mounting takes root on Linux, whatever is delegated, and discarding a receive
+# takes the destroy permission, which the account does not have
+require_root() {
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "cannot ${1} '${2}': permission denied" >&2
+    exit 1
+  fi
+}
+
+# Print the snapshots of a dataset, its bookmarks, or both
+print_points() {
+  local dataset="${1}"
+  local point_type
+  shift
+  require_dataset "${dataset}"
+  for point_type in "${@}"; do
+    if [[ -f "${STATE_DIRECTORY_PATH}/${dataset}/.${point_type}" ]]; then
+      cat "${STATE_DIRECTORY_PATH}/${dataset}/.${point_type}"
+    fi
+  done
+}
+
 # Print the value of a property of a dataset: the recorded one, or the default
 property_value() {
   local dataset="${1}"
@@ -38,6 +63,7 @@ property_value() {
   if [[ -z "${value}" ]]; then
     case "${property}" in
     canmount) value=on ;;
+    mounted) value=yes ;;
     readonly) value=off ;;
     mountpoint) value="/${dataset}" ;;
     *) unsupported ;;
@@ -110,12 +136,60 @@ case "${COMMAND_LINE}" in
     printf '\tuser %s %s\n' "${permissions_file_path##*/.permissions-}" "${permissions}"
   done
   ;;
-"zfs get -H -o value mountpoint "*)
+"zfs get -H -o value mountpoint "* | "zfs get -H -o value mounted "*)
   if [[ "${#}" -ne 6 ]]; then
     unsupported
   fi
   require_dataset "${6}"
-  property_value "${6}" mountpoint
+  property_value "${6}" "${5}"
+  ;;
+"zfs list -H -o name,guid -t snapshot -s creation -d 1 "*)
+  if [[ "${#}" -ne 11 ]]; then
+    unsupported
+  fi
+  print_points "${11}" snapshots
+  ;;
+"zfs list -H -o name,guid -t snapshot,bookmark -d 1 "*)
+  if [[ "${#}" -ne 9 ]]; then
+    unsupported
+  fi
+  print_points "${9}" snapshots bookmarks
+  ;;
+"zfs bookmark "*)
+  if [[ "${#}" -ne 3 || "${3}" != "${2/@/#}" ]]; then
+    unsupported
+  fi
+  dataset="${2%%@*}"
+  require_dataset "${dataset}"
+  guid="$(awk -F '\t' -v name="${2}" '$1 == name { print $2 }' "${STATE_DIRECTORY_PATH}/${dataset}/.snapshots")"
+  if [[ -z "${guid}" ]]; then
+    echo "cannot create bookmark '${3}': snapshot does not exist" >&2
+    exit 1
+  fi
+  printf '%s\t%s\n' "${3}" "${guid}" >>"${STATE_DIRECTORY_PATH}/${dataset}/.bookmarks"
+  ;;
+"zfs mount "*)
+  if [[ "${#}" -ne 2 ]]; then
+    unsupported
+  fi
+  require_dataset "${2}"
+  require_root mount "${2}"
+  properties_file_path="${STATE_DIRECTORY_PATH}/${2}/.properties"
+  touch "${properties_file_path}"
+  sed -i '/^mounted=/d' "${properties_file_path}"
+  echo "mounted=yes" >>"${properties_file_path}"
+  ;;
+"zfs receive -A "*)
+  if [[ "${#}" -ne 3 ]]; then
+    unsupported
+  fi
+  require_dataset "${3}"
+  require_root receive "${3}"
+  if [[ ! -e "${STATE_DIRECTORY_PATH}/${3}/.interrupted-receive" ]]; then
+    echo "'${3}' does not have any resumable receive state to abort" >&2
+    exit 1
+  fi
+  rm "${STATE_DIRECTORY_PATH}/${3}/.interrupted-receive"
   ;;
 "zfs get -H -o property,value "*)
   if [[ "${#}" -ne 6 ]]; then

@@ -1,7 +1,9 @@
 ---
-# What the passes before this one cannot show: the sanoid configuration and
-# the access the role set up, compared with literal values, the entries it
-# rejects, and what it removes when the last entry of a source is retired.
+# What the passes before this one cannot show: the sanoid configuration, the
+# access, and the pull units the role set up, compared with literal values,
+# what a pull does in each state of the replica and of the source, the entries
+# the role rejects, and what it removes when the last entry of a source is
+# retired.
 # Molecule passes the test's tag scope to this playbook, and a scope without
 # untagged would skip every assertion: the play has the always tag.
 - name: Check the ZFS replication role
@@ -22,6 +24,23 @@
       - /etc/sanoid/sanoid.conf
       - /etc/ssh/sshd_config.d/zfs-replication.conf
       - /var/lib/zfs-pull/.ssh/authorized_keys
+    # The role removes all but the key with the last entry of a pulling node
+    zfs_replication_test_pulling_files:
+      - /etc/sanoid/sanoid.conf
+      - /usr/local/sbin/zfs-replication-pull
+      - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.service
+      - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.timer
+      - /etc/zfs-replication/id_ed25519
+    zfs_replication_test_pull_unit: zfs-replication-pull-instance-tank-test-media
+    # Where the ZFS stand-in keeps the replica and, for the ssh stand-in, a
+    # copy of the source dataset
+    zfs_replication_test_replica_path: /var/lib/zfs-stand-in/tank-test/replicas/instance-tank-test-media
+    zfs_replication_test_source_path: /var/lib/zfs-stand-in/tank-test/media
+    # The snapshots of the cases: a name and a GUID each
+    zfs_replication_test_snapshots:
+      first: ["autosnap_2026-01-01_00:00:01_daily", "101"]
+      second: ["autosnap_2026-01-02_00:00:01_daily", "102"]
+      by_hand: ["by-hand", "999"]
   tasks:
     - name: Leave the checks to the runs that include the replication role
       ansible.builtin.meta: end_play
@@ -34,9 +53,9 @@
         path: /etc/sanoid/sanoid.conf
       register: zfs_replication_test_configuration
 
-    - name: Check that the source alone has a sanoid configuration
+    - name: Check that both nodes have a sanoid configuration
       ansible.builtin.assert:
-        that: zfs_replication_test_configuration.stat.exists == (inventory_hostname == 'instance')
+        that: zfs_replication_test_configuration.stat.exists
 
     - name: Predict the changes to the sanoid timer
       ansible.builtin.systemd_service:
@@ -54,16 +73,38 @@
       ansible.builtin.slurp:
         src: /etc/sanoid/sanoid.conf
       register: zfs_replication_test_configuration_content
-      when: inventory_hostname == 'instance'
 
-    # The retired entry of the test inventory has no section
+    # The retired entry of the test inventory has no section. The source takes
+    # snapshots and keeps two; the pulling node takes none and keeps seven.
     - name: Check the settings of the sanoid configuration
       ansible.builtin.assert:
         that:
-          - zfs_replication_test_settings == ['[tank-test/media]', 'autosnap = yes', 'autoprune = yes', 'hourly = 0', 'daily = 2', 'weekly = 0', 'monthly = 0', 'yearly = 0']
+          - zfs_replication_test_settings == zfs_replication_test_expected_settings[inventory_hostname]
       vars:
         zfs_replication_test_settings: "{{ (zfs_replication_test_configuration_content.content | b64decode).splitlines() | reject('match', '^(#.*)?$') | list }}"
-      when: inventory_hostname == 'instance'
+        zfs_replication_test_expected_settings:
+          instance:
+            [
+              "[tank-test/media]",
+              "autosnap = yes",
+              "autoprune = yes",
+              "hourly = 0",
+              "daily = 2",
+              "weekly = 0",
+              "monthly = 0",
+              "yearly = 0",
+            ]
+          proxmox:
+            [
+              "[tank-test/replicas/instance-tank-test-media]",
+              "autosnap = no",
+              "autoprune = yes",
+              "hourly = 0",
+              "daily = 7",
+              "weekly = 0",
+              "monthly = 0",
+              "yearly = 0",
+            ]
 
     - name: Read the replication account
       ansible.builtin.command: getent passwd zfs-pull
@@ -106,6 +147,9 @@
         - /etc/zfs-replication/id_ed25519
         - /etc/zfs-replication/id_ed25519.pub
         - /etc/zfs-replication/known_hosts
+        - /usr/local/sbin/zfs-replication-pull
+        - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.service
+        - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.timer
 
     - name: Check the owners and the modes of the files of the access
       ansible.builtin.assert:
@@ -128,6 +172,9 @@
             - /etc/zfs-replication/id_ed25519 zfs-pull zfs-pull 0600
             - /etc/zfs-replication/id_ed25519.pub root zfs-pull 0644
             - /etc/zfs-replication/known_hosts root zfs-pull 0640
+            - /usr/local/sbin/zfs-replication-pull root root 0755
+            - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.service root root 0644
+            - /etc/systemd/system/zfs-replication-pull-instance-tank-test-media.timer root root 0644
 
     - name: Read the contents of the files of the access
       ansible.builtin.slurp:
@@ -227,6 +274,252 @@
         that: zfs_replication_test_permissions_after.results | map(attribute='stdout_lines') | map('last') | map('trim') | list == ['user zfs-pull bookmark,send', 'user zfs-pull bookmark,send']
       when: inventory_hostname == 'instance'
 
+    - name: Read the pull units
+      ansible.builtin.slurp:
+        src: "/etc/systemd/system/{{ zfs_replication_test_pull_unit }}.{{ item }}"
+      register: zfs_replication_test_pull_units
+      when: inventory_hostname == 'proxmox'
+      loop:
+        - service
+        - timer
+
+    - name: Check the settings of the pull units
+      ansible.builtin.assert:
+        that:
+          - zfs_replication_test_pull_unit_settings[0] == zfs_replication_test_expected_service
+          - zfs_replication_test_pull_unit_settings[1] == zfs_replication_test_expected_timer
+      vars:
+        zfs_replication_test_pull_unit_settings:
+          - "{{ (zfs_replication_test_pull_units.results[0].content | b64decode).splitlines() | reject('match', '^(#.*)?$') | list }}"
+          - "{{ (zfs_replication_test_pull_units.results[1].content | b64decode).splitlines() | reject('match', '^(#.*)?$') | list }}"
+        zfs_replication_test_expected_service:
+          - "[Unit]"
+          - Description=Pull the ZFS replica tank-test/replicas/instance-tank-test-media from instance
+          - Wants=network-online.target
+          - After=network-online.target zfs-mount.service
+          - "[Service]"
+          - Type=oneshot
+          - TimeoutStartSec=12h
+          - Environment=ZFS_REPLICATION_USER=zfs-pull
+          - Environment=ZFS_REPLICATION_PRIVATE_KEY_PATH=/etc/zfs-replication/id_ed25519
+          - Environment=ZFS_REPLICATION_KNOWN_HOSTS_PATH=/etc/zfs-replication/known_hosts
+          - ExecStart=/usr/local/sbin/zfs-replication-pull instance tank-test/media tank-test/replicas/instance-tank-test-media
+        zfs_replication_test_expected_timer:
+          - "[Unit]"
+          - Description=Pull the ZFS replica tank-test/replicas/instance-tank-test-media every day
+          - "[Timer]"
+          - OnCalendar=*-*-* 01:00:00 UTC
+          - Persistent=true
+          - "[Install]"
+          - WantedBy=timers.target
+      when: inventory_hostname == 'proxmox'
+
+    - name: List the pull units
+      ansible.builtin.find:
+        paths: /etc/systemd/system
+        patterns: zfs-replication-pull-*
+      register: zfs_replication_test_pull_unit_files
+
+    # The retired entry of the test inventory has no unit, and neither has a
+    # source
+    - name: Check that the present replica alone has pull units
+      ansible.builtin.assert:
+        that: zfs_replication_test_pull_unit_files.files | map(attribute='path') | map('basename') | sort == zfs_replication_test_expected_pull_units[inventory_hostname]
+      vars:
+        zfs_replication_test_expected_pull_units:
+          instance: []
+          proxmox:
+            - "{{ zfs_replication_test_pull_unit }}.service"
+            - "{{ zfs_replication_test_pull_unit }}.timer"
+
+    - name: Predict the changes to the timer of the pull unit
+      ansible.builtin.systemd_service:
+        name: "{{ zfs_replication_test_pull_unit }}.timer"
+        enabled: true
+        state: started
+      check_mode: true
+      register: zfs_replication_test_pull_timer
+      when: inventory_hostname == 'proxmox'
+
+    - name: Read when the pull unit last started # noqa: command-instead-of-module
+      ansible.builtin.command: "systemctl show --property=ExecMainStartTimestampMonotonic --value {{ zfs_replication_test_pull_unit }}.service"
+      register: zfs_replication_test_pull_start
+      changed_when: false
+      when: inventory_hostname == 'proxmox'
+
+    # The role declares the timer and leaves the first pull to it
+    - name: Check that the timer is enabled and started, and that no pull ran
+      ansible.builtin.assert:
+        that:
+          - zfs_replication_test_pull_timer is not changed
+          - zfs_replication_test_pull_start.stdout == '0'
+      when: inventory_hostname == 'proxmox'
+
+    # Ahead of the real commands on the path of a unit
+    - name: Stand in for syncoid and ssh on the pulling node
+      ansible.builtin.copy:
+        src: "zfs/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+      when: inventory_hostname == 'proxmox'
+      loop:
+        - src: syncoid-stand-in.sh
+          dest: /usr/local/sbin/syncoid
+        - src: ssh-stand-in.sh
+          dest: /usr/local/bin/ssh
+
+    - name: Check what a pull does in each state
+      ansible.builtin.include_tasks:
+        file: tasks/expect-zfs-replication-pull.yml
+      when: inventory_hostname == 'proxmox'
+      loop:
+        # The receive mounts nothing, and syncoid created no bookmark
+        - name: a first pull
+          syncoid: succeed
+          replica:
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+            mounted: "no"
+          source:
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+            bookmarks: []
+          expected:
+            - "result: success"
+            - "syncoid calls: 1"
+            - "bookmarks: tank-test/media#autosnap_2026-01-01_00:00:01_daily"
+            - "mounted: yes"
+            - "interrupted receive: no"
+        # Root discards the receive, and syncoid runs once more
+        - name: an interrupted receive whose source snapshot is gone
+          syncoid: interrupted
+          replica:
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+            interrupted: true
+          source:
+            snapshots: ["{{ zfs_replication_test_snapshots.second }}"]
+            bookmarks: ["{{ zfs_replication_test_snapshots.first }}"]
+          expected:
+            - "result: success"
+            - "syncoid calls: 2"
+            - "bookmarks: tank-test/media#autosnap_2026-01-01_00:00:01_daily"
+            - "mounted: yes"
+            - "interrupted receive: no"
+        # No discard without the warning, and the bookmark check runs anyway
+        - name: a failure of syncoid, with a bookmark to create
+          syncoid: fail
+          replica:
+            snapshots:
+              [
+                "{{ zfs_replication_test_snapshots.first }}",
+                "{{ zfs_replication_test_snapshots.second }}",
+              ]
+            interrupted: true
+          source:
+            snapshots: ["{{ zfs_replication_test_snapshots.second }}"]
+            bookmarks: ["{{ zfs_replication_test_snapshots.first }}"]
+          expected:
+            - "result: exit-code"
+            - "syncoid calls: 1"
+            - "bookmarks: tank-test/media#autosnap_2026-01-01_00:00:01_daily,tank-test/media#autosnap_2026-01-02_00:00:01_daily"
+            - "mounted: yes"
+            - "interrupted receive: yes"
+        - name: a snapshot taken by hand on the replica
+          syncoid: succeed
+          replica:
+            snapshots:
+              [
+                "{{ zfs_replication_test_snapshots.first }}",
+                "{{ zfs_replication_test_snapshots.by_hand }}",
+              ]
+          source:
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+            bookmarks: ["{{ zfs_replication_test_snapshots.first }}"]
+          expected:
+            - "result: exit-code"
+            - "syncoid calls: 1"
+            - "bookmarks: tank-test/media#autosnap_2026-01-01_00:00:01_daily"
+            - "mounted: yes"
+            - "interrupted receive: no"
+        # syncoid succeeds, so the bookmark check alone fails the run
+        - name: an unreachable source
+          syncoid: succeed
+          replica:
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+          source:
+            unreachable: true
+            snapshots: ["{{ zfs_replication_test_snapshots.first }}"]
+            bookmarks: []
+          expected:
+            - "result: exit-code"
+            - "syncoid calls: 1"
+            - "bookmarks: "
+            - "mounted: yes"
+            - "interrupted receive: no"
+        # What an interrupted first receive leaves: nothing to mount and no
+        # bookmark to check, which the unreachable source would fail
+        - name: a replica with no snapshot
+          syncoid: succeed
+          replica:
+            snapshots: []
+            mounted: "no"
+            interrupted: true
+          source:
+            unreachable: true
+            snapshots: []
+            bookmarks: []
+          expected:
+            - "result: success"
+            - "syncoid calls: 1"
+            - "bookmarks: "
+            - "mounted: no"
+            - "interrupted receive: yes"
+        # The run ends before the bookmark check, which the unreachable source
+        # would fail
+        - name: a replica that does not exist yet
+          syncoid: succeed
+          source:
+            unreachable: true
+            snapshots: []
+            bookmarks: []
+          expected:
+            - "result: success"
+            - "syncoid calls: 1"
+            - "bookmarks: "
+            - "mounted: absent"
+            - "interrupted receive: no"
+      loop_control:
+        loop_var: zfs_replication_test_case
+        label: "{{ zfs_replication_test_case.name }}"
+
+    - name: Read the call of syncoid in the last case
+      ansible.builtin.slurp:
+        src: /var/lib/zfs-replication-test/syncoid-calls
+      register: zfs_replication_test_syncoid_calls
+      become: true
+      when: inventory_hostname == 'proxmox'
+
+    - name: Check the user and the arguments of syncoid
+      ansible.builtin.assert:
+        that: >-
+          (zfs_replication_test_syncoid_calls.content | b64decode).splitlines() ==
+          ['zfs-pull --no-sync-snap --no-stream --create-bookmark --no-rollback --no-privilege-elevation --recvoptions=u --compress=none
+          --sshkey=/etc/zfs-replication/id_ed25519 --sshoption=UserKnownHostsFile=/etc/zfs-replication/known_hosts --sshoption=IdentitiesOnly=yes
+          zfs-pull@instance:tank-test/media tank-test/replicas/instance-tank-test-media']
+      when: inventory_hostname == 'proxmox'
+
+    - name: Remove the state of the last case
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      become: true
+      when: inventory_hostname == 'proxmox'
+      loop:
+        - "{{ zfs_replication_test_replica_path }}"
+        - "{{ zfs_replication_test_source_path }}"
+        - /var/lib/zfs-replication-test
+
     # A second pulling node for the last rejected cases, with a container of
     # its own, so that a case passes the checks before the one it is for
     - name: Declare a third node
@@ -259,6 +552,10 @@
           rejected_by: Validate the fields of the ZFS replicas
           entries:
             - "{{ zfs_replication_test_entry | combine({'state': 'retired'}) }}"
+        - name: a dataset name with a space
+          rejected_by: Validate the fields of the ZFS replicas
+          entries:
+            - "{{ zfs_replication_test_entry | combine({'source_dataset': 'tank-test/my media'}) }}"
         - name: a replica in a dataset that is not a container
           rejected_by: Validate the containers of the ZFS replicas
           entries:
@@ -314,9 +611,9 @@
         that: zfs_replication_test_failed_task == 'Assert that the source datasets exist'
       when: inventory_hostname == 'instance'
 
-    - name: Check that the role retires a source
+    - name: Check that the role retires a source and its pulling node
       ansible.builtin.include_tasks:
-        file: tasks/expect-retired-zfs-source.yml
+        file: tasks/expect-retired-zfs-replica.yml
       loop:
         - name: an entry that became absent
           replicas:

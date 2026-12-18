@@ -5,7 +5,9 @@
       - item.source_host in groups['home_lab_proxmox_nodes']
       - item.source_host != item.pulling_host
       - item.source_dataset is string
+      - item.source_dataset is match(dataset_name_pattern)
       - item.replica_dataset is string
+      - item.replica_dataset is match(dataset_name_pattern)
       - item.source_snapshots_to_keep is integer
       - item.source_snapshots_to_keep > 0
       - item.replica_snapshots_to_keep is integer
@@ -13,10 +15,15 @@
       - item.state | default('present') in ['present', 'absent']
     fail_msg: >-
       A zfs_replicas entry of {{ item.pulling_host }} needs a source_host that
-      is another Proxmox node, a source_dataset, a replica_dataset, the two
+      is another Proxmox node, a source_dataset and a replica_dataset made of
+      letters, digits, and the characters _.:- between slashes, the two
       snapshot counts as positive integers, and a state that is present or
       absent when it has one: {{ item }}
     quiet: true
+  vars:
+    # ZFS also accepts a space in a name, which would split the command line
+    # of the pull unit
+    dataset_name_pattern: "^[A-Za-z0-9_.:-]+(/[A-Za-z0-9_.:-]+)*$"
   loop: "{{ zfs_replication_entries }}"
   loop_control:
     label: "{{ item.replica_dataset | default(item) }}"

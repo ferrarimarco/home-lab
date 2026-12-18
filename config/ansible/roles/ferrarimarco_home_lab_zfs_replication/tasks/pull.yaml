@@ -1,0 +1,122 @@
+---
+# Runs on every node: one whose last replica was retired or deleted is in no
+# entry, and still has the units to remove
+- name: Install the script of the pull units
+  ansible.builtin.copy:
+    src: zfs-replication-pull.sh
+    dest: "{{ zfs_replication_pull_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: zfs_replication_replica_entries | length > 0
+
+- name: Remove the script of the pull units from a node that pulls nothing
+  ansible.builtin.file:
+    path: "{{ zfs_replication_pull_script_path }}"
+    state: absent
+  become: true
+  when: zfs_replication_replica_entries | length == 0
+
+# One service and one timer per replica, so that a failing entry neither
+# stops nor hides the others. The service has no Install section: the timer
+# alone starts it.
+- name: Render the pull units
+  ansible.builtin.template:
+    src: "systemd/zfs-replication-pull.{{ item.1 }}.jinja"
+    dest: "{{ zfs_replication_systemd_units_directory_path }}/{{ zfs_replication_pull_unit_prefix }}{{ item.0.replica_dataset | basename }}.{{ item.1 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  vars:
+    zfs_replication_entry: "{{ item.0 }}"
+  loop: "{{ zfs_replication_replica_entries | product(['service', 'timer']) | list }}"
+  loop_control:
+    label: "{{ item.0.replica_dataset | basename }}.{{ item.1 }}"
+
+- name: List the pull units of the node
+  ansible.builtin.find:
+    paths: "{{ zfs_replication_systemd_units_directory_path }}"
+    patterns:
+      - "{{ zfs_replication_pull_unit_prefix }}*.service"
+      - "{{ zfs_replication_pull_unit_prefix }}*.timer"
+  register: zfs_replication_pull_units_actual
+
+# The units of the entries that became absent or were deleted. The replica,
+# its snapshots, and the bookmarks stay: deleting a copy is the operator's
+# act.
+- name: Select the pull units that no entry declares
+  ansible.builtin.set_fact:
+    zfs_replication_pull_units_to_remove: >-
+      {{ zfs_replication_pull_units_actual.files | map(attribute='path') | map('basename')
+      | difference(zfs_replication_pull_unit_names | product(['.service', '.timer']) | map('join') | list)
+      | sort }}
+
+- name: Stop and disable the timers that no entry declares
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  become: true
+  loop: "{{ zfs_replication_pull_units_to_remove | select('match', '.*\\.timer$') | list }}"
+
+# A pull in progress stops with its unit, and leaves a receive to resume
+- name: Stop the services that no entry declares
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+  become: true
+  loop: "{{ zfs_replication_pull_units_to_remove | select('match', '.*\\.service$') | list }}"
+
+# A service whose last pull failed, or that the stop above interrupted, stays
+# loaded and failed without its unit file
+- name: Read the state of the services that no entry declares # noqa: command-instead-of-module
+  ansible.builtin.command: "systemctl is-failed {{ item }}"
+  register: zfs_replication_pull_services_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  loop: "{{ zfs_replication_pull_units_to_remove | select('match', '.*\\.service$') | list }}"
+
+- name: Clear the failed state of the services that no entry declares # noqa: command-instead-of-module
+  ansible.builtin.command: "systemctl reset-failed {{ item.item }}"
+  become: true
+  changed_when: true
+  when: item.stdout == 'failed'
+  loop: "{{ zfs_replication_pull_services_state.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Remove the pull units that no entry declares
+  ansible.builtin.file:
+    path: "{{ zfs_replication_systemd_units_directory_path }}/{{ item }}"
+    state: absent
+  become: true
+  loop: "{{ zfs_replication_pull_units_to_remove }}"
+
+- name: Load the pull units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true
+  when: zfs_replication_pull_unit_names | length > 0 or zfs_replication_pull_units_to_remove | length > 0
+
+# Only the timers are declared: a service runs to completion, and a started
+# state would pull on every play. On a first run in check mode the units are
+# only predicted, so a missing unit is tolerated there alone, and reported as
+# the change the real run makes.
+- name: Enable and start the timers of the pull units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.timer"
+    enabled: true
+    state: started
+  become: true
+  register: zfs_replication_pull_timer
+  changed_when: >-
+    zfs_replication_pull_timer is changed
+    or (ansible_check_mode
+    and "Could not find the requested service" in (zfs_replication_pull_timer.msg | default("")))
+  failed_when:
+    - zfs_replication_pull_timer.failed
+    - not (ansible_check_mode and "Could not find the requested service" in zfs_replication_pull_timer.msg)
+  loop: "{{ zfs_replication_pull_unit_names }}"

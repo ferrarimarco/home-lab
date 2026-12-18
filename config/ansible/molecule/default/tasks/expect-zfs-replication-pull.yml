@@ -1,0 +1,126 @@
+---
+# Gives the pulling instance the replica, the source, and the syncoid of a
+# case, starts the pull unit that the role rendered, and compares what the run
+# left with the literal lines of the case. The ssh stand-in runs the commands
+# for the source on this instance, so the source dataset is here too.
+- name: Remove the state of the previous case
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  become: true
+  loop:
+    - "{{ zfs_replication_test_replica_path }}"
+    - "{{ zfs_replication_test_source_path }}"
+    - /var/lib/zfs-replication-test
+
+# The syncoid stand-in runs as the account and records its calls here
+- name: Create the directories of the case
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: root
+    mode: "0755"
+  become: true
+  when: item.when
+  loop:
+    - path: /var/lib/zfs-replication-test
+      owner: zfs-pull
+      when: true
+    - path: "{{ zfs_replication_test_source_path }}"
+      owner: root
+      when: true
+    - path: "{{ zfs_replication_test_replica_path }}"
+      owner: root
+      when: "{{ zfs_replication_test_case.replica is defined }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# The account owns the bookmarks of the source, as the delegation of the
+# bookmark permission lets it create them. The copy module refuses an empty
+# content, so the files are created empty first.
+- name: Describe the files of the case
+  ansible.builtin.set_fact:
+    zfs_replication_test_case_files:
+      - path: /var/lib/zfs-replication-test/syncoid-behavior
+        content: "{{ zfs_replication_test_case.syncoid }}\n"
+      - path: /var/lib/zfs-replication-test/source-unreachable
+        content: ""
+        when: "{{ zfs_replication_test_case.source.unreachable | default(false) }}"
+      - path: "{{ zfs_replication_test_source_path }}/.snapshots"
+        content: "{% for point in zfs_replication_test_case.source.snapshots %}tank-test/media@{{ point | join('\t') }}\n{% endfor %}"
+      - path: "{{ zfs_replication_test_source_path }}/.bookmarks"
+        content: "{% for point in zfs_replication_test_case.source.bookmarks %}tank-test/media#{{ point | join('\t') }}\n{% endfor %}"
+        owner: zfs-pull
+      - path: "{{ zfs_replication_test_replica_path }}/.snapshots"
+        content: "{% for point in zfs_replication_test_case_replica.snapshots | default([]) %}{{ zfs_replication_test_entry.replica_dataset }}@{{ point | join('\t') }}\n{% endfor %}"
+        when: "{{ zfs_replication_test_case.replica is defined }}"
+      - path: "{{ zfs_replication_test_replica_path }}/.properties"
+        content: "mounted={{ zfs_replication_test_case_replica.mounted | default('yes') }}\n"
+        when: "{{ zfs_replication_test_case.replica is defined }}"
+      - path: "{{ zfs_replication_test_replica_path }}/.interrupted-receive"
+        content: ""
+        when: "{{ zfs_replication_test_case_replica.interrupted | default(false) }}"
+  vars:
+    zfs_replication_test_case_replica: "{{ zfs_replication_test_case.replica | default({}) }}"
+
+- name: Create the files of the case
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: touch
+    owner: "{{ item.owner | default('root') }}"
+    group: root
+    mode: "0644"
+  become: true
+  changed_when: false
+  when: item.when | default(true)
+  loop: "{{ zfs_replication_test_case_files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write the files of the case
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.path }}"
+    owner: "{{ item.owner | default('root') }}"
+    group: root
+    mode: "0644"
+  become: true
+  when:
+    - item.when | default(true)
+    # An empty template result is no string
+    - item.content | default('', true) | length > 0
+  loop: "{{ zfs_replication_test_case_files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# Starting a oneshot waits for it and reports its failure, which some cases
+# expect
+- name: Start the pull unit # noqa: command-instead-of-module
+  ansible.builtin.command: "systemctl start {{ zfs_replication_test_pull_unit }}.service"
+  register: zfs_replication_test_pull
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Read what the pull left
+  ansible.builtin.shell: |
+    set -o errexit
+    set -o pipefail
+    echo "result: $(systemctl show --property=Result --value {{ zfs_replication_test_pull_unit }}.service)"
+    echo "syncoid calls: $(wc --lines </var/lib/zfs-replication-test/syncoid-calls)"
+    echo "bookmarks: $(cut --fields=1 {{ zfs_replication_test_source_path }}/.bookmarks | paste --serial --delimiters=,)"
+    echo "mounted: $(zfs get -H -o value mounted {{ zfs_replication_test_entry.replica_dataset }} 2>/dev/null || echo absent)"
+    echo "interrupted receive: $(test -e {{ zfs_replication_test_replica_path }}/.interrupted-receive && echo yes || echo no)"
+  args:
+    executable: /bin/bash
+  register: zfs_replication_test_pull_state
+  changed_when: false
+  become: true
+
+- name: Check what the pull left
+  ansible.builtin.assert:
+    that:
+      - zfs_replication_test_pull_state.stdout_lines == zfs_replication_test_case.expected
+      - "(zfs_replication_test_pull.rc == 0) == (zfs_replication_test_case.expected[0] == 'result: success')"
+    fail_msg: "{{ zfs_replication_test_pull_state.stdout_lines }}"

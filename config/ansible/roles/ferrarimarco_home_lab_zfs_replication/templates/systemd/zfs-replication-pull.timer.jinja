@@ -1,0 +1,12 @@
+[Unit]
+Description=Pull the ZFS replica {{ zfs_replication_entry.replica_dataset }} every day
+
+[Timer]
+# After the snapshot that sanoid takes on the source at its first run after
+# 23:59 UTC
+OnCalendar=*-*-* 01:00:00 UTC
+# A node that was off at that time pulls at its next start
+Persistent=true
+
+[Install]
+WantedBy=timers.target

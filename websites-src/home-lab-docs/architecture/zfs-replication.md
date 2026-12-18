@@ -7,8 +7,8 @@
 | **Dataset properties** | **Fully Implemented** | The `properties` of a `zfs_datasets` entry in the disks role, and the replica container that needs them ([replica](#the-replica)).                          |
 | **Source snapshots**   | **Fully Implemented** | sanoid on the source node snapshots each replicated dataset ([snapshots](#snapshots-and-retention)).                                                        |
 | **Pull access**        | **Fully Implemented** | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
-| **Pull job**           | **Missing**           | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
-| **Replica retention**  | **Missing**           | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
+| **Pull job**           | **Fully Implemented** | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
+| **Replica retention**  | **Fully Implemented** | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
 | **Monitoring**         | **Missing**           | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
 | **Operations guide**   | **Missing**           | Read a replica, recover a file, repair a broken chain, re-seed, retire a replica, remove old bookmarks, serve a replica as the live dataset.                |
 
@@ -124,6 +124,10 @@ monthly snapshots.
   [three declarations of a share](./nas-lxc-container.md#51-adding-per-host-shares)
   do not apply to it. Each replica inherits `readonly`, which an incremental
   receive depends on: it needs a target unchanged since its last snapshot.
+- **What a source cannot plant.** The container on pve2 also has `setuid=off`
+  and `devices=off`, which each replica inherits: a setuid program or a device
+  node in what a source sends is inert on the pulling node, where the account
+  that handles the stream is a local login.
 - **Who creates what.** The disks role creates the container, through a
   `properties` map on its `zfs_datasets` entry: the role sets the properties at
   creation and fails afterwards on a value that differs, as it does for a mount
@@ -187,9 +191,13 @@ monthly snapshots.
 
 ## The pull
 
-Each entry has a service and a timer on the pulling node, named after the
-replica, so that one failing entry neither stops nor hides the others. The
-service starts as root and runs syncoid and the bookmark check as the account.
+Each entry has a service and a timer on the pulling node, named after the last
+component of the replica's name, so that one failing entry neither stops nor
+hides the others. The role fails on a dataset name with a character other than a
+letter, a digit, or one of `_.:-`: ZFS also accepts a space, which the command
+line of the unit would split. The service starts as root and runs syncoid and
+the bookmark check as the account. The role enables the timer and never starts
+the service: the first pull waits for the timer or for the operator.
 
 - **Schedule.** Daily at 01:00 UTC, with a missed run caught up at the next
   start. The unit is ordered after the network and after the ZFS mounts, and a
@@ -208,8 +216,10 @@ service starts as root and runs syncoid and the bookmark check as the account.
   interrupted transfer is gone, the run discards the partial receive as root and
   runs syncoid once more: syncoid 2.2.0 attempts the discard itself, which the
   account cannot do.
-- **The mount.** After syncoid, the run mounts, as root, a replica that exists
-  and is not mounted.
+- **The mount.** After syncoid, the run mounts, as root, a replica that has a
+  snapshot and is not mounted: until a receive completes, a replica is the
+  remains of an interrupted one. The unit has no mount namespace of its own,
+  which would keep the mount from the host.
 - **The bookmark check.** After syncoid, whatever its exit status, the run
   compares, as the account, the replica's newest snapshot with the source by
   GUID. When the source has that snapshot and no bookmark of it, the run creates

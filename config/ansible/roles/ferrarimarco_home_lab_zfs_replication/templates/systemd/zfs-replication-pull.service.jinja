@@ -1,0 +1,18 @@
+[Unit]
+Description=Pull the ZFS replica {{ zfs_replication_entry.replica_dataset }} from {{ zfs_replication_entry.source_host }}
+# The run that the timer catches up on at boot waits for the network, and for
+# the pools and their mounts, which have no mount units
+Wants=network-online.target
+After=network-online.target zfs-mount.service
+
+[Service]
+Type=oneshot
+# A first pull sends the whole dataset, and a oneshot has no start timeout by
+# default
+TimeoutStartSec=12h
+Environment=ZFS_REPLICATION_USER={{ zfs_replication_user }}
+Environment=ZFS_REPLICATION_PRIVATE_KEY_PATH={{ zfs_replication_private_key_path }}
+Environment=ZFS_REPLICATION_KNOWN_HOSTS_PATH={{ zfs_replication_known_hosts_path }}
+# No setting that gives the unit a mount namespace of its own (ProtectSystem,
+# PrivateTmp): the mount of a new replica would stay inside it
+ExecStart={{ zfs_replication_pull_script_path }} {{ zfs_replication_entry.source_host }} {{ zfs_replication_entry.source_dataset }} {{ zfs_replication_entry.replica_dataset }}
