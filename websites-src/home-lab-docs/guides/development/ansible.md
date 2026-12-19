@@ -516,12 +516,16 @@ as the compose template does for the containerized exporter and the Nix
 needs the flag too, or `NodeSystemdMetricsMissing` reports it. The same role
 installs the pool status collector that the ZFS alerts read: a script, a oneshot
 service, and a timer (`monitoring-zpool-status`) that runs it every 15 minutes
-and catches up on a missed run at boot. The service is conditioned on
-`/usr/sbin/zpool`, so it stays off on a host without ZFS, and a change to the
-script or to the units runs it once at the end of the role, where a collector
-that fails on the host fails the play instead of the next timer run. The kernel
-command line of the nodes is the Proxmox role's: a dictionary of option name to
-value (`proxmox_kernel_command_line_options`, the IOMMU options in the group
+and catches up on a missed run at boot. The script also writes the
+[replication series](../../architecture/zfs-replication.md#monitoring) of the
+datasets it finds in `/etc/sanoid/sanoid.conf`, which the ZFS replication role
+renders, so the two roles share that path and the meaning of a section and
+nothing else. The service is conditioned on `/usr/sbin/zpool`, so it stays off
+on a host without ZFS, and a change to the script or to the units runs it once
+at the end of the role, where a collector that fails on the host fails the play
+instead of the next timer run. The kernel command line of the nodes is the
+Proxmox role's: a dictionary of option name to value
+(`proxmox_kernel_command_line_options`, the IOMMU options in the group
 variables) merged into the line the host boots with, the declared options
 replacing the ones of the same name and the rest kept, written to
 `/etc/kernel/cmdline` with `proxmox-boot-tool refresh` where
@@ -629,11 +633,16 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   assertion on the seed failed in a run with the setting removed (2026-11-26).
 - `monitoring` has a prepare and a verify playbook for the pool status collector
   of the monitoring role, since the instances have no ZFS. The prepare playbook
-  gives the node-shaped instance a stand-in for `zpool` that answers the one
-  command the collector runs with a pool status holding errors, and the verify
-  playbook compares the series the collector writes with literal values. It then
-  stands in for a boot after the host was off: it stops the timer, removes the
-  metrics, dates the timer's record of its last run
+  gives the node-shaped instance a stand-in for `zpool` and `zfs` that answers
+  the commands the collector runs, and no other, with a pool status holding
+  errors and with the snapshots and bookmarks of the datasets of a sanoid
+  configuration written by hand, and the verify playbook compares the series the
+  collector writes with literal values. It makes the listing of one dataset fail
+  and asserts that the unit fails with the other series written, and removes the
+  sanoid configuration and asserts that the series of the pools alone remain, as
+  they do after a run that fails on a configuration naming a dataset twice. It
+  then stands in for a boot after the host was off: it stops the timer, removes
+  the metrics, dates the timer's record of its last run
   (`/var/lib/systemd/timers/stamp-<timer>`) one hour back, starts the timer, and
   waits for the metrics to return. On the other instance it asserts that the
   unit's condition kept the collector off. The comparison failed in a run with

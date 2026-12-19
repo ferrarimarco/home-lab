@@ -1,38 +1,109 @@
 ---
-# The test instances have no ZFS and no router. This playbook gives one of them a stand-in
-# for zpool that prints a pool status with errors, so that the verify playbook
-# can compare what the collector of the monitoring role writes with values
-# worked out by hand; the other instance keeps none, and its collector must
-# stay off.
+# The test instances have no ZFS and no router. This playbook gives one of them
+# a stand-in for zpool and zfs that prints a pool status with errors and the
+# snapshots and bookmarks of the datasets of a sanoid configuration, so that
+# the verify playbook can compare what the collector of the monitoring role
+# writes with values worked out by hand; the other instance keeps none, and
+# its collector must stay off.
 - name: Import the scenario's prepare playbook
   ansible.builtin.import_playbook: prepare.yml
 
-- name: Stand in for zpool
+- name: Stand in for zpool and zfs
   hosts: proxmox
   gather_facts: false
+  vars:
+    monitoring_test_zfs_state_directory_path: /usr/local/share/zfs-stand-in
+    # What zfs list prints for each dataset: a name and a creation time, with
+    # a space here where zfs prints a tab, in an order that no parser can rely
+    # on. The source has a snapshot taken by hand that is newer than sanoid's,
+    # and its newest bookmark is older than its newest snapshot; the newest
+    # snapshot of the replica is one taken by hand.
+    monitoring_test_zfs_points:
+      tank-test_media:
+        - tank-test/media@autosnap_2026-01-02_00:00:01_daily 1767312001
+        - tank-test/media@by-hand 1767398400
+        - tank-test/media@autosnap_2026-01-01_00:00:01_daily 1767225601
+        - tank-test/media#autosnap_2026-01-01_00:00:01_daily 1767225601
+        - tank-test/media#autosnap_2025-12-31_00:00:01_daily 1767139201
+      tank-test_replicas_instance-tank-test-media:
+        - tank-test/replicas/instance-tank-test-media@by-hand 1767229200
+        - tank-test/replicas/instance-tank-test-media@autosnap_2026-01-01_00:00:01_daily 1767225601
   tasks:
+    - name: Create the directories of what the stand-in prints
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+      loop:
+        - "{{ monitoring_test_zfs_state_directory_path }}"
+        - "{{ monitoring_test_zfs_state_directory_path }}/points"
+        - /etc/sanoid
+
     - name: Copy the pool status the stand-in prints
       ansible.builtin.copy:
         src: monitoring/zpool-status.json
-        dest: /usr/local/share/zpool-status.json
+        dest: "{{ monitoring_test_zfs_state_directory_path }}/zpool-status.json"
         owner: root
         group: root
         mode: "0644"
       become: true
 
-    # The stand-in answers the one command the collector runs, so a collector
-    # that asks for another output format fails its unit
-    - name: Write the stand-in
+    # The sanoid configuration also names a dataset that does not exist, a
+    # replica that no pull created yet, and a dataset of a pool that is not
+    # imported. One dataset exists and has neither snapshots nor bookmarks.
+    - name: Write the pools and the filesystems the stand-in lists
       ansible.builtin.copy:
-        content: |
-          #!/bin/sh
-          [ "$*" = "status --json --json-int" ] || exit 2
-          cat /usr/local/share/zpool-status.json
-        dest: /usr/sbin/zpool
+        content: "{{ item.content }}"
+        dest: "{{ monitoring_test_zfs_state_directory_path }}/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      loop:
+        - name: pools
+          content: "tank-test\n"
+        - name: filesystems
+          content: "tank-test\ntank-test/media\ntank-test/empty\ntank-test/replicas\ntank-test/replicas/instance-tank-test-media\n"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Write the snapshots and the bookmarks the stand-in lists
+      ansible.builtin.copy:
+        content: "{% for point in item.value %}{{ point | replace(' ', '\t') }}\n{% endfor %}"
+        dest: "{{ monitoring_test_zfs_state_directory_path }}/points/{{ item.key }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      loop: "{{ monitoring_test_zfs_points | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Copy the sanoid configuration the collector reads
+      ansible.builtin.copy:
+        src: monitoring/sanoid.conf
+        dest: /etc/sanoid/sanoid.conf
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    # The stand-in answers the commands the collector runs, so a collector
+    # that asks for another output format fails its unit
+    - name: Copy the stand-in under both command names
+      ansible.builtin.copy:
+        src: monitoring/zfs-collector-stand-in.sh
+        dest: "/usr/sbin/{{ item }}"
         owner: root
         group: root
         mode: "0755"
       become: true
+      loop:
+        - zfs
+        - zpool
 
 # The collector of the router's firmware state runs at the end of the role, so
 # the converge needs what it reads: the other instance gets a stand-in for ssh

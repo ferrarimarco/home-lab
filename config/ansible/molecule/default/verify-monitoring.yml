@@ -1,6 +1,7 @@
 ---
 # What the passes before this one cannot show: that the collector of the
-# monitoring role turns a pool status into the series the ZFS alerts read, and
+# monitoring role turns a pool status, and the snapshots and bookmarks of the
+# datasets of a sanoid configuration, into the series the ZFS alerts read, and
 # that it stays off on a host without ZFS. Molecule passes the test's tag scope
 # to this playbook, and a scope without untagged would skip every assertion:
 # the plays have the always tag.
@@ -9,6 +10,61 @@
   gather_facts: false
   tags:
     - always
+  vars:
+    monitoring_test_zpool_status_metrics_path: /var/lib/prometheus/node-exporter/zpool_status.prom
+    # The values are the ones of files/monitoring/zpool-status.json. Its
+    # tank-errors pool is written by hand, with a different count in each
+    # field, so that a collector reading the wrong one fails here, and with
+    # counts on its root vdev, which is not a device and must not be exported.
+    # Its zfs-alert-test pool is what zpool printed for a file-backed pool
+    # after a scrub that found errors: the fields a real pool adds, and a root
+    # vdev that counts none of its device's errors. The pool that has no scan
+    # gets no scrub series.
+    monitoring_test_zpool_status_pool_series:
+      - 'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="read"} 1'
+      - 'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="write"} 2'
+      - 'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="checksum"} 3'
+      - 'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="read"} 0'
+      - 'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="write"} 0'
+      - 'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="checksum"} 68'
+      - 'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="read"} 0'
+      - 'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="write"} 0'
+      - 'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="checksum"} 0'
+      - 'zpool_data_errors{zpool="tank-errors"} 4'
+      - 'zpool_data_errors{zpool="zfs-alert-test"} 33'
+      - 'zpool_data_errors{zpool="tank-never-scrubbed"} 0'
+      - 'zpool_scrub_errors{zpool="tank-errors"} 5'
+      - 'zpool_scrub_errors{zpool="zfs-alert-test"} 33'
+      - 'zpool_last_scrub_end_timestamp_seconds{zpool="tank-errors"} 1700000000'
+      - 'zpool_last_scrub_end_timestamp_seconds{zpool="zfs-alert-test"} 1796200018'
+    # The values are the ones of prepare-monitoring.yml and of
+    # files/monitoring/sanoid.conf. The newest snapshot of a source is the
+    # newest that sanoid took, and the one taken by hand only counts; the
+    # newest snapshot of a replica is the newest of any name. A dataset with
+    # nothing to list, one that does not exist, and a replica that no pull
+    # created yet are at zero, and the dataset of the pool that is not
+    # imported has no series.
+    monitoring_test_zpool_status_other_dataset_series:
+      - 'zfs_replication_source_newest_snapshot_timestamp_seconds{dataset="tank-test/media"} 1767312001'
+      - 'zfs_replication_source_newest_snapshot_timestamp_seconds{dataset="tank-test/empty"} 0'
+      - 'zfs_replication_source_newest_snapshot_timestamp_seconds{dataset="tank-test/gone"} 0'
+      - 'zfs_replication_source_newest_bookmark_timestamp_seconds{dataset="tank-test/media"} 1767225601'
+      - 'zfs_replication_source_newest_bookmark_timestamp_seconds{dataset="tank-test/empty"} 0'
+      - 'zfs_replication_source_newest_bookmark_timestamp_seconds{dataset="tank-test/gone"} 0'
+      - 'zfs_replication_snapshots{dataset="tank-test/media"} 3'
+      - 'zfs_replication_snapshots{dataset="tank-test/empty"} 0'
+      - 'zfs_replication_snapshots{dataset="tank-test/gone"} 0'
+      - 'zfs_replication_snapshots_to_keep{dataset="tank-test/media"} 2'
+      - 'zfs_replication_snapshots_to_keep{dataset="tank-test/empty"} 3'
+      - 'zfs_replication_snapshots_to_keep{dataset="tank-test/gone"} 4'
+      - 'zfs_replica_newest_snapshot_timestamp_seconds{dataset="tank-test/replicas/not-yet"} 0'
+      - 'zfs_replication_snapshots{dataset="tank-test/replicas/not-yet"} 0'
+      - 'zfs_replication_snapshots_to_keep{dataset="tank-test/replicas/not-yet"} 8'
+    monitoring_test_zpool_status_pulled_replica_series:
+      - 'zfs_replica_newest_snapshot_timestamp_seconds{dataset="tank-test/replicas/instance-tank-test-media"} 1767229200'
+      - 'zfs_replication_snapshots{dataset="tank-test/replicas/instance-tank-test-media"} 2'
+      - 'zfs_replication_snapshots_to_keep{dataset="tank-test/replicas/instance-tank-test-media"} 7'
+    monitoring_test_zpool_status_unreadable_marker_path: /usr/local/share/zfs-stand-in/points/tank-test_replicas_instance-tank-test-media.unreadable
   tasks:
     # A start of the oneshot service waits for the run and fails when it fails
     - name: Run the collector
@@ -20,18 +76,10 @@
 
     - name: Read the metrics
       ansible.builtin.slurp:
-        src: /var/lib/prometheus/node-exporter/zpool_status.prom
+        src: "{{ monitoring_test_zpool_status_metrics_path }}"
       register: monitoring_test_zpool_status
 
-    # The values are the ones of files/monitoring/zpool-status.json. Its
-    # tank-errors pool is written by hand, with a different count in each
-    # field, so that a collector reading the wrong one fails here, and with
-    # counts on its root vdev, which is not a device and must not be exported.
-    # Its zfs-alert-test pool is what zpool printed for a file-backed pool
-    # after a scrub that found errors: the fields a real pool adds, and a root
-    # vdev that counts none of its device's errors. The pool that has no scan
-    # gets no scrub series.
-    - name: Check the metrics against the pool status the stand-in prints
+    - name: Check the metrics against what the stand-in prints
       ansible.builtin.assert:
         that:
           - monitoring_test_zpool_status_series == monitoring_test_zpool_status_expected_series
@@ -39,24 +87,140 @@
         monitoring_test_zpool_status_series: >-
           {{ (monitoring_test_zpool_status.content | b64decode).splitlines() | reject('match', '#') | sort }}
         monitoring_test_zpool_status_expected_series: >-
-          {{ [
-            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="read"} 1',
-            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="write"} 2',
-            'zpool_vdev_errors{zpool="tank-errors",vdev="ata-TEST_DISK_1",type="checksum"} 3',
-            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="read"} 0',
-            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="write"} 0',
-            'zpool_vdev_errors{zpool="zfs-alert-test",vdev="/var/tmp/zfs-alert-test.img",type="checksum"} 68',
-            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="read"} 0',
-            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="write"} 0',
-            'zpool_vdev_errors{zpool="tank-never-scrubbed",vdev="ata-TEST_DISK_2",type="checksum"} 0',
-            'zpool_data_errors{zpool="tank-errors"} 4',
-            'zpool_data_errors{zpool="zfs-alert-test"} 33',
-            'zpool_data_errors{zpool="tank-never-scrubbed"} 0',
-            'zpool_scrub_errors{zpool="tank-errors"} 5',
-            'zpool_scrub_errors{zpool="zfs-alert-test"} 33',
-            'zpool_last_scrub_end_timestamp_seconds{zpool="tank-errors"} 1700000000',
-            'zpool_last_scrub_end_timestamp_seconds{zpool="zfs-alert-test"} 1796200018',
-          ] | sort }}
+          {{ (monitoring_test_zpool_status_pool_series + monitoring_test_zpool_status_other_dataset_series
+          + monitoring_test_zpool_status_pulled_replica_series) | sort }}
+
+    # A dataset that the collector fails to read gets no series, and the unit
+    # fails after writing the others
+    - name: Make the listing of the pulled replica fail
+      ansible.builtin.copy:
+        content: "The stand-in fails the listing of this dataset\n"
+        dest: "{{ monitoring_test_zpool_status_unreadable_marker_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Remove the metrics of the run before
+      ansible.builtin.file:
+        path: "{{ monitoring_test_zpool_status_metrics_path }}"
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Run the collector, which fails
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.service
+        state: started
+      become: true
+      register: monitoring_test_zpool_status_unreadable_run
+      changed_when: false
+      failed_when: not monitoring_test_zpool_status_unreadable_run.failed
+
+    - name: Read the metrics of the run that failed
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_zpool_status_metrics_path }}"
+      register: monitoring_test_zpool_status_unreadable
+
+    - name: Check that the run wrote every series but those of that replica
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_zpool_status_series == monitoring_test_zpool_status_expected_series
+      vars:
+        monitoring_test_zpool_status_series: >-
+          {{ (monitoring_test_zpool_status_unreadable.content | b64decode).splitlines() | reject('match', '#') | sort }}
+        monitoring_test_zpool_status_expected_series: >-
+          {{ (monitoring_test_zpool_status_pool_series + monitoring_test_zpool_status_other_dataset_series) | sort }}
+
+    - name: Let the listing of the pulled replica through again
+      ansible.builtin.file:
+        path: "{{ monitoring_test_zpool_status_unreadable_marker_path }}"
+        state: absent
+      become: true
+      changed_when: false
+
+    # A node that replicates nothing has no sanoid configuration
+    - name: Remove the sanoid configuration
+      ansible.builtin.file:
+        path: /etc/sanoid/sanoid.conf
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Run the collector without a sanoid configuration
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.service
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Read the metrics of the run without a sanoid configuration
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_zpool_status_metrics_path }}"
+      register: monitoring_test_zpool_status_pools_only
+
+    - name: Check that the run wrote the series of the pools alone
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_zpool_status_series == monitoring_test_zpool_status_pool_series | sort
+      vars:
+        monitoring_test_zpool_status_series: >-
+          {{ (monitoring_test_zpool_status_pools_only.content | b64decode).splitlines() | reject('match', '#') | sort }}
+
+    # A sanoid configuration that cannot be parsed fails the unit after the
+    # series of the pools are written
+    - name: Name a dataset twice in the sanoid configuration
+      ansible.builtin.copy:
+        content: |
+          [tank-test/media]
+          autosnap = yes
+          daily = 2
+          [tank-test/media]
+          autosnap = yes
+          daily = 2
+        dest: /etc/sanoid/sanoid.conf
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      changed_when: false
+
+    - name: Remove the metrics of the run without a sanoid configuration
+      ansible.builtin.file:
+        path: "{{ monitoring_test_zpool_status_metrics_path }}"
+        state: absent
+      become: true
+      changed_when: false
+
+    - name: Run the collector, which fails on the sanoid configuration
+      ansible.builtin.systemd_service:
+        name: monitoring-zpool-status.service
+        state: started
+      become: true
+      register: monitoring_test_zpool_status_unparsed_run
+      changed_when: false
+      failed_when: not monitoring_test_zpool_status_unparsed_run.failed
+
+    - name: Read the metrics of the run that failed on the sanoid configuration
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_zpool_status_metrics_path }}"
+      register: monitoring_test_zpool_status_unparsed
+
+    - name: Check that the run that failed wrote the series of the pools alone
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_zpool_status_series == monitoring_test_zpool_status_pool_series | sort
+      vars:
+        monitoring_test_zpool_status_series: >-
+          {{ (monitoring_test_zpool_status_unparsed.content | b64decode).splitlines() | reject('match', '#') | sort }}
+
+    - name: Remove the sanoid configuration that cannot be parsed
+      ansible.builtin.file:
+        path: /etc/sanoid/sanoid.conf
+        state: absent
+      become: true
+      changed_when: false
 
     # A boot after the host was off: the timer's record of its last run is
     # older than its schedule, and its start must run the collector at once

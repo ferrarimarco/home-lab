@@ -812,6 +812,75 @@ groups:
             still running, or the collector never ran on the host: read zpool
             status and the monitoring-zpool-status units.
 
+  # The rules read the replication series of the pool status collector of the
+  # monitoring role. None has a hold, which would never elapse on a pulling
+  # node that is up for a few hours: the uptime gates and the margins of the
+  # thresholds do that work. A timestamp of 0 is a dataset with nothing to
+  # report yet, and fires its rule.
+  - name: zfs-replication
+    rules:
+      - alert: ZfsReplicationSourceSnapshotStale
+        # sanoid exits 0 when a snapshot fails, so no unit rule sees it. One
+        # missed daily snapshot passes, and the gate covers the snapshot that
+        # sanoid takes after a start.
+        expr: >-
+          time() - zfs_replication_source_newest_snapshot_timestamp_seconds > 50 * 3600
+          and on (instance) time() - node_boot_time_seconds > 2 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "No recent snapshot of {{ $labels.dataset }} on {{ $labels.instance }}"
+          description: >-
+            sanoid on {{ $labels.instance }} took no snapshot of the
+            replicated dataset {{ $labels.dataset }} for more than 50 hours,
+            or the dataset has none yet, so a pull brings nothing new to its
+            replica. Read the journal of sanoid.service and the snapshots of
+            the dataset on the host.
+      - alert: ZfsReplicaStale
+        # One missed daily pull passes, and the gate gives a pulling node
+        # that started two hours to catch up.
+        expr: >-
+          time() - zfs_replica_newest_snapshot_timestamp_seconds > 54 * 3600
+          and on (instance) time() - node_boot_time_seconds > 2 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZFS replica {{ $labels.dataset }} on {{ $labels.instance }} is behind"
+          description: >-
+            The newest snapshot of the replica {{ $labels.dataset }} on
+            {{ $labels.instance }} is more than 54 hours old, or no pull
+            created the replica yet, and the host has been up for two hours.
+            Read the journal of its zfs-replication-pull unit on the host.
+      - alert: ZfsReplicaContentStale
+        # The source writes the series, so the rule fires while the pulling
+        # node is off.
+        expr: time() - zfs_replication_source_newest_bookmark_timestamp_seconds > 30 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "The replica of {{ $labels.dataset }} on {{ $labels.instance }} holds content older than 30 days"
+          description: >-
+            The newest bookmark of {{ $labels.dataset }} on
+            {{ $labels.instance }} is more than 30 days old, or the dataset
+            has none yet: no pull brought its replica anything newer. Power
+            on the node that holds the replica, and read the journal of its
+            zfs-replication-pull unit if the pull does not catch up.
+      - alert: ZfsReplicationSnapshotsUnpruned
+        # sanoid exits 0 when a destroy fails. It takes before it prunes and
+        # defers pruning during a transfer, so a working node passes the
+        # declared count by one or two.
+        expr: zfs_replication_snapshots > zfs_replication_snapshots_to_keep + 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Snapshots of {{ $labels.dataset }} on {{ $labels.instance }} are not pruned"
+          description: >-
+            {{ $labels.dataset }} on {{ $labels.instance }} has {{ $value }}
+            snapshots, more than three above the count that sanoid keeps, and
+            they hold deleted files on its pool. Read the journal of
+            sanoid.service and the snapshots of the dataset on the host: the
+            pruning stopped, or snapshots taken by hand are left.
+
   - name: ups
     rules:
       - alert: UpsOnBattery

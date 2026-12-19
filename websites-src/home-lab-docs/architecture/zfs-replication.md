@@ -9,7 +9,7 @@
 | **Pull access**        | **Fully Implemented** | An unprivileged account on both nodes, with the ZFS permissions delegated to it on each ([access](#access)).                                                |
 | **Pull job**           | **Fully Implemented** | syncoid on the pulling node, one unit and timer per replica ([the pull](#the-pull)).                                                                        |
 | **Replica retention**  | **Fully Implemented** | sanoid on the pulling node prunes the replicated snapshots ([snapshots](#snapshots-and-retention)).                                                         |
-| **Monitoring**         | **Missing**           | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
+| **Monitoring**         | **Fully Implemented** | The replication series of the pool status collector on each node ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification. |
 | **Operations guide**   | **Missing**           | Read a replica, recover a file, repair a broken chain, re-seed, retire a replica, remove old bookmarks, serve a replica as the live dataset.                |
 
 ## Goal
@@ -67,7 +67,8 @@ role fails on one that is: both sides use the same account, so a login from its
 pulling node could read the node's own private key and go on to its sources. The
 key outlives its entry, so the operator removes it before a node that pulled
 becomes a source. The role also fails on a source dataset that does not exist:
-sanoid 2.2.0 exits 0 then, and [monitoring](#monitoring) has no series for it.
+sanoid 2.2.0 exits 0 then, which would leave the report to the snapshot rule of
+[monitoring](#monitoring).
 
 Each node's own run converges what the inventory alone determines, read from the
 `zfs_replicas` of every host: on both sides, the account and its delegation; as
@@ -104,8 +105,8 @@ monthly snapshots.
 - **Each pull brings one snapshot,** the newest on the source, in a single
   transfer. syncoid 2.2.0 takes the newest whatever its name, so a snapshot
   taken by hand on the source is replicated too; sanoid prunes only its own, and
-  the operator removes that one on both nodes, on the source only once a pull
-  has brought a later one ([states](#the-pull)).
+  the operator removes that one on both nodes once a pull has brought a later
+  one ([states](#the-pull)).
 - **On the pulling node** sanoid takes no snapshot of a replica and keeps
   `replica_snapshots_to_keep`. It removes a snapshot only when it is older than
   that many days and more than that many exist, so the count is of pulls, not of
@@ -252,7 +253,7 @@ What each state does (syncoid 2.2.0):
 ## Monitoring
 
 The pool status collector of the monitoring role, which runs every quarter of an
-hour on each node and catches up after a start, gains the series, each with a
+hour on each node and catches up after a start, writes the series, each with a
 `dataset` label:
 
 | Series                                                     | On           | Value                                                |
@@ -265,12 +266,15 @@ hour on each node and catches up after a start, gains the series, each with a
 
 A bookmark carries the creation time of its snapshot, so the bookmark series is
 the age of the replica's content, measured on the node that stays on. A
-timestamp is 0 for a dataset with no snapshot or bookmark and for a replica that
-does not exist yet. A dataset whose pool is not imported, or that the collector
-fails to read, has no series. The collector takes the datasets and their counts
-from sanoid's configuration on its node, where a section that takes snapshots is
-a source and one that does not is a replica, so the series of an entry come and
-go with its sections.
+timestamp is 0 for a dataset with no snapshot or bookmark, and for one that does
+not exist in an imported pool, as a replica before its first pull. A dataset
+whose pool is not imported has no series. Neither has one whose section or
+listing the collector fails to read: its run then writes the other series and
+fails, and a configuration that it cannot parse leaves the series of the pools
+alone. The collector takes the datasets and their counts from sanoid's
+configuration on its node, where a section that takes snapshots is a source and
+one that does not is a replica, so the series of an entry come and go with its
+sections.
 
 The
 [Monitoring Alerting specification](./monitoring-alerting.md#617-zfs-replication)
@@ -280,10 +284,11 @@ taking snapshots or a node that stopped pruning: two of the rules do.
 
 From the declaration of an entry until its first snapshot and its first pull,
 the three age rules fire, as a standing warning that the copy does not exist.
-`SystemdUnitFailed` and `SystemdUnitFailingRepeatedly` cover the pull units, and
-`NodeTextfileStale` the collector. Not covered: the growth of the bookmarks, and
-a pull that fails on a pulling node that is never up for two hours, which the
-content rule reports after 30 days.
+`SystemdUnitFailed` and `SystemdUnitFailingRepeatedly` cover the pull units and
+a run of the collector that fails, and `NodeTextfileStale` a collector that
+stopped. Not covered: the growth of the bookmarks, and a pull that fails on a
+pulling node that is never up for two hours, which the content rule reports
+after 30 days.
 
 ## Decisions
 

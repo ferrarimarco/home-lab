@@ -1,0 +1,200 @@
+---
+rule_files:
+  - ../../config/ansible/roles/ferrarimarco_home_lab_node/files/config/monitoring-backend/prometheus-alerting-rules.yaml
+
+evaluation_interval: 1m
+
+# The sample value of a timestamp series is the creation time it reports. The
+# test clock starts at the Unix epoch, so a 0 value is as old as the
+# evaluation time, as the 0 that the collector writes for a dataset with
+# nothing to report yet is on a host.
+tests:
+  - name: ZfsReplicationSourceSnapshotStale fires when the newest snapshot is older than 50 hours
+    interval: 1h
+    input_series:
+      - series: 'zfs_replication_source_newest_snapshot_timestamp_seconds{instance="pve1:9100", dataset="rpool-usb-2/media"}'
+        values: "0x51"
+      # A dataset that gets a snapshot every hour keeps the rule quiet
+      - series: 'zfs_replication_source_newest_snapshot_timestamp_seconds{instance="pve1:9100", dataset="rpool-usb-2/other"}'
+        values: "0+3600x51"
+      - series: 'node_boot_time_seconds{instance="pve1:9100"}'
+        values: "0x51"
+    alert_rule_test:
+      # Exactly 50 hours old: not older than 50 hours yet
+      - eval_time: 50h
+        alertname: ZfsReplicationSourceSnapshotStale
+        exp_alerts: []
+      - eval_time: 51h
+        alertname: ZfsReplicationSourceSnapshotStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              dataset: rpool-usb-2/media
+            exp_annotations:
+              summary: "No recent snapshot of rpool-usb-2/media on pve1:9100"
+              description: >-
+                sanoid on pve1:9100 took no snapshot of the replicated dataset
+                rpool-usb-2/media for more than 50 hours, or the dataset has
+                none yet, so a pull brings nothing new to its replica. Read
+                the journal of sanoid.service and the snapshots of the dataset
+                on the host.
+
+  - name: ZfsReplicationSourceSnapshotStale waits for a host that started to be up for 2 hours
+    interval: 1h
+    input_series:
+      # The host starts at 49h (176400 s) with a snapshot from the epoch
+      - series: 'zfs_replication_source_newest_snapshot_timestamp_seconds{instance="pve1:9100", dataset="rpool-usb-2/media"}'
+        values: "_x49 0x3"
+      - series: 'node_boot_time_seconds{instance="pve1:9100"}'
+        values: "_x49 176400x3"
+      # The uptime of another host does not open the gate of this one
+      - series: 'node_boot_time_seconds{instance="pve2:9100"}'
+        values: "0x52"
+    alert_rule_test:
+      # Exactly 2 hours of uptime: not more than 2 yet
+      - eval_time: 51h
+        alertname: ZfsReplicationSourceSnapshotStale
+        exp_alerts: []
+      - eval_time: 52h
+        alertname: ZfsReplicationSourceSnapshotStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              dataset: rpool-usb-2/media
+            exp_annotations:
+              summary: "No recent snapshot of rpool-usb-2/media on pve1:9100"
+              description: >-
+                sanoid on pve1:9100 took no snapshot of the replicated dataset
+                rpool-usb-2/media for more than 50 hours, or the dataset has
+                none yet, so a pull brings nothing new to its replica. Read
+                the journal of sanoid.service and the snapshots of the dataset
+                on the host.
+
+  - name: ZfsReplicaStale fires when the newest snapshot of a replica is older than 54 hours
+    interval: 1h
+    input_series:
+      - series: 'zfs_replica_newest_snapshot_timestamp_seconds{instance="pve2:9100", dataset="tank-hdd/replicas/pve1-rpool-usb-2-media"}'
+        values: "0x55"
+      # A replica that gets a snapshot every hour keeps the rule quiet
+      - series: 'zfs_replica_newest_snapshot_timestamp_seconds{instance="pve2:9100", dataset="tank-hdd/replicas/pve1-rpool-usb-2-other"}'
+        values: "0+3600x55"
+      - series: 'node_boot_time_seconds{instance="pve2:9100"}'
+        values: "0x55"
+    alert_rule_test:
+      # Exactly 54 hours old: not older than 54 hours yet
+      - eval_time: 54h
+        alertname: ZfsReplicaStale
+        exp_alerts: []
+      - eval_time: 55h
+        alertname: ZfsReplicaStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              dataset: tank-hdd/replicas/pve1-rpool-usb-2-media
+            exp_annotations:
+              summary: "ZFS replica tank-hdd/replicas/pve1-rpool-usb-2-media on pve2:9100 is behind"
+              description: >-
+                The newest snapshot of the replica
+                tank-hdd/replicas/pve1-rpool-usb-2-media on pve2:9100 is more
+                than 54 hours old, or no pull created the replica yet, and the
+                host has been up for two hours. Read the journal of its
+                zfs-replication-pull unit on the host.
+
+  - name: ZfsReplicaStale waits for a pulling node that started to be up for 2 hours
+    interval: 1h
+    input_series:
+      # The node starts at 53h (190800 s) with a replica from the epoch
+      - series: 'zfs_replica_newest_snapshot_timestamp_seconds{instance="pve2:9100", dataset="tank-hdd/replicas/pve1-rpool-usb-2-media"}'
+        values: "_x53 0x3"
+      - series: 'node_boot_time_seconds{instance="pve2:9100"}'
+        values: "_x53 190800x3"
+      # The uptime of another host does not open the gate of this one
+      - series: 'node_boot_time_seconds{instance="pve1:9100"}'
+        values: "0x56"
+    alert_rule_test:
+      # Exactly 2 hours of uptime: not more than 2 yet
+      - eval_time: 55h
+        alertname: ZfsReplicaStale
+        exp_alerts: []
+      - eval_time: 56h
+        alertname: ZfsReplicaStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              dataset: tank-hdd/replicas/pve1-rpool-usb-2-media
+            exp_annotations:
+              summary: "ZFS replica tank-hdd/replicas/pve1-rpool-usb-2-media on pve2:9100 is behind"
+              description: >-
+                The newest snapshot of the replica
+                tank-hdd/replicas/pve1-rpool-usb-2-media on pve2:9100 is more
+                than 54 hours old, or no pull created the replica yet, and the
+                host has been up for two hours. Read the journal of its
+                zfs-replication-pull unit on the host.
+
+  - name: ZfsReplicaContentStale fires when the newest bookmark is older than 30 days
+    interval: 1h
+    input_series:
+      # No boot time series: the rule has no uptime gate
+      - series: 'zfs_replication_source_newest_bookmark_timestamp_seconds{instance="pve1:9100", dataset="rpool-usb-2/media"}'
+        values: "0x721"
+      # A dataset that gets a bookmark every hour keeps the rule quiet
+      - series: 'zfs_replication_source_newest_bookmark_timestamp_seconds{instance="pve1:9100", dataset="rpool-usb-2/other"}'
+        values: "0+3600x721"
+    alert_rule_test:
+      # Exactly 30 days old: not older than 30 days yet
+      - eval_time: 720h
+        alertname: ZfsReplicaContentStale
+        exp_alerts: []
+      - eval_time: 721h
+        alertname: ZfsReplicaContentStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              dataset: rpool-usb-2/media
+            exp_annotations:
+              summary: "The replica of rpool-usb-2/media on pve1:9100 holds content older than 30 days"
+              description: >-
+                The newest bookmark of rpool-usb-2/media on pve1:9100 is more
+                than 30 days old, or the dataset has none yet: no pull brought
+                its replica anything newer. Power on the node that holds the
+                replica, and read the journal of its zfs-replication-pull unit
+                if the pull does not catch up.
+
+  - name: ZfsReplicationSnapshotsUnpruned fires when a dataset has more than three snapshots above the count to keep
+    interval: 1m
+    input_series:
+      - series: 'zfs_replication_snapshots{instance="pve1:9100", dataset="rpool-usb-2/media"}'
+        values: "5x2 6x2"
+      - series: 'zfs_replication_snapshots_to_keep{instance="pve1:9100", dataset="rpool-usb-2/media"}'
+        values: "2x5"
+      # A replica that stays three above its own count, which the count of
+      # the source must not judge
+      - series: 'zfs_replication_snapshots{instance="pve2:9100", dataset="tank-hdd/replicas/pve1-rpool-usb-2-media"}'
+        values: "10x5"
+      - series: 'zfs_replication_snapshots_to_keep{instance="pve2:9100", dataset="tank-hdd/replicas/pve1-rpool-usb-2-media"}'
+        values: "7x5"
+    alert_rule_test:
+      # Three above the count until the fourth sample (3m)
+      - eval_time: 2m
+        alertname: ZfsReplicationSnapshotsUnpruned
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ZfsReplicationSnapshotsUnpruned
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              dataset: rpool-usb-2/media
+            exp_annotations:
+              summary: "Snapshots of rpool-usb-2/media on pve1:9100 are not pruned"
+              description: >-
+                rpool-usb-2/media on pve1:9100 has 6 snapshots, more than
+                three above the count that sanoid keeps, and they hold deleted
+                files on its pool. Read the journal of sanoid.service and the
+                snapshots of the dataset on the host: the pruning stopped, or
+                snapshots taken by hand are left.

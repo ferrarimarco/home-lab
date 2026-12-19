@@ -257,8 +257,10 @@ nodes, which run the packaged node exporter. The Debian workload hosts write
 `apt_info.prom` (pending updates, reboot-required, written by the
 `monitoring-apt` systemd timer) and `smartctl.prom` (SMART health) there, the
 nodes `apt.prom`, `smartmon.prom`, and `zpool_status.prom` (the error counts and
-the last scrub of each ZFS pool, written by the `monitoring-zpool-status` timer
-of the monitoring role), and both add host-specific files such as the ONT
+the last scrub of each ZFS pool, and the
+[replication series](../../architecture/zfs-replication.md#monitoring) of the
+datasets in sanoid's configuration, written by the `monitoring-zpool-status`
+timer of the monitoring role), and both add host-specific files such as the ONT
 exporter's, a restic job's, or `asuswrt_firmware.prom` on raspberrypi2 (the
 gateway's firmware, whose readings carry timestamps of their own, since a failed
 read writes the file again). A stale modification time on one of these files
