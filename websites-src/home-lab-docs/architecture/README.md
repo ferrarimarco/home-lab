@@ -183,10 +183,6 @@ reliability risks first, then security exposure, then automation):
   item below, until its Server container row; under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
   until its NixOS delivery row, and the copy age item, until its Backup row.
-    - Temporary instance: a snapshot restores, without the force option, into an
-      instance that initialized itself with the same seal key, and not into one
-      with another key; a snapshot taken before a rotation of the seal key opens
-      with the old key declared as the previous one.
     - Server container: the server unit of the nixpkgs module (a dynamic user, a
       private user namespace, no swap) starts in an unprivileged container with
       nesting, with its state directory as a bind mount and its keys as systemd
@@ -195,7 +191,9 @@ reliability risks first, then security exposure, then automation):
     - Access model: a login with the create right alone creates a secret, lists
       the names, and can neither read nor replace a value; it creates a secret
       again once the operator removed it with its versions; OpenBao generates a
-      password from a password policy and random bytes of a requested length.
+      password from a password policy and random bytes of a requested length;
+      the admin login rotates the root key with the capabilities that
+      `sys/rotate/root` requires and no others.
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
@@ -214,6 +212,15 @@ reliability risks first, then security exposure, then automation):
   challenge without reading it from the store, and whether the certificate names
   the host or a wildcard, since the names of issued certificates are public.
   Depends on: the secrets management rollout above, its Server container row.
+- **Seal key rotation without a root key rotation (2026-12-19)**: the rotation
+  of the [Secrets Management](./secrets-management.md#seal) spec needs a root
+  key rotation because of an
+  [upstream defect](https://github.com/openbao/openbao/issues/3996), whose fix
+  has the milestone 2.8.0. First step: on a release with the fix, restart a
+  scratch instance with the old key as the previous one, then with the new key
+  alone; if it opens, remove the second step from the Seal section and the root
+  key rotation from the admin login. Waits on: an OpenBao release with the fix
+  in the nixpkgs pin of `config/nix`.
 - **NixOS hardening, in order of intrusiveness**: trust the Tailscale interface
   in the NixOS firewall on the hosts that join the tailnet (the firewall itself
   is on for every NixOS host); harden each service unit with the systemd

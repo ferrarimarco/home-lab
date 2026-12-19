@@ -85,8 +85,20 @@ the [recovery material](#recovery-material), and Ansible writes it to the `seal`
 directory. It is the one secret that Ansible takes from a file of the
 workstation, since nothing in the server's own start may depend on the server.
 
-The server therefore starts unattended. A key carries an identifier. It is
-rotated by declaring the old one as the previous key and restarting the server.
+The server therefore starts unattended. A key carries an identifier, and the
+storage holds its root key encrypted with one seal key. A rotation takes three
+steps:
+
+1. The new key becomes the current one and the old one the previous one, and the
+   server restarts.
+2. The operator rotates the root key, which OpenBao stores under the current
+   seal key.
+3. The previous key leaves the configuration.
+
+Until the second step the old key alone opens the storage: OpenBao (2.7.3) moves
+the stored root key to the current seal key by itself only where recovery keys
+exist, and the [first start](#first-start) generates none. The seal accepts one
+previous key, so a rotation ends before the next one starts.
 
 ### Storage, listener, and restarts
 
@@ -150,7 +162,7 @@ policy. A client always names the entry it logs in under, since a certificate
 can be registered under two. There is no password login and no long-lived token.
 
 - **`operator-admin`** supplies and removes secrets, registers a certificate,
-  and restores a snapshot.
+  restores a snapshot, and rotates the root key.
 - **`operator-provisioning`** is the same certificate with a read-only policy.
   The two scripts log in under it, for a token that lasts eight hours, well
   above the longest run.
@@ -288,8 +300,10 @@ from stopping the lab:
 What rebuilds the store, all of it in a gitignored directory of the main
 checkout, `config/openbao/`, which a run from a worktree reads there:
 
-- The seal key and every earlier one, each named after its identifier, since the
-  backup of the set keeps every snapshot.
+- The seal key and every earlier one, each named after its identifier: the
+  backup of the set keeps every snapshot, and a snapshot restores without the
+  force option only into an instance that declares, as its current or its
+  previous key, the seal key that the storage was under when it was taken.
 - The operator's key pair.
 - The newest snapshot that passed its [verification](#backup).
 
