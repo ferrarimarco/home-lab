@@ -272,10 +272,12 @@ trials (2026-11-18).
   falls below half of what it was: the signal to save an earlier list while one
   exists.
 
-After a disk loss, the replica holds the library as of its last pull, and the
-list says what the share held: read the two files on hl01. When hl01 is gone
-too, or the files no longer hold the full list, the workloads repository holds
-one manifest per daily snapshot, for the seven days its retention keeps:
+After a disk loss, the replica holds the library as of its last pull (the
+[ZFS replication guide](./zfs-replication.md#serve-a-replica-as-the-live-dataset)
+serves it in place of the lost dataset), and the list says what the share held:
+read the two files on hl01. When hl01 is gone too, or the files no longer hold
+the full list, the workloads repository holds one manifest per daily snapshot,
+for the seven days its retention keeps:
 
 ```shell
 restic_run snapshots

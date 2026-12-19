@@ -21,7 +21,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Google Account Backup**](./google-account-backup.md)                     | A copy on pve2 of what the household's Google accounts hold, fetched with read-only credentials: the scheduled Takeout exports and their pull from Drive, the Drive mirror, the mail backup, and their restic copy.                                                               | **Missing**                   |
 | [**Network Stack**](./network-stack.md)                                     | The lab's DNS and addressing design: Unbound and CoreDNS as a resolver pair on hl02 and pve2 behind a VRRP address, the static address plan, and the staged route that moves the router's LAN domain to a client zone.                                                            | **Partially Implemented**     |
 | [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
-| [**ZFS Dataset Replication**](./zfs-replication.md)                         | A second copy of chosen ZFS datasets on another Proxmox node, pulled by the node that holds it: sanoid snapshots, a syncoid pull that survives the pulling node being off, a read-only replica with a short history, and its rules. The media library is the first dataset.       | **Partially Implemented**     |
+| [**ZFS Dataset Replication**](./zfs-replication.md)                         | A second copy of chosen ZFS datasets on another Proxmox node, pulled by the node that holds it: sanoid snapshots, a syncoid pull that survives the pulling node being off, a read-only replica with a short history, and its rules. The media library is the first dataset.       | **Fully Implemented**         |
 | [**Secrets Management**](./secrets-management.md)                           | OpenBao as the one store of delivered secrets: a NixOS container on pve1 that unseals unattended, certificate logins scoped per host and for provisioning, delivery to Ansible, Terraform, and the NixOS hosts, and the temporary instance and snapshots that rebuild it.         | **Missing**                   |
 
 ## Reference pages
@@ -51,7 +51,7 @@ with no first step waits in the [Ideas](#ideas) subsection until it gets one.
 The items being actively worked toward, in priority order (data-loss and
 reliability risks first, then security exposure, then automation):
 
-- The ZFS replication rollout ([Backup](#backup)).
+- The leftovers of the pull exercise ([Backup](#backup)).
 - The photo library rollout ([Backup](#backup)).
 
 ### Bootstrapping and provisioning
@@ -899,16 +899,16 @@ reliability risks first, then security exposure, then automation):
   of the Backups specification to the copy. The pve2 repositories of the photos
   and of the Google accounts get theirs there too. Depends on: the destination
   item below. Blocks: the bulk deletions of the Google storage item above.
-- **ZFS replication rollout (2026-12-14)**: the rows of the
-  [ZFS Dataset Replication status table](./zfs-replication.md#implementation-status)
-  that are not `Fully Implemented`, as one unit that is tested, applied, and
-  committed: Monitoring with the Operations guide. First, once the replica holds
-  a snapshot newer than them, destroy what an exercise of the pull left: the
-  snapshots `pull-rehearsal-1` and `pull-rehearsal-2` on the replica, the
-  snapshot `pull-rehearsal-2` on pve1, and the two bookmarks of those names on
-  pve1.
+- **Remove the leftovers of the pull exercise (2026-12-19)**: an exercise of the
+  pull left snapshots and bookmarks taken by hand, which sanoid does not prune.
+  Destroy, as the
+  [ZFS replication guide](../guides/operations/zfs-replication.md#remove-snapshots-bookmarks-and-replicas)
+  describes, the snapshots `pull-rehearsal-1` and `pull-rehearsal-2` on the
+  replica, the snapshot `pull-rehearsal-2` on pve1, and the two bookmarks of
+  those names on pve1.
 
-    Waits on: pve2 powered on.
+    Waits on: a pull that brings the replica a snapshot newer than them (the
+    [listing](../guides/operations/zfs-replication.md#read-the-state) shows it).
 
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join

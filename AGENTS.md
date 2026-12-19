@@ -141,9 +141,11 @@ never from the host.
   [monitoring](./websites-src/home-lab-docs/guides/operations/monitoring.md)
   (the backends on raspberrypi2, the silences for planned downtime),
   [network boot](./websites-src/home-lab-docs/guides/operations/network-boot.md)
-  (the rescue toggle on hl02 decides what a host boots), and
+  (the rescue toggle on hl02 decides what a host boots),
   [host power](./websites-src/home-lab-docs/guides/operations/host-power.md)
-  (smart plug measurements, no HDD spin-down on pve2) guides, the
+  (smart plug measurements, no HDD spin-down on pve2), and
+  [ZFS replication](./websites-src/home-lab-docs/guides/operations/zfs-replication.md)
+  (read, repair, and retire a replica) guides, the
   [Proxmox administration notes](./websites-src/home-lab-docs/guides/operations/proxmox.md)
   (`pct exec` into a NixOS container needs the full binary path), and the
   [Ansible development guide](./websites-src/home-lab-docs/guides/development/ansible.md)
