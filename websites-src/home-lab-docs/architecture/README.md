@@ -832,15 +832,15 @@ reliability risks first, then security exposure, then automation):
   own, both of which live in the Google Cloud project, then have the two scripts
   run the backup where they warn. Depends on: the Google Cloud environment item
   ([CI/CD](#cicd-infrastructure-as-code-and-gitops)).
-- **Photo library rollout (2026-11-30)**: the rows of the
+- **Photo library rollout (2026-12-19)**: the rows of the
   [Photo Library status table](./photo-library.md#implementation-status) that
   are not `Fully Implemented`, in the table's order and under its
   [assumptions](./photo-library.md#assumptions-the-rollout-verifies), up to the
   Deletion check row; then the operations guide. Depends on: the Google account
-  backup rollout below, its Archive pull row, for the schedules. Blocks: the
-  phone backup alert ([Monitoring and alerting](#monitoring-and-alerting)),
-  until its Phone backup row; the Google storage item below, until its Deletion
-  check row.
+  backup rollout below, its Archive pull row, from the Google Photos exports row
+  on. Blocks: the phone backup alert
+  ([Monitoring and alerting](#monitoring-and-alerting)), until its Phone backup
+  row; the Google storage item below, until its Deletion check row.
 - **Google account backup rollout (2026-11-30)**: the rows of the
   [Google Account Backup status table](./google-account-backup.md#implementation-status)
   that are not `Fully Implemented`, in the table's order, each
@@ -848,8 +848,8 @@ reliability risks first, then security exposure, then automation):
   verified before the row that rests on it; the operations guide comes last.
   Depends on: the Google Cloud environment item
   ([CI/CD](#cicd-infrastructure-as-code-and-gitops)), for the project that holds
-  the OAuth client. Blocks: the photo library rollout above, until its Archive
-  pull row.
+  the OAuth client. Blocks: the photo library rollout above, from its Google
+  Photos exports row, until its Archive pull row.
 - **Decide the cleanup of pulled Takeout archives (2026-11-30)**: the lab cannot
   delete an archive in Drive, so each owner deletes the pulled ones by hand
   ([transit](./google-account-backup.md#transit-of-the-takeout-archives)). First

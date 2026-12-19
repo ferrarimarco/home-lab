@@ -5,11 +5,11 @@
 | Component / Feature                             | Status                | Details                                                                                                                                                                                                                                                                                                          |
 | :---------------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Staging and records datasets, staging share** | **Fully Implemented** | Both datasets exist on pve2, readable by their owner alone; nas-pve2 binds the staging one and exports it as `photos-import`. Not yet mounted from a client.                                                                                                                                                     |
-| **Probe export**                                | **Missing**           | A small album, exported before the first schedule is set up ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                                                                                                  |
-| **Google Photos exports**                       | **Missing**           | One schedule per account, whose archives arrive through the pull of the [Google Account Backup](./google-account-backup.md); none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID. |
 | **Photo guest (`photos-pve2`)**                 | **Missing**           | No code yet. The hosts run NixOS 26.11, the release the guest needs ([Placement](#placement)).                                                                                                                                                                                                                   |
 | **Database dump**                               | **Missing**           | Immich's own dump job is expected to run with the database role the NixOS module creates: read in the sources on 2026-11-30, not run ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                         |
 | **Library backup job**                          | **Missing**           | Defined in the [Backups specification](./backups.md); the backup role has neither the exclusion nor the dump age metric yet.                                                                                                                                                                                     |
+| **Probe export**                                | **Missing**           | A small album, exported before the first schedule is set up ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                                                                                                  |
+| **Google Photos exports**                       | **Missing**           | One schedule per account, whose archives arrive through the pull of the [Google Account Backup](./google-account-backup.md); none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID. |
 | **Imports and export checks**                   | **Missing**           | The files of the other machine included ([Exports and imports](#exports-and-imports)).                                                                                                                                                                                                                           |
 | **Restore rehearsal**                           | **Missing**           |                                                                                                                                                                                                                                                                                                                  |
 | **Phone backup**                                | **Missing**           |                                                                                                                                                                                                                                                                                                                  |
@@ -233,8 +233,7 @@ one account after the other:
 3. The pull job of that specification copies the parts to the staging dataset,
    in a directory per account, and tests each one as an archive.
 4. Checks 1 and 2 below run on the archives, and the sample of check 4 is
-   compared with them. They need no server, so they can run before the guest
-   exists.
+   compared with them. They need no server.
 5. The archives are imported into that person's Immich account with
    [immich-go](https://github.com/simulot/immich-go), the tool the
    [Immich documentation](https://docs.immich.app/features/command-line-interface)
@@ -661,8 +660,10 @@ optimization can cause without any error on the server. It is an item of the
 
 The design rests on these. The rollout takes the rows of the
 [status table](#implementation-status) in order: a row whose details say what it
-comes with, or which todo item does it, is done with that. Each assumption is
-verified before the row that depends on it:
+comes with, or which todo item does it, is done with that. The rows that need no
+archive from Google come first, so the guest and its backup do not wait for the
+credentials of the [Google Account Backup](./google-account-backup.md). Each
+assumption is verified before the row that depends on it:
 
 - The Immich module of NixOS 26.11 still asks for no secrets file with a local
   database, as the one of 26.05 does ([Placement](#placement)).
