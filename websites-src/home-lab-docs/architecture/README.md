@@ -894,20 +894,13 @@ reliability risks first, then security exposure, then automation):
   item below. Blocks: the bulk deletions of the Google storage item above.
 - **ZFS replication rollout (2026-12-14)**: the rows of the
   [ZFS Dataset Replication status table](./zfs-replication.md#implementation-status)
-  that are not `Fully Implemented`, in the table's order and under its
-  [assumptions](./zfs-replication.md#assumptions-the-rollout-verifies), in two
-  units, each tested, applied, and committed before the next: Pull job with
-  Replica retention, then Monitoring with the Operations guide. With the first
-  pull, reword what the replica makes stale:
-    - the media manifest section of the
-      [backup guide](../guides/operations/backup.md#the-media-manifest);
-    - the `MediaManifestShrunk` rationale of the
-      [Monitoring Alerting spec](./monitoring-alerting.md);
-    - the comment on `configure_media_manifest` in the hl01 inventory;
-    - sections 5.1 and 11.1 of the [NAS spec](./nas-lxc-container.md), on the
-      dataset that no share exports and on the library's single copy.
+  that are not `Fully Implemented`, as one unit that is tested, applied, and
+  committed: Monitoring with the Operations guide. First, once the replica holds
+  a snapshot newer than them, destroy what an exercise of the pull left: the
+  snapshots `pull-rehearsal-1` and `pull-rehearsal-2` on the replica, the
+  snapshot `pull-rehearsal-2` on pve1, and the two bookmarks of those names on
+  pve1.
 
-    Blocks: the `tank-hdd` mirror item ([NAS](#nas)), until its Pull job row.
     Waits on: pve2 powered on.
 
 - Back up the Tailscale node state and automate the Samba passwords on the
@@ -984,9 +977,6 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
        `zpool attach` refuses a smaller device.
     5. Attach it and wait for the resilver; record the mirror in the pool's
        `zfs_pools` entry.
-
-    Depends on: the ZFS replication rollout ([Backup](#backup)), its Pull job
-    row.
 
 - **Tailscale on nas-pve1: declarative device management**: manage the joined
   device via the Tailscale Terraform provider, per the

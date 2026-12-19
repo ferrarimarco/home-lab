@@ -104,7 +104,8 @@ monthly snapshots.
 - **Each pull brings one snapshot,** the newest on the source, in a single
   transfer. syncoid 2.2.0 takes the newest whatever its name, so a snapshot
   taken by hand on the source is replicated too; sanoid prunes only its own, and
-  the operator removes that one on both nodes.
+  the operator removes that one on both nodes, on the source only once a pull
+  has brought a later one ([states](#the-pull)).
 - **On the pulling node** sanoid takes no snapshot of a replica and keeps
   `replica_snapshots_to_keep`. It removes a snapshot only when it is older than
   that many days and more than that many exist, so the count is of pulls, not of
@@ -113,8 +114,9 @@ monthly snapshots.
 - **Bookmarks.** After each pull the replica's newest snapshot has a bookmark of
   the same name on the source. A bookmark holds no data, so the source prunes
   its snapshots however long the pulling node is off, without pinning deleted
-  files and without losing the base. syncoid 2.2.0 never removes a bookmark and
-  the account cannot: they accumulate, one per pull.
+  files and without losing the base. syncoid 2.2.0 takes a bookmark as the base
+  only when the two nodes have no snapshot in common. It never removes a
+  bookmark and the account cannot: they accumulate, one per pull.
 
 ## The replica
 
@@ -227,21 +229,25 @@ the service: the first pull waits for the timer or for the operator.
   resumed a transfer or found nothing to send. When the source has neither, the
   check fails; a replica with no snapshot yet has nothing to check. The run
   fails when syncoid or the check does.
+- **The journal.** Every transfer carries a warning from mbuffer that `HOME` is
+  not set: the unit sets none, so the pipeline has no home directory to read or
+  write.
 
 What each state does (syncoid 2.2.0):
 
-| State                                                                                                         | Outcome                                                                                                                                                                                                                                  |
-| :------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First run                                                                                                     | A full send of the newest snapshot creates the replica, which the run mounts. Before the source's first snapshot, the run fails.                                                                                                         |
-| Daily run                                                                                                     | An incremental send from the replica's newest snapshot.                                                                                                                                                                                  |
-| Pulling node off for longer than the source keeps snapshots                                                   | An incremental send from the bookmark.                                                                                                                                                                                                   |
-| Transfer interrupted                                                                                          | The next run resumes it. If its source snapshot is gone, the run discards the partial receive and sends again.                                                                                                                           |
-| Source unreachable, or its pool not imported                                                                  | The run fails; the replica is untouched.                                                                                                                                                                                                 |
-| A snapshot taken by hand on the replica                                                                       | The pulls go on: the replica's data is unchanged since the base. A run that finds that snapshot as the replica's newest fails at the bookmark check, until a pull brings a newer one. sanoid does not prune it: the operator removes it. |
-| The replica's newest pulled snapshot has no base on the source (its snapshot pruned and its bookmark removed) | The run fails every day until the operator rolls the replica back to a snapshot that has one.                                                                                                                                            |
-| No common snapshot or bookmark, or the source dataset was recreated                                           | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.                                                                                                                                  |
-| Pulling node reinstalled                                                                                      | Its run recreates the account, generates a key, and authorizes it; the imported pool brings the replicas and the account's delegation, and the pull goes on.                                                                             |
-| Source node reinstalled                                                                                       | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.                                                                                                                                          |
+| State                                                                                                                                                                       | Outcome                                                                                                                                                                                                                                    |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First run                                                                                                                                                                   | A full send of the newest snapshot creates the replica, which the run mounts. Before the source's first snapshot, the run fails.                                                                                                           |
+| Daily run                                                                                                                                                                   | An incremental send from the replica's newest snapshot.                                                                                                                                                                                    |
+| Pulling node off for longer than the source keeps snapshots                                                                                                                 | An incremental send from the bookmark.                                                                                                                                                                                                     |
+| The source lost the replica's newest snapshot and keeps an older one that the replica also has (a snapshot destroyed by hand on the source: sanoid prunes the oldest first) | syncoid sends from the older snapshot, and the receive refuses a base that is not the replica's newest. The run fails, and the operator sends from the bookmark by hand, as the account, or rolls the replica back to the common snapshot. |
+| Transfer interrupted                                                                                                                                                        | The next run resumes it. If its source snapshot is gone, the run discards the partial receive and sends again. A run that the operator stops leaves the unit failed, as a stopped oneshot is, until the next one succeeds.                 |
+| Source unreachable, or its pool not imported                                                                                                                                | The run fails; the replica is untouched.                                                                                                                                                                                                   |
+| A snapshot taken by hand on the replica                                                                                                                                     | The pulls go on: the replica's data is unchanged since the base. A run that finds that snapshot as the replica's newest fails at the bookmark check, until a pull brings a newer one. sanoid does not prune it: the operator removes it.   |
+| The replica's newest pulled snapshot has no base on the source (its snapshot pruned and its bookmark removed)                                                               | The run fails every day until the operator rolls the replica back to a snapshot that has one.                                                                                                                                              |
+| No common snapshot or bookmark, or the source dataset was recreated                                                                                                         | The run fails and keeps the replica, which may be the only copy. Re-seeding is the operator's decision.                                                                                                                                    |
+| Pulling node reinstalled                                                                                                                                                    | Its run recreates the account, generates a key, and authorizes it; the imported pool brings the replicas and the account's delegation, and the pull goes on.                                                                               |
+| Source node reinstalled                                                                                                                                                     | Its host key changes: the pull fails on the key until the pulling node's run reads the new one.                                                                                                                                            |
 
 ## Monitoring
 
@@ -323,12 +329,7 @@ content rule reports after 30 days.
   count of pulls, whose span follows how often the pulling node is powered on.
 - **No quota on the container.** The library used between 292 and 724 GB over 60
   days (December 2026), against 3.86 TB free on the pool.
-
-## Assumptions the rollout verifies
-
-The design rests on these. The rollout takes the rows of the
-[status table](#implementation-status) in order, the first pull with the Pull
-job row, and verifies each assumption before the row that depends on it:
-
-- pve2 runs an OpenZFS release, and `tank-hdd` has the pool features, that
-  receive what pve1 sends, resumable streams included.
+- **`tank-hdd` keeps its pool features.** It lacks three that `rpool-usb-2` has
+  (`block_cloning_endian`, `dynamic_gang_header`, `physical_rewrite`), and
+  receives what pve1 sends without them, a resumed transfer included: both nodes
+  run OpenZFS 2.4.4.

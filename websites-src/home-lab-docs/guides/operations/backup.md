@@ -239,10 +239,11 @@ The exporter lists the repository every 12 hours; restart its service
 
 ## The media manifest
 
-The media library is replaceable and has no backup; what the backup holds is the
-list of its files. On hl01 the `media-manifest` service of the node role lists
-every file under the media directory of the share (`/media/data0/media`,
-downloads included) into
+The media library is replaceable and has no backup: its second copy is the
+[replica on pve2](../../architecture/zfs-replication.md#what-a-replica-covers),
+and what the backup holds is the list of its files. On hl01 the `media-manifest`
+service of the node role lists every file under the media directory of the share
+(`/media/data0/media`, downloads included) into
 `/var/lib/ferrarimarco-home-lab/media-manifest/media-manifest.tsv`: the path
 relative to that directory, the size in bytes, and the modification time in UTC,
 tab-separated and sorted by path. The service has no timer of its own: the
@@ -271,9 +272,10 @@ trials (2026-11-18).
   falls below half of what it was: the signal to save an earlier list while one
   exists.
 
-After a disk loss, read the two files on hl01. When hl01 is gone too, or the
-files no longer hold the full list, the workloads repository holds one manifest
-per daily snapshot, for the seven days its retention keeps:
+After a disk loss, the replica holds the library as of its last pull, and the
+list says what the share held: read the two files on hl01. When hl01 is gone
+too, or the files no longer hold the full list, the workloads repository holds
+one manifest per daily snapshot, for the seven days its retention keeps:
 
 ```shell
 restic_run snapshots

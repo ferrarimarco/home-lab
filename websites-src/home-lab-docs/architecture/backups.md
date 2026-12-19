@@ -51,8 +51,8 @@ password from the vault. Not backed up, by decision:
   [backup operations guide](../guides/operations/backup.md#the-media-manifest)
   describes it). Exports of the titles through the arr and Jellyfin APIs were
   considered beside it and left out: those applications' databases are in the
-  backup set already, and the library was rebuilt from them in October 2026. A
-  second copy of the library is designed in the
+  backup set already, and the library was rebuilt from them in October 2026. The
+  second copy of the library is the replica of the
   [ZFS Dataset Replication](./zfs-replication.md) specification.
 
 The NAS containers' service state (the Samba databases, the Syncthing device key

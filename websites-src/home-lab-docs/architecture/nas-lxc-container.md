@@ -302,9 +302,10 @@ three coupled declarations, so all of them are required:
 > without its bind mount exports an empty path, a bind mount without its dataset
 > fails to start the container (Proxmox does not create bind-mount sources), and
 > a dataset without its share holds data that is never served. Add and remove
-> them together. A dataset that must stay out of every share is the one
-> exception, and its inventory entry says so: the records dataset of the
-> [Photo Library](./photo-library.md#storage) on `pve2` is the only one.
+> them together. A dataset that must stay out of every share is the exception,
+> and its inventory entry says so. `pve2` has the two: the records dataset of
+> the [Photo Library](./photo-library.md#storage) and the replica container of
+> the [ZFS Dataset Replication](./zfs-replication.md#the-replica).
 
 ## 6. Infrastructure Provisioning (Terraform)
 
@@ -787,10 +788,10 @@ this lives in the Ansible layer that already manages the Proxmox nodes:
   disks into one failure domain, aggravated by the USB transport. The library
   was rebuilt on `rpool-usb-2` from the arr databases by 2026-10-11 (what was
   not wanted back stayed out), and the empty `rpool-usb-1/media` dataset was
-  destroyed and undeclared the same day. The library remains a single copy on an
-  aging drive (the ST2000DM001 has a poor reliability record); the
-  [ZFS Dataset Replication](./zfs-replication.md) specification designs its
-  second copy.
+  destroyed and undeclared the same day. The library is on an aging drive (the
+  ST2000DM001 has a poor reliability record), and its second copy is the replica
+  on `pve2` of the [ZFS Dataset Replication](./zfs-replication.md)
+  specification.
 - **`tank-hdd` gets the first mirror** (decided 2026-11-29). The disk of the
   machine that holds the files outside Google Photos, a 4 TB WD40EFRX (stated on
   2026-11-29, not read from the disk), joins `tank-hdd` on `pve2` as the second
