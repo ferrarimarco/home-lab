@@ -19,6 +19,8 @@ ERR_CONTAINER_ALREADY_RUNNING=8
 ERR_ANSIBLE_TEST_INSTANCES_OF_ANOTHER_CHECKOUT=9
 # shellcheck disable=SC2034
 ERR_SECRETS_BACKUP_FAILED=10
+# shellcheck disable=SC2034
+ERR_OPENBAO_RECOVERY_MATERIAL=11
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -37,6 +39,13 @@ NIX_CONFIG_DIR_PATH="${REPOSITORY_ROOT_PATH}/config/nix"
 SECRETS_BACKUP_CONFIG_DIRECTORY_PATH="${REPOSITORY_ROOT_PATH}/config/secrets-backup"
 # One destination per line: a name, then the restic repository
 SECRETS_BACKUP_DESTINATIONS_FILE_PATH="${SECRETS_BACKUP_CONFIG_DIRECTORY_PATH}/destinations"
+
+# What rebuilds the secrets store, ignored by Git as the secret files are, and
+# written by scripts/run-openbao.sh
+# shellcheck disable=SC2034
+OPENBAO_RECOVERY_DIRECTORY_PATH="${REPOSITORY_ROOT_PATH}/config/openbao"
+# shellcheck disable=SC2034
+OPENBAO_OPERATOR_KEY_FILE_PATH="${OPENBAO_RECOVERY_DIRECTORY_PATH}/operator-key.pem"
 
 SUPER_LINTER_FIX_MODE_ENV_FILE_PATH="${REPOSITORY_ROOT_PATH}/config/lint/super-linter-fix-mode.env"
 

@@ -34,6 +34,9 @@ vault.y*ml*
 # Secrets backup configuration
 config/secrets-backup/
 
+# Recovery material of the secrets store
+config/openbao/
+
 # Developer credentials
 .github-personal-access-token
 

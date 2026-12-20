@@ -247,11 +247,12 @@ next to the repository on the share, never the root disk.
 
 The checkout holds files that Git ignores by policy and that nothing else holds:
 the Ansible vault files and their password file, the Terraform secret variable
-files and local state, and the device secrets. The operator's SSH key pairs sit
-outside the checkout and belong to the same set. The backups above cannot
-protect it: they do not reach the workstation, and the vault holds their
-repository passwords, so restoring the lab starts from this set. No copy of it
-may therefore depend on the lab alone.
+files and local state, the device secrets, and the
+[recovery material](./secrets-management.md#recovery-material) of the secrets
+store. The operator's SSH key pairs sit outside the checkout and belong to the
+same set. The backups above cannot protect it: they do not reach the
+workstation, and the vault holds their repository passwords, so restoring the
+lab starts from this set. No copy of it may therefore depend on the lab alone.
 
 `scripts/backup-secrets.sh` backs the set up from the main checkout, encrypted
 on the workstation by restic, so a destination only ever holds ciphertext. The

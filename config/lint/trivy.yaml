@@ -11,6 +11,11 @@ scan:
   skip-dirs:
     # Worktrees of the agent sessions, untracked by design
     - "**/.claude/worktrees"
+    # Recovery material of the secrets store: private keys that
+    # scripts/run-openbao.sh writes and Git ignores, so they never reach a
+    # commit or a CI checkout. The scan reads the working tree, ignored files
+    # included, and its secret scanner reports a private key there.
+    - "**/config/openbao"
     - "**/super-linter-output"
     - "**/test/linters/arm"
     - "**/test/linters/checkov"

@@ -2,18 +2,18 @@
 
 ## Implementation Status
 
-| Component / Feature    | Status      | Details                                                                                                                                                    |
-| :--------------------- | :---------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recovery material**  | **Missing** | The seal key and the operator's key pair in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)).              |
-| **Temporary instance** | **Missing** | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage ([temporary instance](#the-temporary-instance)). |
-| **Server container**   | **Missing** | The `secrets-pve1` container, its `openbao-server` role, its node directories, and the seal key delivery ([the server](#the-server)).                      |
-| **Access model**       | **Missing** | The mount, the policies, the logins, and the secrets declared in Nix and applied by a unit on the server ([access model](#access-model)).                  |
-| **Backup**             | **Missing** | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                             |
-| **Monitoring**         | **Missing** | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                     |
-| **Ansible reads**      | **Missing** | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                  |
-| **Terraform reads**    | **Missing** | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                               |
-| **NixOS delivery**     | **Missing** | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                               |
-| **Operations guide**   | **Missing** | Supply and rotate a secret, enroll a host, rotate the seal key, restore a snapshot, rebuild the server, recover from a lockout, work through an outage.    |
+| Component / Feature    | Status                | Details                                                                                                                                                                        |
+| :--------------------- | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recovery material**  | **Fully Implemented** | The seal key and the operator's key in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)). Not yet generated on the workstation. |
+| **Temporary instance** | **Missing**           | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage ([temporary instance](#the-temporary-instance)).                     |
+| **Server container**   | **Missing**           | The `secrets-pve1` container, its `openbao-server` role, its node directories, and the seal key delivery ([the server](#the-server)).                                          |
+| **Access model**       | **Missing**           | The mount, the policies, the logins, and the secrets declared in Nix and applied by a unit on the server ([access model](#access-model)).                                      |
+| **Backup**             | **Missing**           | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                                                 |
+| **Monitoring**         | **Missing**           | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                                         |
+| **Ansible reads**      | **Missing**           | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                                      |
+| **Terraform reads**    | **Missing**           | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                                                   |
+| **NixOS delivery**     | **Missing**           | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                                                   |
+| **Operations guide**   | **Missing**           | Supply and rotate a secret, enroll a host, rotate the seal key, restore a snapshot, rebuild the server, recover from a lockout, work through an outage.                        |
 
 ## Goal
 
@@ -85,9 +85,9 @@ the [recovery material](#recovery-material), and Ansible writes it to the `seal`
 directory. It is the one secret that Ansible takes from a file of the
 workstation, since nothing in the server's own start may depend on the server.
 
-The server therefore starts unattended. A key carries an identifier, and the
-storage holds its root key encrypted with one seal key. A rotation takes three
-steps:
+The server therefore starts unattended. A key carries an identifier, made of the
+date it was generated on and a serial, and the storage holds its root key
+encrypted with one seal key. A rotation takes three steps:
 
 1. The new key becomes the current one and the old one the previous one, and the
    server restarts.
@@ -114,7 +114,8 @@ brings it.
 ### Certificates
 
 Every certificate of the design is self-signed, with an ECDSA P-256 key, valid
-ten years, and generated by a unit of its host when it is missing.
+ten years, and generated when it is missing: by a unit of its host, or by
+`scripts/run-openbao.sh` on the workstation.
 
 | Certificate    | Generated on                   | Names and usage                                              | Public part                                            |
 | :------------- | :----------------------------- | :----------------------------------------------------------- | :----------------------------------------------------- |
@@ -297,22 +298,25 @@ from stopping the lab:
 
 ## Recovery material
 
-What rebuilds the store, all of it in a gitignored directory of the main
-checkout, `config/openbao/`, which a run from a worktree reads there:
+What rebuilds the store, in a gitignored directory of the main checkout,
+`config/openbao/`, which a run from a worktree reads there:
 
 - The seal key and every earlier one, each named after its identifier: the
   backup of the set keeps every snapshot, and a snapshot restores without the
   force option only into an instance that declares, as its current or its
   previous key, the seal key that the storage was under when it was taken.
-- The operator's key pair.
+- The operator's key. Its certificate is the committed one.
 - The newest snapshot that passed its [verification](#backup).
 
-The directory joins the set that `scripts/backup-secrets.sh` copies outside the
-lab, where it replaces the vault files and the secret variable files as the
-migration empties them. That set is protected by a password that no host of the
-lab holds, which is why the seal key may sit beside a snapshot there and not in
-the node's backup. The script's check of a complete checkout moves from the
-vault password file to the operator's key.
+The `recovery-material` mode of `scripts/run-openbao.sh` generates the first
+seal key and the operator's key pair where none of the three files exists, and
+generates no part beside one that exists. The directory joins the set that
+`scripts/backup-secrets.sh` copies outside the lab, where it replaces the vault
+files and the secret variable files as the migration empties them. That set is
+protected by a password that no host of the lab holds, which is why the seal key
+may sit beside a snapshot there and not in the node's backup.
+`scripts/backup-secrets.sh` refuses a checkout without the operator's key, such
+as a fresh clone, where a snapshot would lack the set.
 
 ## The temporary instance
 

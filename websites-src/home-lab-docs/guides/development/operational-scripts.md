@@ -151,7 +151,7 @@ fails when `config/lint/super-linter-fix-mode.env` enables a fixer that appears
 in neither list, forcing a deliberate decision for every new fixer: implement it
 in `scripts/format.sh`, or explicitly delegate it.
 
-Four details of a lint run are easy to miss. Prettier leaves YAML comments as
+Five details of a lint run are easy to miss. Prettier leaves YAML comments as
 written and no linter checks their width, so wrap them by hand at the 80 columns
 the prose uses. A deleted file may still be named in
 `config/lint/.trivyignore.yaml` and `config/lint/.checkov.baseline`: remove its
@@ -159,7 +159,11 @@ entries with it. A lint run can unstage staged changes, so stage files after
 linting, right before committing. A new file is linted only once committed, so
 commit, lint, and amend before pushing; the commit message mode above validates
 only the last commit's message, while the `Lint` CI workflow validates every
-pushed commit.
+pushed commit. Trivy and Checkov are the exception: they scan the working tree,
+the files that Git ignores included, so a new kind of secret file in the
+checkout fails the local run until `config/lint/trivy.yaml` skips its path, and
+`config/lint/.checkov.yaml` skips the output of the lint run itself, which
+quotes what the scanners reported.
 
 `scripts/run-pre-commit.sh` runs the configured
 [pre-commit](https://pre-commit.com/) hooks
@@ -254,6 +258,16 @@ different command inside that environment instead.
   checks that the warning fires for a changed set, stays silent where the backup
   is not configured, and leaves the exit status alone. No case covers a missing
   restic. It needs `restic` and `jq` from the `operations` Nix shell; the
+  `Test shell scripts` CI workflow runs it in that shell.
+- `test/scripts/run-openbao-test.sh`: runs a copy of `scripts/run-openbao.sh`
+  inside a fixture checkout: the first run generates the material with the
+  declared certificate (P-256, client authentication alone, ten years), a second
+  run replaces nothing, and the guards fire: a Git worktree, a part that is
+  missing beside the others (a clone that holds the certificate alone included),
+  a key of another certificate, a file that is not a key or not a certificate, a
+  seal key that is truncated, a link, a directory, or misnamed. A run with the
+  recovery material as the whole set checks the exit warning. No case covers a
+  missing `openssl`. It needs `openssl` from the `operations` Nix shell; the
   `Test shell scripts` CI workflow runs it in that shell.
 
 ## Provisioning and configuration
@@ -568,15 +582,18 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   backs up the secret files of the checkout, all of which Git ignores (the
   Ansible vault password file and vault files, the Terraform secret variable
   files and local state, the ESPHome and zigbee2mqtt secrets, the bootstrap
-  private key), to one restic repository per destination. The developer token is
-  left out: it is reissued, not restored. Nothing else holds these files, and
-  the vault holds the passwords of the
+  private key, the recovery material of the secrets store under
+  `config/openbao/`), to one restic repository per destination. The developer
+  token is left out: it is reissued, not restored. Nothing else holds these
+  files, and the vault holds the passwords of the
   [lab's own backups](../../architecture/backups.md), so no copy of this set may
   depend on the lab alone. The script needs `restic` from the `operations` Nix
   shell (and `rclone` for a repository behind an rclone remote). It runs from
   the main checkout only and refuses a Git worktree, which holds at most the
-  links to the vault files that a playbook run needs. Its configuration is in
-  `config/secrets-backup/`, which Git ignores as it does the secret files:
+  links to the vault files that a playbook run needs, and a checkout without the
+  operator's key of the secrets store, such as a fresh clone, where a snapshot
+  would lack the set. Its configuration is in `config/secrets-backup/`, which
+  Git ignores as it does the secret files:
     - `destinations`: one destination per line, a name (lowercase letters,
       digits, hyphens) followed by the restic repository.
     - `password`: the password of the repositories, readable by its owner only.
@@ -621,6 +638,22 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
       `backup` writes and verifies a snapshot there.
 
     The script itself never forgets or prunes a snapshot: the set is small.
+
+- `scripts/run-openbao.sh recovery-material`: generates what rebuilds the
+  secrets store
+  ([Secrets Management](../../architecture/secrets-management.md#recovery-material))
+  where none of it exists: the first seal key, as
+  `config/openbao/seal-keys/<date>-<serial>.key`, named after its identifier,
+  and the operator's key pair, the key as `config/openbao/operator-key.pem` and
+  the certificate as `config/nix/certificates/operator.pem`, to commit. Git
+  ignores `config/openbao/`, which `scripts/backup-secrets.sh` backs up. Where a
+  part exists, the run generates nothing and fails on a part that is missing: a
+  new seal key opens no storage, and a new key pair cannot log in where the
+  certificate is registered. Every run then checks what exists, closes the modes
+  of the directory and its keys to their owner, and fails on a seal key that is
+  not a whole one and on a key that is not the certificate's. It needs `openssl`
+  from the `operations` Nix shell, runs from the main checkout only, and warns
+  on exit about a set without a backup, as `scripts/run-terraform.sh` does.
 
 ## Documentation site
 

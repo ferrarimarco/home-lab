@@ -24,8 +24,9 @@ export RESTIC_PASSWORD_FILE="${SECRETS_BACKUP_CONFIG_DIRECTORY_PATH}/password"
 # no repository access
 SECRETS_BACKUP_STATE_DIRECTORY_PATH="${XDG_STATE_HOME:-"${HOME}/.local/state"}/home-lab-secrets-backup"
 
-# A checkout that lacks this file, such as a fresh clone, has no set to back up
-SECRETS_BACKUP_SENTINEL_FILE_PATH="${REPOSITORY_ROOT_PATH}/config/ansible/home_lab_vault_password_file"
+# A checkout that lacks this file, such as a fresh clone, does not hold the
+# whole set
+SECRETS_BACKUP_SENTINEL_FILE_PATH="${OPENBAO_OPERATOR_KEY_FILE_PATH}"
 
 declare -a SECRET_FILE_PATHS=()
 declare -a DESTINATION_NAMES=()
@@ -49,26 +50,31 @@ load_secret_file_paths() {
   # to the vault files that a playbook run needs: a snapshot taken there would
   # lack the rest of the set
   if [ ! -d "${REPOSITORY_ROOT_PATH}/.git" ] || [ ! -f "${SECRETS_BACKUP_SENTINEL_FILE_PATH}" ]; then
-    echo "Run from the main checkout, with its secret files in place: ${REPOSITORY_ROOT_PATH} is a Git worktree, or ${SECRETS_BACKUP_SENTINEL_FILE_PATH} does not exist."
+    echo "Run from the main checkout, with its secret files in place: ${REPOSITORY_ROOT_PATH} is a Git worktree, or ${SECRETS_BACKUP_SENTINEL_FILE_PATH} does not exist (scripts/run-openbao.sh recovery-material generates it, once)."
     exit "${ERR_SECRETS_BACKUP_FAILED}"
   fi
 
   local found_paths
   # The names are the ones .gitignore lists as secrets, except the developer
   # token, which is reissued instead of restored. .terraform directories hold a
-  # pointer to the state, not the state.
-  found_paths="$(find "${REPOSITORY_ROOT_PATH}/config" \
-    -name ".terraform" -prune -o \
-    \( -type f -o -type l \) \( \
-    -name "home_lab_vault_password_file" \
-    -o -name "vault.y*ml" \
-    -o -name "secrets.y*ml" \
-    -o -name "secret.yaml" \
-    -o -name "*-secrets.tfvars" \
-    -o -name "*-secrets.tfvars.json" \
-    -o -name "terraform.tfstate*" \
-    -o -name "home-lab-bootstrap-ssh" \
-    \) -print | LC_ALL=C sort)"
+  # pointer to the state, not the state. The recovery material of the secrets
+  # store joins the set whatever its files are named: it holds the file checked
+  # above, so the list is never empty.
+  found_paths="$({
+    find "${REPOSITORY_ROOT_PATH}/config" \
+      -name ".terraform" -prune -o \
+      \( -type f -o -type l \) \( \
+      -name "home_lab_vault_password_file" \
+      -o -name "vault.y*ml" \
+      -o -name "secrets.y*ml" \
+      -o -name "secret.yaml" \
+      -o -name "*-secrets.tfvars" \
+      -o -name "*-secrets.tfvars.json" \
+      -o -name "terraform.tfstate*" \
+      -o -name "home-lab-bootstrap-ssh" \
+      \) -print
+    find "${OPENBAO_RECOVERY_DIRECTORY_PATH}" \( -type f -o -type l \) -print
+  } | LC_ALL=C sort --unique)"
   readarray -t SECRET_FILE_PATHS <<<"${found_paths}"
   SECRET_FILE_PATHS+=("${SECRETS_BACKUP_DESTINATIONS_FILE_PATH}")
 

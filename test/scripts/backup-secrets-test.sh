@@ -23,6 +23,8 @@ CHECKOUT_PATH="${TEST_DIRECTORY_PATH}/checkout"
 SCRIPT_TO_TEST_PATH="${CHECKOUT_PATH}/scripts/backup-secrets.sh"
 VAULT_PASSWORD_FILE_PATH="${CHECKOUT_PATH}/config/ansible/home_lab_vault_password_file"
 VAULT_FILE_PATH="${CHECKOUT_PATH}/config/ansible/inventory/host_vars/host1/vault.yaml"
+OPERATOR_KEY_FILE_PATH="${CHECKOUT_PATH}/config/openbao/operator-key.pem"
+SEAL_KEY_FILE_PATH="${CHECKOUT_PATH}/config/openbao/seal-keys/20260101-1.key"
 EXTRA_FILE_PATH="${TEST_DIRECTORY_PATH}/extra/id_test"
 OUTPUT_FILE_PATH="${TEST_DIRECTORY_PATH}/output"
 FIRST_REPOSITORY_PATH="${TEST_DIRECTORY_PATH}/repository-first"
@@ -41,6 +43,7 @@ mkdir --parents \
   "${CHECKOUT_PATH}/.git" \
   "${CHECKOUT_PATH}/scripts" \
   "$(dirname "${VAULT_FILE_PATH}")" \
+  "$(dirname "${SEAL_KEY_FILE_PATH}")" \
   "${CHECKOUT_PATH}/config/terraform/environments/backend/local/000-test/.terraform" \
   "$(dirname "${EXTRA_FILE_PATH}")" \
   "${CONFIG_DIRECTORY_PATH}" \
@@ -49,6 +52,8 @@ cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/common.sh" "${REPOSITORY_SCRIPTS_DIRECT
 
 echo "vault password" >"${VAULT_PASSWORD_FILE_PATH}"
 echo "vault file" >"${VAULT_FILE_PATH}"
+echo "operator key" >"${OPERATOR_KEY_FILE_PATH}"
+echo "seal key" >"${SEAL_KEY_FILE_PATH}"
 echo "secret variables" >"${CHECKOUT_PATH}/config/terraform/environments/test-secrets.tfvars"
 echo "state" >"${CHECKOUT_PATH}/config/terraform/environments/backend/local/000-test/terraform.tfstate"
 echo "extra file" >"${EXTRA_FILE_PATH}"
@@ -182,6 +187,8 @@ SNAPSHOT_FILES="$(jq --raw-output 'select(.type == "file") | .path' <<<"${SNAPSH
 EXPECTED_SNAPSHOT_FILES="$(printf '%s\n' \
   "${VAULT_PASSWORD_FILE_PATH}" \
   "${VAULT_FILE_PATH}" \
+  "${OPERATOR_KEY_FILE_PATH}" \
+  "${SEAL_KEY_FILE_PATH}" \
   "${CHECKOUT_PATH}/config/terraform/environments/test-secrets.tfvars" \
   "${CHECKOUT_PATH}/config/terraform/environments/backend/local/000-test/terraform.tfstate" \
   "${DESTINATIONS_FILE_PATH}" \
@@ -252,7 +259,7 @@ expect_status 0 verify
 echo "Case: verify reports a snapshot that holds a file the working copy lost"
 rm "${NEW_VAULT_FILE_PATH}"
 expect_status "${ERR_SECRETS_BACKUP_FAILED}" verify
-expect_output "first: the latest snapshot holds 8 files, the working copy 7"
+expect_output "first: the latest snapshot holds 10 files, the working copy 9"
 
 echo "Case: a destination out of reach fails the run, and the other one is backed up"
 mv "${SECOND_REPOSITORY_PATH}" "${SECOND_REPOSITORY_PATH}-away"
@@ -286,6 +293,13 @@ second ${SECOND_REPOSITORY_PATH}
 EOF
 expect_status 0
 expect_output "first: backing up"
+expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
+
+echo "Case: a link in the recovery material of the secrets store fails the run before any backup"
+ln --symbolic "${SEAL_KEY_FILE_PATH}" "${CHECKOUT_PATH}/config/openbao/link"
+expect_status "${ERR_SECRETS_BACKUP_FAILED}"
+expect_output "Not a regular file: ${CHECKOUT_PATH}/config/openbao/link"
+rm "${CHECKOUT_PATH}/config/openbao/link"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
 
 echo "Case: an extra path that is missing, a link, relative, or repeated fails the run before any backup"
@@ -333,14 +347,14 @@ printf 'damage' | dd of="${PACK_FILE_PATH}" bs=1 seek=16 conv=notrunc status=non
 expect_status "${ERR_SECRETS_BACKUP_FAILED}" verify
 expect_output "Failed destinations: second"
 
-echo "Case: a Git worktree and a checkout without the vault password file are refused"
+echo "Case: a Git worktree and a checkout without the operator's key of the secrets store are refused"
 rmdir "${CHECKOUT_PATH}/.git"
 echo "gitdir: elsewhere" >"${CHECKOUT_PATH}/.git"
 expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "Run from the main checkout"
 rm "${CHECKOUT_PATH}/.git"
 mkdir "${CHECKOUT_PATH}/.git"
-rm "${VAULT_PASSWORD_FILE_PATH}"
+rm "${OPERATOR_KEY_FILE_PATH}"
 expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "Run from the main checkout"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1

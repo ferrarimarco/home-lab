@@ -5,3 +5,11 @@ baseline: config/lint/.checkov.baseline
 
 # Report skipped baseline checks in the output
 output-baseline-as-skipped: true
+
+# The output of a lint run quotes what its scanners reported, the header of a
+# private key included, and the scan reads the working tree: without these
+# entries a run fails on the report of the one before it. Each entry is a
+# regular expression.
+skip-path:
+  - super-linter-output
+  - super-linter\.log
