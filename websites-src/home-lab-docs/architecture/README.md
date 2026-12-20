@@ -204,13 +204,21 @@ reliability risks first, then security exposure, then automation):
       server is unreachable, at its start and later, and a unit starts from them
       with the server stopped.
 - **A Let's Encrypt certificate for the listener of the secrets store
-  (2026-12-14)**: the listener's certificate is self-signed, so it is committed
-  for the clients to verify, and committed again when its key is lost
-  ([Secrets Management](./secrets-management.md#certificates)). First step:
-  decide how the store's host gets the DNS provider's token for the DNS
-  challenge without reading it from the store, and whether the certificate names
-  the host or a wildcard, since the names of issued certificates are public.
-  Depends on: the secrets management rollout above, its Server container row.
+  (2026-12-20)**: the listener's certificate is self-signed, so it is committed
+  for the clients to verify, and committed again when its key is lost; the
+  [Secrets Management](./secrets-management.md#certificates) spec says why the
+  certificates are committed. First step: decide how the store's host gets the
+  DNS provider's token for the DNS challenge without reading it from the store,
+  and whether the certificate names the host or a wildcard, since the names of
+  issued certificates are public. Depends on: the secrets management rollout
+  above, its Server container row.
+    - The client: the listener's own ACME client documents the HTTP and TLS-ALPN
+      challenges alone (OpenBao 2.7.3), which a server that the internet does
+      not reach cannot answer, so a client of its own writes the certificate
+      file.
+    - The login certificates: with the listener's out of the repository, decide
+      whether the operator's and the hosts' stay committed, against the
+      alternatives of that section.
 - **Seal key rotation without a root key rotation (2026-12-19)**: the rotation
   of the [Secrets Management](./secrets-management.md#seal) spec needs a root
   key rotation because of an

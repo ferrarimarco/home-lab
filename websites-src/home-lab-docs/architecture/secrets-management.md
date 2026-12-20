@@ -128,6 +128,22 @@ The committed certificates are in `config/nix/certificates/`, which the flake,
 the two run scripts, and the probe's configuration read. The listener's
 certificate is committed again only if the `keys` directory is lost.
 
+The public parts are committed because the repository is the one channel that
+reaches every consumer: comin carries it to the NixOS hosts, and the
+[declaration](#declaration) registers the logins from it. OpenBao sets no place
+for them: a login certificate is registered through the API, and a client
+verifies the server against a local file. A committed certificate shows a public
+key, its names, and its dates. The alternatives each move the delivery
+elsewhere:
+
+- **Logins registered by hand through the API** leave the declaration, so who
+  logs in is no longer reviewed with the configuration.
+- **A private authority** leaves one certificate to commit, and adds a key to
+  protect and a signed certificate to deliver to each host.
+- **A publicly trusted certificate for the listener** takes that one out of the
+  repository, and publishes its names; it is a [Security](./README.md#security)
+  todo item.
+
 ### First start
 
 The server initializes itself at its first start, through OpenBao's declarative
