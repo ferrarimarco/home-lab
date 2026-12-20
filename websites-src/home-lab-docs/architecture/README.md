@@ -51,7 +51,6 @@ with no first step waits in the [Ideas](#ideas) subsection until it gets one.
 The items being actively worked toward, in priority order (data-loss and
 reliability risks first, then security exposure, then automation):
 
-- The leftovers of the pull exercise ([Backup](#backup)).
 - The photo library rollout ([Backup](#backup)).
 
 ### Bootstrapping and provisioning
@@ -899,16 +898,6 @@ reliability risks first, then security exposure, then automation):
   of the Backups specification to the copy. The pve2 repositories of the photos
   and of the Google accounts get theirs there too. Depends on: the destination
   item below. Blocks: the bulk deletions of the Google storage item above.
-- **Remove the leftovers of the pull exercise (2026-12-19)**: an exercise of the
-  pull left snapshots and bookmarks taken by hand, which sanoid does not prune.
-  Destroy, as the
-  [ZFS replication guide](../guides/operations/zfs-replication.md#remove-snapshots-bookmarks-and-replicas)
-  describes, the snapshots `pull-rehearsal-1` and `pull-rehearsal-2` on the
-  replica, the snapshot `pull-rehearsal-2` on pve1, and the two bookmarks of
-  those names on pve1.
-
-    Waits on: a pull that brings the replica a snapshot newer than them (the
-    [listing](../guides/operations/zfs-replication.md#read-the-state) shows it).
 
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
