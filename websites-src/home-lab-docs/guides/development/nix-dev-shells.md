@@ -12,8 +12,8 @@ The flake defines two shells:
 | `operations` | `config/nix/shells/shell-operations.nix` | Provision, deploy, and operate the environment. |
 
 The flake also registers both shells as flake checks (`shell-devShell` and
-`shell-opsShell`), so `nix flake check` fails when a shell no longer builds. The
-CI workflow does not build these checks.
+`shell-opsShell`), so `nix flake check` fails when a shell no longer builds, and
+the Nix workflow builds both.
 
 ## Use a shell
 
