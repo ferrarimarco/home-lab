@@ -24,10 +24,21 @@ boot_bare_metal_bmc:
   address: "pve2-bmc.{{ edge_environment_root_fqdn }}"
   user: "{{ vault_bmc_operator_user }}"
   password: "{{ vault_bmc_operator_password }}"
-# Persistent Samba state for the nas-pve2 LXC container (bind-mounted onto
-# /var/lib/samba); must exist before the container first starts.
+# Persistent service state for the LXC containers, bind-mounted into them;
+# each directory must exist before its container first starts.
 directories_to_create:
+  # Samba state of nas-pve2 (onto /var/lib/samba)
   - path: /var/lib/samba-state/nas-pve2
+  # Postgres state of photos-pve2 (onto /var/lib/postgresql), owned by the
+  # guest's postgres user and group (71) as this node sees them through the
+  # unprivileged container's ID map, with the mode the guest's unit sets. The
+  # parent has an entry of its own: the module gives a parent that it creates
+  # the owner and the mode of the entry.
+  - path: /var/lib/postgresql-state
+  - path: /var/lib/postgresql-state/photos-pve2
+    owner: "100071"
+    group: "100071"
+    mode: "0750"
 network_interfaces:
   # The BMC, reserved on the gateway under its own name so that remote power
   # control finds it while the host is off.
@@ -57,6 +68,16 @@ zfs_datasets:
     mount_point: /tank-hdd/backups
     owner: "1000"
     group: "100"
+  # The photo library, bind-mounted into photos-pve2 as Immich's media
+  # location and into no share. Owned by the guest's immich user and group
+  # (800) as this node sees them through the unprivileged container's ID map.
+  # The mode is the one the guest sets on it, through its tmpfiles rule and at
+  # each start of the server.
+  - name: tank-hdd/photos
+    mount_point: /tank-hdd/photos
+    owner: "100800"
+    group: "100800"
+    mode: "0700"
   # Staging for the photo library imports, exported as the photos-import share.
   # The archives hold every photo, so the owner alone reads the dataset.
   - name: tank-hdd/photos-import

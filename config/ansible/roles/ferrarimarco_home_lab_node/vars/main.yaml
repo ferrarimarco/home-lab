@@ -488,6 +488,7 @@ zigbee2mqtt_templates_to_render:
 
 frigate_http_endpoint_fqdn: "hl01.{{ edge_environment_root_fqdn }}"
 home_assistant_http_endpoint_fqdn: "hl01.{{ edge_environment_root_fqdn }}"
+immich_http_endpoint_fqdn: "photos-pve2.{{ edge_environment_root_fqdn }}"
 media_stack_flaresolverr_http_endpoint_fqdn: "hl01.{{ edge_environment_root_fqdn }}"
 media_stack_jellyfin_http_endpoint_fqdn: "hl01.{{ edge_environment_root_fqdn }}"
 media_stack_jellyseerr_http_endpoint_fqdn: "hl01.{{ edge_environment_root_fqdn }}"

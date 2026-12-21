@@ -2,21 +2,21 @@
 
 ## Implementation Status
 
-| Component / Feature                             | Status                | Details                                                                                                                                                                                                                                                                                                          |
-| :---------------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Staging and records datasets, staging share** | **Fully Implemented** | Both datasets exist on pve2, readable by their owner alone; nas-pve2 binds the staging one and exports it as `photos-import`. Not yet mounted from a client.                                                                                                                                                     |
-| **Photo guest (`photos-pve2`)**                 | **Missing**           | No code yet. The hosts run NixOS 26.11, the release the guest needs ([Placement](#placement)).                                                                                                                                                                                                                   |
-| **Database dump**                               | **Missing**           | Immich's own dump job is expected to run with the database role the NixOS module creates: read in the sources on 2026-11-30, not run ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                         |
-| **Library backup job**                          | **Missing**           | Defined in the [Backups specification](./backups.md); the backup role has neither the exclusion nor the dump age metric yet.                                                                                                                                                                                     |
-| **Probe export**                                | **Missing**           | A small album, exported before the first schedule is set up ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                                                                                                  |
-| **Google Photos exports**                       | **Missing**           | One schedule per account, whose archives arrive through the pull of the [Google Account Backup](./google-account-backup.md); none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID. |
-| **Imports and export checks**                   | **Missing**           | The files of the other machine included ([Exports and imports](#exports-and-imports)).                                                                                                                                                                                                                           |
-| **Restore rehearsal**                           | **Missing**           |                                                                                                                                                                                                                                                                                                                  |
-| **Phone backup**                                | **Missing**           |                                                                                                                                                                                                                                                                                                                  |
-| **Later archives and metadata step**            | **Missing**           | The step that writes the edits made in Google Photos to assets that the library already holds; no code yet.                                                                                                                                                                                                      |
-| **Deletion check**                              | **Missing**           |                                                                                                                                                                                                                                                                                                                  |
-| **Monitoring**                                  | **Missing**           | The probe and the scrape come with the guest, the dump age warning with the backup job ([Monitoring](#monitoring)).                                                                                                                                                                                              |
-| **Offsite copy**                                | **Missing**           | Done by the second copy of the restic repositories, a [Backup](./README.md#backup) todo item that waits on a destination.                                                                                                                                                                                        |
+| Component / Feature                             | Status                    | Details                                                                                                                                                                                                                                                                                                          |
+| :---------------------------------------------- | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Staging and records datasets, staging share** | **Fully Implemented**     | Both datasets exist on pve2, readable by their owner alone; nas-pve2 binds the staging one and exports it as `photos-import`. Not yet mounted from a client.                                                                                                                                                     |
+| **Photo guest (`photos-pve2`)**                 | **Partially Implemented** | The `photos` role, the host, its container, its dataset, and its state directory are declared ([Placement](#placement)); not yet deployed on pve2.                                                                                                                                                               |
+| **Database dump**                               | **Missing**               | Immich's own dump job, which runs with the database role the NixOS module creates ([Storage](#storage)); the guest has written no dump yet.                                                                                                                                                                      |
+| **Library backup job**                          | **Missing**               | Defined in the [Backups specification](./backups.md); the backup role has neither the exclusion nor the dump age metric yet.                                                                                                                                                                                     |
+| **Probe export**                                | **Missing**               | A small album, exported before the first schedule is set up ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                                                                                                  |
+| **Google Photos exports**                       | **Missing**               | One schedule per account, whose archives arrive through the pull of the [Google Account Backup](./google-account-backup.md); none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID. |
+| **Imports and export checks**                   | **Missing**               | The files of the other machine included ([Exports and imports](#exports-and-imports)).                                                                                                                                                                                                                           |
+| **Restore rehearsal**                           | **Missing**               |                                                                                                                                                                                                                                                                                                                  |
+| **Phone backup**                                | **Missing**               |                                                                                                                                                                                                                                                                                                                  |
+| **Later archives and metadata step**            | **Missing**               | The step that writes the edits made in Google Photos to assets that the library already holds; no code yet.                                                                                                                                                                                                      |
+| **Deletion check**                              | **Missing**               |                                                                                                                                                                                                                                                                                                                  |
+| **Monitoring**                                  | **Partially Implemented** | The probe and the scrape are declared with the guest ([Monitoring](#monitoring)); not yet applied on the monitoring backends. The dump age warning comes with the backup job.                                                                                                                                    |
+| **Offsite copy**                                | **Missing**               | Done by the second copy of the restic repositories, a [Backup](./README.md#backup) todo item that waits on a destination.                                                                                                                                                                                        |
 
 ## Goal
 
@@ -110,9 +110,9 @@ therefore the export path. Four of its properties shape the import:
 
 Immich runs as a NixOS module in an unprivileged NixOS LXC container on pve2,
 `photos-pve2`, built on the [NixOS LXC framework](./proxmox-lxc.md): the
-`common` and `comin` roles, a `photos` role, and a container resource in the
-workloads Terraform stack. The container is sized at Immich's documented
-recommendation, 4 cores and 8 GB of memory
+`common`, `proxmox-lxc`, `comin`, and `monitoring` roles, a `photos` role, and a
+container resource in the workloads Terraform stack. The container is sized at
+Immich's documented recommendation, 4 cores and 8 GB of memory
 ([requirements](https://docs.immich.app/install/requirements)), with machine
 learning enabled and no acceleration device.
 
@@ -123,9 +123,9 @@ opportunity. Whether pve2 runs around the clock stays the open question the
 
 The module needs no secret: with its default local database and cache, both
 reached over Unix sockets, it asks for a secrets file only when the database is
-remote (read in the module at the nixpkgs revision of 2026-11-22 that the flake
-locks, on the 26.05 branch). The Immich accounts and their API keys are created
-in the web interface and live in the database.
+remote (read in the module of NixOS 26.11 and run with Immich 3.4.2). The Immich
+accounts and their API keys are created in the web interface and live in the
+database.
 
 Decisions:
 
@@ -144,20 +144,18 @@ Decisions:
   UID plus the container's ID map offset), and no other consumer has to agree on
   the ownership. The `photos` role pins that UID, which the module leaves to
   NixOS to assign, and the database's state directory is owned in the same way
-  by the guest's Postgres UID. This is the case the framework's privileged
-  opt-in does not cover.
+  by the guest's Postgres UID.
 - **A container, not a VM.** A bind-mounted dataset keeps the library on the
   node's ZFS, where the node's backup job reads it; in a VM the library would
   sit in a virtual disk, out of that job's reach, on a filesystem stacked on
   ZFS. Upstream recommends a full VM for its Docker deployment and advises
-  against Docker in LXC, which a native service does not use. Whether the
-  module's hardened units start in an unprivileged container is checked first in
-  the rollout, on a scratch container with the nesting feature that the
-  framework enables. If a unit does not start, the hardening settings that fail
-  are relaxed for that unit alone, and each one is recorded here as a deviation.
-  A VM comes only if that is not enough, through a revision of this
-  specification: the library's bind mount and the node's backup job would need
-  another design there.
+  against Docker in LXC, which a native service does not use. The module's
+  hardened units start in an unprivileged container with the nesting feature
+  that the framework enables, with no setting relaxed (NixOS 26.11, Immich
+  3.4.2, Postgres 18.7). A hardening setting that a later version fails on is
+  relaxed for that unit alone and recorded here as a deviation. A VM comes only
+  if that is not enough, through a revision of this specification: the library's
+  bind mount and the node's backup job would need another design there.
 - **NixOS 26.11, with the fleet.** Immich 3 is in no stable NixOS release before
   26.11: 25.11 and 26.05 carry 2.7.5, which 26.05 marks as no longer updated. A
   second nixpkgs pin for this guest alone was rejected as a mechanism for a gap
@@ -180,12 +178,30 @@ Decisions:
   ([NAS LXC Container](./nas-lxc-container.md)), so it survives a container
   recreation.
 - A database dump is written every day into the media location, at Immich's
-  default of 02:00, so one dataset holds everything a restore needs: the
-  originals and the metadata. A night that pve2 spends off writes no dump, since
-  Immich writes it on a schedule only (read in its source on the main branch),
-  and the next snapshot then carries an older one. When the alert of
-  [Monitoring](#monitoring) reports that, the dump moves to an hour at which
-  pve2 is on.
+  default of 02:00, and the last 14 are kept, so one dataset holds everything a
+  restore needs: the originals and the metadata. The job runs `pg_dump` as the
+  service user, which the module makes the owner of the database, so a dump
+  holds one database and no role statements (Immich 3.4.2 on NixOS 26.11, whose
+  module still names `pg_dumpall` in a comment). A night that pve2 spends off
+  writes no dump, since Immich writes it on a schedule only (read in its source
+  on the main branch), and the next snapshot then carries an older one. When the
+  alert of [Monitoring](#monitoring) reports that, the dump moves to an hour at
+  which pve2 is on.
+- The node declares the library dataset with the mode that the guest sets on
+  it, 0700. The module's tmpfiles rule sets it at boot and when a configuration
+  switch applies the rules again, and the `photos` role gives the server's unit
+  the same mode for its state directory, which systemd would otherwise reset to
+  0755 at each start. Immich creates its directories beneath with 0700, so the
+  service user alone reads the library (Immich 3.4.2 on NixOS 26.11).
+- Immich's own backup feature (FUTO Backups, in Immich 3.4.2) is not used: the
+  node's job backs the library up ([Backups specification](./backups.md)), and
+  the feature drives restic, which the module does not give the server's unit.
+  It keeps its state in Immich's database, an encryption key included, so the
+  dump carries it. It writes into the media location (`backups/yucca`,
+  `restic-cache`) only once a backup of its own runs, and it changes the dump's
+  settings only on an administrator's request (read in its source).
+- The container's root disk is 32 GB: the system took 3.0 GB with two
+  generations on 2026-12-20, before any model was downloaded.
 - The storage template is enabled before the first import, with Immich's default
   layout (`Year/Year-Month-Day/Filename.Extension` under a directory per user),
   so the originals stay readable without Immich and its database.
@@ -622,10 +638,10 @@ Decisions:
 
 - An HTTP probe of the monitoring backends on
   `http://photos-pve2.edge.lab.ferrari.how:2283/api/server/ping`, which answers
-  without authentication. The probe uses the backends' existing HTTP module,
-  which checks for a success status and not for the body; the rollout confirms
-  the path on the deployed version. It tells that the server answers, and the
-  next item covers the services behind it.
+  with a success status and without authentication (Immich 3.4.2). The probe
+  uses the backends' existing HTTP module, which checks for that status and not
+  for the body. It tells that the server answers, and the next item covers the
+  services behind it.
 - The guest imports the `monitoring` role and joins the NixOS containers group
   of the Ansible inventory, from which the backends derive their scrape targets.
   The group turns the scrape off, because the NAS containers import no
@@ -665,25 +681,14 @@ archive from Google come first, so the guest and its backup do not wait for the
 credentials of the [Google Account Backup](./google-account-backup.md). Each
 assumption is verified before the row that depends on it:
 
-- The Immich module of NixOS 26.11 still asks for no secrets file with a local
-  database, as the one of 26.05 does ([Placement](#placement)).
-- The module's hardened units start in an unprivileged container, tried on a
-  scratch container ([Placement](#placement)).
-- Immich's own dump job runs with the database role that the module creates,
-  tried on the same scratch container. The sources say that it does (read on
-  2026-11-30, nothing run): Immich 3.4.2, the version of the 26.11 branch, dumps
-  its one database with `pg_dump` as the service user, and the module makes that
-  user the owner of the database and puts the client tools on the unit's path.
-  The Postgres backup service of NixOS is the fallback.
-- The dump holds one database and no roles. How it restores into a guest whose
-  module has already created the role, the database, and the extensions is read
-  from the first restore rehearsal.
+- How a dump, which holds one database and no roles ([Storage](#storage)),
+  restores into a guest whose module has already created the role, the database,
+  and the extensions: read from the first restore rehearsal.
 - The disk of the `tank-hdd-scratch` pool, which was made for temporary files,
   is fit to hold the backup repository: its health counters are read before the
   repository is created.
-- The path of the HTTP probe, and the operations that the checks and the
-  metadata step need from Immich's API, exist on the deployed version
-  ([Deletion check](#deletion-check)).
+- The operations that the checks and the metadata step need from Immich's API
+  exist on the deployed version ([Deletion check](#deletion-check)).
 - immich-go treats an item that the library already holds as its source says
   ([Exports and imports](#exports-and-imports)), observed on the first later
   archive, together with whether an edit of the metadata alone put an item into

@@ -35,6 +35,7 @@ has_sense_hat: false
 has_coral_pci_accelerator: false
 has_coral_usb_accelerator: false
 home_assistant_user_interface_host_port: 8123
+immich_port: 2283
 frigate_cameras:
   - name: cam-3
     detect:
@@ -73,6 +74,8 @@ monitoring_backend_dns_records_to_check:
 monitoring_backend_http_endpoints_to_check:
   - check_target: "http://{{ frigate_http_endpoint_fqdn }}:{{ frigate_host_port }} # Frigate"
   - check_target: "http://{{ home_assistant_http_endpoint_fqdn }}:{{ home_assistant_user_interface_host_port }} # Home Assistant"
+  # Immich's unauthenticated liveness endpoint
+  - check_target: "http://{{ immich_http_endpoint_fqdn }}:{{ immich_port }}/api/server/ping # Immich"
   - check_target: "http://{{ netboot_server_fqdn }}/images/ # Network boot server"
   - check_target: "http://{{ media_stack_flaresolverr_http_endpoint_fqdn }}:{{ media_stack_flaresolverr_port }} # Flaresolverr"
   - check_target: "http://{{ media_stack_jellyfin_http_endpoint_fqdn }}:{{ media_stack_jellyfin_port }} # Jellyfin"

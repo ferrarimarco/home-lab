@@ -280,7 +280,11 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   host, validating that the target machine's MAC address matches the expected
   one before deploying. Hosts with a `disko.nix` are installed with
   `nixos-anywhere`; hosts without one (LXC containers) receive their
-  configuration via `nixos-rebuild switch --flake --target-host`.
+  configuration via `nixos-rebuild switch --flake --target-host`. A container
+  created from a NixOS 25.11 template fails the switch to a 26.11 system with
+  status 4, that system activated
+  ([cause](./nix.md#the-upgrade-from-2511-to-2605)): restart it from its node
+  (`pct reboot <id>`).
 - `scripts/run-ansible.sh`: runs Ansible playbooks from `config/ansible` inside
   a purpose-built container. Select the playbook with
   `ANSIBLE_PLAYBOOK_FILE_NAME` and pass extra flags via
