@@ -182,11 +182,14 @@ Decisions:
   restore needs: the originals and the metadata. The job runs `pg_dump` as the
   service user, which the module makes the owner of the database, so a dump
   holds one database and no role statements (Immich 3.4.2 on NixOS 26.11, whose
-  module still names `pg_dumpall` in a comment). A night that pve2 spends off
-  writes no dump, since Immich writes it on a schedule only (read in its source
-  on the main branch), and the next snapshot then carries an older one. When the
-  alert of [Monitoring](#monitoring) reports that, the dump moves to an hour at
-  which pve2 is on.
+  module still names `pg_dumpall` in a comment). The name of a routine dump
+  starts with `immich-db-backup-`; a dump uploaded for a restore and the restore
+  point that Immich writes before one sit in the same directory under a prefix
+  (`uploaded-`, `restore-point-`). A night that pve2 spends off writes no dump,
+  since Immich writes it on a schedule only (read in its source on the main
+  branch), and the next snapshot then carries an older one. When the alert of
+  [Monitoring](#monitoring) reports that, the dump moves to an hour at which
+  pve2 is on.
 - The node declares the library dataset with the mode that the guest sets on
   it, 0700. The module's tmpfiles rule sets it at boot and when a configuration
   switch applies the rules again, and the `photos` role gives the server's unit
@@ -683,7 +686,11 @@ assumption is verified before the row that depends on it:
 
 - How a dump, which holds one database and no roles ([Storage](#storage)),
   restores into a guest whose module has already created the role, the database,
-  and the extensions: read from the first restore rehearsal.
+  and the extensions: read from the first restore rehearsal. It restores through
+  Immich's maintenance mode, in the web interface, which writes a restore point
+  first and returns to it when the restored database fails its checks (read in
+  the source of Immich 3.4.2). The command line restore of Immich's backup
+  documentation asks for a server that has never run.
 - The disk of the `tank-hdd-scratch` pool, which was made for temporary files,
   is fit to hold the backup repository: its health counters are read before the
   repository is created.
