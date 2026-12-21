@@ -130,9 +130,11 @@ never from the host.
   every project has a systemd unit that brings it back, as the
   [network share clients guide](./websites-src/home-lab-docs/guides/operations/network-shares.md)
   describes together with the empty-library check.
-- **Repository image pins are not what runs until Ansible re-rendered the
-  stack:** read the host's rendered compose file or `docker ps` before stating a
-  deployed version.
+- **What the repository declares is not what runs until it is applied:** read
+  the host (its rendered compose file or `docker ps` for an image pin) before
+  stating a deployed version, as the
+  [Drift Detection specification](./websites-src/home-lab-docs/architecture/drift-detection.md)
+  lists for each toolchain.
 - **Migrations follow the
   [container migration guide](./websites-src/home-lab-docs/guides/operations/container-migration.md);**
   never improvise one.

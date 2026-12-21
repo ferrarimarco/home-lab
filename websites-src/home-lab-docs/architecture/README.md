@@ -23,6 +23,7 @@ reference pages beside them, and the todo list for the whole lab.
 | [**Photo Library**](./photo-library.md)                                     | The household's photos and videos in an Immich server on a NixOS container on pve2: the Google Takeout exports and their checks, the phone backup, the restic copy on a second disk of pve2, and the offsite copy.                                                                | **Partially Implemented**     |
 | [**ZFS Dataset Replication**](./zfs-replication.md)                         | A second copy of chosen ZFS datasets on another Proxmox node, pulled by the node that holds it: sanoid snapshots, a syncoid pull that survives the pulling node being off, a read-only replica with a short history, and its rules. The media library is the first dataset.       | **Fully Implemented**         |
 | [**Secrets Management**](./secrets-management.md)                           | OpenBao as the one store of delivered secrets: a NixOS container on pve1 that unseals unattended, certificate logins scoped per host and for provisioning, delivery to Ansible, Terraform, and the NixOS hosts, and the temporary instance and snapshots that rebuild it.         | **Partially Implemented**     |
+| [**Drift Detection**](./drift-detection.md)                                 | How a difference between the lab and what the repository declares is found and reported: the states that are compared, the comparison of each toolchain, the run that the operator starts from the workstation, the host checks, and their scheduling.                            | **Missing**                   |
 
 ## Reference pages
 
@@ -266,7 +267,8 @@ reliability risks first, then security exposure, then automation):
       files set, and no workflow runs Terraform, so a drift shows only at the
       next run by hand. First step: choose the backend, for which the bucket of
       the Google Cloud environment item below is the first candidate, and move
-      one stack to it; then a scheduled plan that reports a difference.
+      one stack to it; then a scheduled plan that reports a difference, which
+      the [Drift Detection](./drift-detection.md#terraform) run makes by hand.
     - **Tolerate powered-off Proxmox nodes**: every stack configures a provider
       per node, so a single unreachable node (whether pve2 runs around the clock
       is undecided, as the
@@ -490,6 +492,15 @@ reliability risks first, then security exposure, then automation):
       which exists under either enumeration, and point the inventory variable at
       its symlink.
 
+- **Compare the BIOS settings of pve2 with their file (2026-12-21)**: nothing
+  compares the firmware with `config/bios/pve2/bios-changes.cfg`
+  ([Drift Detection](./drift-detection.md#what-is-compared-and-what-is-not)).
+  First step: on pve2, export the current configuration as the
+  [hardware guide](../guides/operations/hardware.md#bios-configuration-with-sum)
+  describes, and read whether the export holds each setting of the file in a
+  form that a command can compare. Then decide between a check of the node's
+  test file and a step of the run.
+
 ### Networking
 
 - **Static addresses for the servers and the address plan (decided
@@ -596,6 +607,9 @@ reliability risks first, then security exposure, then automation):
 
 ### Monitoring and alerting
 
+- **Build the drift detection run (2026-12-21)**: the rows of the
+  [Drift Detection status table](./drift-detection.md#implementation-status), in
+  the table's order.
 - **A secrets agent that cannot log in raises no alert (2026-12-14)**: the
   OpenBao Agent retries without failing, so a host that is not enrolled, or
   whose certificate expired, keeps its old files unnoticed
