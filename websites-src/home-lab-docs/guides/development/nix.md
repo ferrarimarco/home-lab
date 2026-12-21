@@ -65,7 +65,9 @@ accordingly.
 A release upgrade moves the `nixpkgs` input of the flake to the next release
 branch, one release at a time. `system.stateVersion` stays at its value: it
 records the release whose on-disk layouts a host's data was created with, and
-modules read it to keep those layouts, so raising it upgrades nothing.
+modules read it to keep those layouts, so raising it upgrades nothing. Each host
+declares it in its `configuration.nix`, and the `common` role fails the build of
+a host that declares none.
 
 1. Read the "Backward Incompatibilities" section of the release notes against
    the services the hosts run, and evaluate the flake on the new release before

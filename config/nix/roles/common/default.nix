@@ -1,6 +1,7 @@
 {
   pkgs,
   lib,
+  options,
   bootstrapPublicKeys,
   ...
 }:
@@ -78,5 +79,16 @@
     };
   };
 
-  system.stateVersion = "25.11";
+  # The state version is a fact of each host, the release its data was created
+  # with, so this role sets none. NixOS falls back to the release in use for a
+  # host that declares none, and that value moves with every release upgrade.
+  # The NixOS test framework sets the same value on its nodes, with a priority
+  # between that fallback and a default, so the assertion accepts no definition
+  # weaker than a default.
+  assertions = [
+    {
+      assertion = options.system.stateVersion.highestPrio <= (lib.mkDefault { }).priority;
+      message = "The host declares no system.stateVersion: set it in the host's configuration.nix to the NixOS release the host is created on, and never change it afterwards.";
+    }
+  ];
 }

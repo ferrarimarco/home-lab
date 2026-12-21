@@ -36,4 +36,7 @@ _: {
       "valid users" = "ferrarimarco";
     };
   };
+
+  # The release this host's data was created with
+  system.stateVersion = "25.11";
 }
