@@ -19,17 +19,22 @@ describes, never in this file.
   describes: a specification carries no future work of its own, work paused
   between sessions is a todo item, and the progress of a rollout goes in the
   status tables.
-- **Guides are the knowledge base:** record reusable knowledge in the guide for
-  its topic, creating one if needed; link to where a fact already lives instead
-  of restating it, and keep a procedure in one place. The agent memory store
-  holds only what the repository cannot: workstation facts and private
-  identifiers, each behind a one-line index entry.
+- **Guides are the knowledge base, after code:** a fact goes to a fix, a check,
+  or a tool's own output before a guide, as the
+  [documentation guide](./websites-src/home-lab-docs/guides/development/documentation.md#code-before-prose)
+  describes; record what is left in the guide for its topic, creating one if
+  needed, link to where a fact already lives instead of restating it, and keep a
+  procedure in one place. The agent memory store holds only what the repository
+  cannot: workstation facts and private identifiers, each behind a one-line
+  index entry.
 - **Pages state what is, not how it got there**, as the
   [documentation guide](./websites-src/home-lab-docs/guides/development/documentation.md)
   describes: no record of a verified rollout, no incident narrative, and a date
   only where it is the fact. A review of a documentation change reports restated
-  or historical text as a finding, and its commit proposal states the word
-  change that `test/scripts/docs-shape-test.sh word-count` prints for its files.
+  or historical text, a rule without its check or todo item, and a workaround
+  without its todo item as findings, and its commit proposal states the word
+  change that `test/scripts/docs-shape-test.sh word-count` prints for its files
+  and any raised ceiling.
 - **Markdown:** file references are relative Markdown links, and committed
   documentation carries no private identifiers: before editing a page on a topic
   that a line of the memory index marks as private, read that memory. The global
@@ -45,9 +50,11 @@ describes, never in this file.
 
 Use the repository's scripts instead of ad-hoc commands; the
 [operational scripts guide](./websites-src/home-lab-docs/guides/development/operational-scripts.md)
-describes each one with its environment variables and invocation patterns (a
-change to a script's arguments, checks, or variables updates its entry in the
-same commit), and CLI tooling comes from the Nix dev shells of the
+describes each one with its invocation patterns (a change to a script's
+arguments, checks, or variables goes in the script's usage text, which the
+script gains with that change when it has none, and in its guide entry only
+where a pattern or a reason changes), and CLI tooling comes from the Nix dev
+shells of the
 [Nix development shells guide](./websites-src/home-lab-docs/guides/development/nix-dev-shells.md),
 never from the host.
 
