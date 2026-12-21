@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 
-# Check the shape that the documentation guide prescribes for the documentation
+# Check the shape that the development guides prescribe for the documentation
 # sources, and print the word change of each changed source against the last
 # commit, which a commit proposal for a documentation change states.
 
@@ -20,11 +20,24 @@ DOCS_SOURCES_PATH="websites-src/home-lab-docs"
 SPECIFICATIONS_PATH="${DOCS_SOURCES_PATH}/architecture"
 TODO_LIST_PATH="${SPECIFICATIONS_PATH}/README.md"
 TODO_ITEM_MAX_LINES=10
+FOCUS_ITEMS_MAX=5
+GUIDES_PATH="${DOCS_SOURCES_PATH}/guides"
+GUIDE_LIMITS_PATH="test/docs-shape/guide-limits.txt"
+GUIDE_CEILING_MAX_HEADROOM=150
+SHELL_TOOLS_GUIDE_PATH="${GUIDES_PATH}/development/nix-dev-shells.md"
+SHELL_DEFINITIONS_PATH="config/nix/shells"
 
 usage() {
-  echo "Usage: ${SCRIPT_BASENAME} [status-tables] [index-statuses] [todo-items] [word-count]"
+  echo "Usage: ${SCRIPT_BASENAME} [check ...]"
   echo "Runs the named checks, or all of them when none is named, then prints the word change."
-  echo "word-count names no check: alone, it prints the word change only."
+  echo "Checks:"
+  echo "  status-tables   no dated \"Fully Implemented\" status row"
+  echo "  index-statuses  each status in the specs index follows from its specification's status table"
+  echo "  todo-items      no todo item or sub-item over ${TODO_ITEM_MAX_LINES} lines of its own text"
+  echo "  focus-items     the current focus holds one to ${FOCUS_ITEMS_MAX} items, each linking to its subsection"
+  echo "  guide-limits    each guide within its word ceiling and at its recorded count of dated lines (${GUIDE_LIMITS_PATH})"
+  echo "  shell-tools     the tool tables of the development shells guide match the package lists of the shells"
+  echo "  word-count      names no check: alone, it prints the word change only"
 }
 
 # A status table states what a component is and what is still pending: the
@@ -150,6 +163,131 @@ check_todo_items() {
   ' "${TODO_LIST_PATH}"
 }
 
+# The focus list is what a session reads first: it is never empty, stays short,
+# and each item points to the subsection that holds its work.
+check_focus_items() {
+  echo "Checking that the current focus holds one to ${FOCUS_ITEMS_MAX} items, each linking to its subsection"
+  awk -v max="${FOCUS_ITEMS_MAX}" '
+    function close_item() {
+      if (item != "" && item !~ /\]\(#[^)]+\)/) {
+        printf "%s:%d: focus item without a link to its subsection: %s\n", FILENAME, start, title
+        failures++
+      }
+      item = ""
+    }
+    /^### Current focus/ { in_focus = 1; next }
+    in_focus && /^#/ { close_item(); in_focus = 0 }
+    !in_focus { next }
+    /^- / { close_item(); items++; start = FNR; title = $0; item = $0; next }
+    item != "" && NF { item = item " " $0 }
+    END {
+      close_item()
+      if (items < 1 || items > max) {
+        printf "%s: %d focus items, expected 1 to %d\n", FILENAME, items, max
+        failures++
+      }
+      exit failures > 0
+    }
+  ' "${TODO_LIST_PATH}"
+}
+
+# A guide grows one reasonable paragraph at a time, so each one has a word
+# ceiling that a change raises on purpose, and a recorded count of the lines
+# that carry a date, which a page keeps only where the date is the fact. A
+# ceiling far above its guide no longer limits it, so a trim lowers it.
+check_guide_limits() {
+  echo "Checking each guide against its word ceiling and its recorded count of dated lines in ${GUIDE_LIMITS_PATH}"
+  find "${GUIDES_PATH}" -name '*.md' -type f | while IFS= read -r GUIDE_PATH; do
+    DATED_LINES="$(grep -c '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' "${GUIDE_PATH}" || true)"
+    echo "$(wc -w <"${GUIDE_PATH}" | tr -d ' ') ${DATED_LINES} ${GUIDE_PATH#"${GUIDES_PATH}/"}"
+  done | awk -v limits_path="${GUIDE_LIMITS_PATH}" -v headroom="${GUIDE_CEILING_MAX_HEADROOM}" '
+    FILENAME == limits_path {
+      if ($0 ~ /^#/ || NF == 0) next
+      ceiling[$3] = $1 + 0
+      dated[$3] = $2 + 0
+      next
+    }
+    {
+      words = $1 + 0
+      dated_lines = $2 + 0
+      guide = $3
+      measured[guide] = 1
+      if (!(guide in ceiling)) {
+        printf "%s: no row in %s: record its word ceiling and its count of dated lines\n", guide, limits_path
+        failures++
+        next
+      }
+      if (words > ceiling[guide]) {
+        printf "%s: %d words, ceiling %d: move content to code or trim it, or raise the ceiling and state the raise in the commit proposal\n", guide, words, ceiling[guide]
+        failures++
+      } else if (ceiling[guide] - words > headroom) {
+        printf "%s: ceiling %d is more than %d words above its %d words: lower it\n", guide, ceiling[guide], headroom, words
+        failures++
+      }
+      if (dated_lines != dated[guide]) {
+        printf "%s: %d dated lines, %d recorded: a date stays only where it is the fact, and the row records the count\n", guide, dated_lines, dated[guide]
+        failures++
+      }
+    }
+    END {
+      for (guide in ceiling) {
+        if (!(guide in measured)) {
+          printf "%s: row without a guide in %s\n", guide, limits_path
+          failures++
+        }
+      }
+      exit failures > 0
+    }
+  ' "${GUIDE_LIMITS_PATH}" -
+}
+
+# The development shells guide documents each tool of a shell in a table, in
+# the order of the sorted package list.
+check_shell_tool_table() {
+  SHELL_DEFINITION_PATH="${1}"
+  SHELL_TOOLS_HEADING="${2}"
+  awk -v definition_path="${SHELL_DEFINITION_PATH}" -v heading="${SHELL_TOOLS_HEADING}" '
+    FILENAME == definition_path {
+      if (/packages = with pkgs; \[/) { in_list = 1; next }
+      if (in_list && /\]/) in_list = 0
+      if (in_list && NF && $1 !~ /^#/) packages[++package_count] = $1
+      next
+    }
+    $0 == heading { in_section = 1; next }
+    /^## / { in_section = 0 }
+    in_section && /^\| `/ { split($0, cells, "`"); tools[++tool_count] = cells[2] }
+    END {
+      if (package_count == 0) {
+        printf "%s: no package list found\n", definition_path
+        failures++
+      }
+      for (i = 2; i <= package_count; i++) {
+        if (packages[i] < packages[i - 1]) {
+          printf "%s: %s follows %s: keep the package list sorted\n", definition_path, packages[i], packages[i - 1]
+          failures++
+        }
+      }
+      count = package_count > tool_count ? package_count : tool_count
+      for (i = 1; i <= count; i++) {
+        if (packages[i] != tools[i]) {
+          printf "%s: row %d under \"%s\" is \"%s\", package %d of %s is \"%s\"\n", FILENAME, i, heading, tools[i], i, definition_path, packages[i]
+          failures++
+          break
+        }
+      }
+      exit failures > 0
+    }
+  ' "${SHELL_DEFINITION_PATH}" "${SHELL_TOOLS_GUIDE_PATH}"
+}
+
+check_shell_tools() {
+  echo "Checking that the tool tables of ${SHELL_TOOLS_GUIDE_PATH} match the package lists of the shells"
+  SHELL_TOOLS_FAILURES=0
+  check_shell_tool_table "${SHELL_DEFINITIONS_PATH}/shell.nix" "## Default shell tools" || SHELL_TOOLS_FAILURES=1
+  check_shell_tool_table "${SHELL_DEFINITIONS_PATH}/shell-operations.nix" "## Operations shell tools" || SHELL_TOOLS_FAILURES=1
+  return "${SHELL_TOOLS_FAILURES}"
+}
+
 # The change is read from the working tree, as the site build reads it, so it
 # includes the uncommitted edits of every session: the per-file lines tell them
 # apart.
@@ -180,7 +318,7 @@ print_word_count() {
 cd "${REPOSITORY_ROOT_PATH}"
 
 if [ "$#" -eq 0 ]; then
-  set -- status-tables index-statuses todo-items
+  set -- status-tables index-statuses todo-items focus-items guide-limits shell-tools
 fi
 
 FAILURES=0
@@ -189,7 +327,14 @@ for CHECK in "$@"; do
   status-tables) check_status_tables || FAILURES=1 ;;
   index-statuses) check_index_statuses || FAILURES=1 ;;
   todo-items) check_todo_items || FAILURES=1 ;;
+  focus-items) check_focus_items || FAILURES=1 ;;
+  guide-limits) check_guide_limits || FAILURES=1 ;;
+  shell-tools) check_shell_tools || FAILURES=1 ;;
   word-count) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
   *)
     usage >&2
     exit 2

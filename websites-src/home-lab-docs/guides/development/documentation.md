@@ -85,6 +85,31 @@ summary a specification may keep of a guide's procedure is its workflow list
 (the step order, no commands): when the guide's steps or their order change,
 update that list in the same edit.
 
+## Code before prose
+
+A fact takes the first of these forms that can hold it, and a guide gets only
+what is left:
+
+1. A fix: a defect of this repository's own scripts, roles, or modules is fixed,
+   not described. A paragraph that works around one needs a todo item for the
+   fix, and the change that closes the item deletes the paragraph.
+2. A check: a rule (never, always, every X has a Y) becomes an assertion in a
+   role, a test, a script preflight, or an alert. The guide entry that states
+   the rule names the check, or the todo item that adds it.
+3. The tool's own output: the arguments, variables, and modes of a script are in
+   its usage text, a recovery command is in the failure message of the assertion
+   that asks for it, and the reason for a value is a comment beside it. The
+   guide links to them and keeps the invocation patterns and the reasons.
+4. Guide prose: how a third-party tool behaves, a troubleshooting judgment, a
+   measurement, a procedure that needs a decision at each run.
+
+Each guide has a word ceiling and a recorded count of dated lines in
+`test/docs-shape/guide-limits.txt`, which `test/scripts/docs-shape-test.sh`
+checks. A change that exceeds a ceiling moves content to one of the first three
+forms or trims the guide; when neither fits, it raises the ceiling and its
+commit proposal states the raise. A trim lowers the ceiling and the count in the
+same change.
+
 A change that restructures pages (moves sections or rewrites a list of work
 items) gets, before its commit, a review by a reviewer without the session's
 context, who finds every item and passage of the old page in the new tree and

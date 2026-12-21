@@ -1,0 +1,28 @@
+# Limits of the guides, which test/scripts/docs-shape-test.sh checks.
+# Columns: word ceiling, count of the lines that carry a date, path under
+# websites-src/home-lab-docs/guides. A change raises a ceiling on purpose and
+# states the raise in its commit proposal; a trim lowers the ceiling and the
+# count.
+9500 31 development/ansible.md
+1400 0 development/documentation.md
+500 14 development/github-actions.md
+1200 0 development/nix-dev-shells.md
+1500 2 development/nix.md
+6200 4 development/operational-scripts.md
+1500 0 development/todo-list.md
+600 0 development/website-development.md
+3000 3 operations/backup.md
+700 0 operations/container-migration.md
+1100 2 operations/dependency-updates.md
+800 2 operations/hardware.md
+2000 4 operations/home-assistant.md
+2900 43 operations/host-power.md
+1800 2 operations/linux-administration.md
+3200 11 operations/monitoring.md
+2100 0 operations/network-boot.md
+1000 3 operations/network-shares.md
+1600 5 operations/proxmox.md
+200 0 operations/tailscale.md
+800 3 operations/unresponsive-host.md
+1200 0 operations/zfs-replication.md
+2200 6 operations/zigbee2mqtt.md

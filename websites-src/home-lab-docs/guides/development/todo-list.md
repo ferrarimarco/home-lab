@@ -12,9 +12,10 @@ This guide describes the conventions that keep that list useful.
   subsection; create a new subsection only when no existing theme fits.
 - The "Current focus" subsection lists the items being actively worked toward,
   in priority order: data-loss and reliability risks first, then security
-  exposure, then automation. Keep it short (three to five items), each item a
-  one-liner linking to its themed subsection, and never empty: when the last
-  focus item closes, promote the next ones in the same change.
+  exposure, then automation. Keep it short (at most five items), each item a
+  one-liner linking to its themed subsection, and never empty, which
+  `test/scripts/docs-shape-test.sh` checks: when the last focus item closes,
+  promote the next one in the same change.
 - The "Ideas" subsection, last, parks the undated ideas that have no decision
   and no first step (wishlists, links to read, questions), grouped by theme, so
   the themed subsections hold only work. An idea becomes an item when it gets a
@@ -105,6 +106,9 @@ the page that owns it, or moved to an item of its own. In every case:
 - A verified change sometimes completes items as a side effect (for example, a
   rollout that also deploys an integration an item was waiting on): close those
   items in the same pass, so the list does not drift.
+- Delete the paragraphs that work around the defect the item fixed: a guide
+  describes a defect of the repository's own code only while its item is open,
+  as the [documentation guide](./documentation.md#code-before-prose) describes.
 - Search the specifications, the guides, and this list for the words that
   described the step as pending (`until the <event>`,
   `once the <component> exists`, `Depends on:` or `Waits on: the <event>`, the

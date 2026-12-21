@@ -164,8 +164,9 @@ nix shell nixpkgs#poppler-utils --command pdftotext -layout <file.pdf> <output.t
 1. Add the package to the `packages` list of the shell definition, keeping the
    list sorted alphabetically.
 1. Add a row for the tool to the matching table in this document, in the same
-   change. If the tool needs usage guidance, add a dedicated section like the
-   one for the [GitHub CLI](#github-cli).
+   change and at the same position: `test/scripts/docs-shape-test.sh` fails when
+   a table and its package list differ. If the tool needs usage guidance, add a
+   dedicated section like the one for the [GitHub CLI](#github-cli).
 1. Verify that the shell builds and provides the tool:
 
     ```shell
