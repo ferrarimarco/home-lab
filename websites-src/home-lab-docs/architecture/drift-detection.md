@@ -106,9 +106,9 @@ from the repository's declarations (the values that configure the hosts, the
 inventory, the vault), so a check and the setting that it checks share one
 source.
 
-The command does not know what started it. The run starts it over SSH, a test
-suite starts it on the host that it built when that host has what the check
-reads, and a timer starts it unchanged ([Scheduling](#scheduling)).
+The command does not know what started it. The run starts it, over SSH on a
+host, a test suite starts it on the host that it built when that host has what
+the check reads, and a timer starts it unchanged ([Scheduling](#scheduling)).
 
 A check asserts the target state, and lands once the lab is in that state: the
 difference is removed first, then the check that reports its return lands. No
@@ -138,7 +138,7 @@ It then makes each comparison in turn:
 2. The [Ansible check run step](#ansible), on the workstation.
 3. The [NixOS deployment read](#nixos), on every NixOS host.
 4. The [host checks](#host-checks), on every host that has a test file.
-5. The steps that another specification adds.
+5. The steps that another specification adds, in the place that it names.
 
 The script uses the SSH client of the workstation, logs in to each host with the
 user that the
@@ -236,7 +236,7 @@ with status 0 when every check passes and with status 1 when one fails (0.4.9
 from Debian 13 and 0.4.10 from the pinned nixpkgs).
 
 The node role renders the test file of the hosts that Ansible manages. No check
-of this page runs on a NixOS host, so nothing renders a test file there.
+of this page runs on a NixOS host, so this page renders no test file there.
 
 goss has no resource for the two facts of this page, so each is a command of the
 lab's own that the test file runs:

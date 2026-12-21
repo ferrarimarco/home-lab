@@ -609,7 +609,9 @@ reliability risks first, then security exposure, then automation):
 
 - **Build the drift detection run (2026-12-21)**: the rows of the
   [Drift Detection status table](./drift-detection.md#implementation-status), in
-  the table's order.
+  the table's order. Its Scheduling and reporting row starts with a decision,
+  from the figures in the guide of the run: the cadence, the host, and the unit
+  limits of each check.
 - **A secrets agent that cannot log in raises no alert (2026-12-14)**: the
   OpenBao Agent retries without failing, so a host that is not enrolled, or
   whose certificate expired, keeps its old files unnoticed
