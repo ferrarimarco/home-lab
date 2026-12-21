@@ -12,6 +12,7 @@ on: # yamllint disable-line rule:truthy
       - "config/lint/**"
       - "config/nix/flake.lock"
       - "config/nix/flake.nix"
+      - "config/nix/roles/openbao-server/first-start.nix"
       - "config/nix/shells/**"
       - "scripts/**"
       - "test/scripts/**"
@@ -21,6 +22,7 @@ on: # yamllint disable-line rule:truthy
       - "config/lint/**"
       - "config/nix/flake.lock"
       - "config/nix/flake.nix"
+      - "config/nix/roles/openbao-server/first-start.nix"
       - "config/nix/shells/**"
       - "scripts/**"
       - "test/scripts/**"
@@ -53,8 +55,8 @@ jobs:
           - scripts/lint.sh
           - test/scripts/build-python-venv-test.sh
 
-  # These tests need restic and openssl, which only the operations Nix shell
-  # provides
+  # These tests need restic, openssl, and openbao, which only the operations
+  # Nix shell provides
   test-backup-secrets:
     concurrency:
       group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}-${{ github.event_name }}-test-backup-secrets

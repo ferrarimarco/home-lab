@@ -9,20 +9,51 @@ shopt -s inherit_errexit
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/common.sh"
 
 # Operates the secrets store from the workstation. The recovery material is
-# what rebuilds the store: the seal keys and the operator's key, which Git
-# ignores, and the operator's certificate, which is committed.
+# what rebuilds the store: the seal keys, the operator's key, and the newest
+# snapshot, which Git ignores, and the operator's certificate, which is
+# committed. The temporary instance serves that snapshot from the workstation.
 
 # One file per seal key, named after the key's identifier
 OPENBAO_SEAL_KEYS_DIRECTORY_PATH="${OPENBAO_RECOVERY_DIRECTORY_PATH}/seal-keys"
 OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH="${NIX_CONFIG_DIR_PATH}/certificates/operator.pem"
+# The self-initialization that the server role declares
+OPENBAO_FIRST_START_FILE_PATH="${NIX_CONFIG_DIR_PATH}/roles/openbao-server/first-start.nix"
+# The API port of the temporary instance; its cluster port is the next one
+OPENBAO_TEMPORARY_INSTANCE_PORT="${OPENBAO_TEMPORARY_INSTANCE_PORT:-8200}"
 
 # Set from mktemp only: the cleanup deletes what this variable names
 SCRATCH_DIRECTORY_PATH=
+# The server of the temporary instance, while it runs
+SERVER_PID=
+# While the storage of the instance holds a write that no snapshot holds, the
+# cleanup leaves the scratch directory in place, whatever ends the run
+STORAGE_HOLDS_UNSAVED_WRITES="false"
+# Set by a signal: the instance stops as it does at the operator's request
+STOP_REQUESTED="false"
+CURRENT_SEAL_KEY_IDENTIFIER=
+PREVIOUS_SEAL_KEY_IDENTIFIER=
+OPERATOR_TOKEN=
 
-# The mode changes the secret files, so the exit reports a set without a backup
+stop_server() {
+  if [ -n "${SERVER_PID}" ]; then
+    kill "${SERVER_PID}" 2>/dev/null || true
+    wait "${SERVER_PID}" 2>/dev/null || true
+    SERVER_PID=
+  fi
+}
+
+# The modes change the secret files, so the exit reports a set without a backup
 clean_up_and_warn() {
+  # A signal would end the wait for the server while it still writes to the
+  # scratch directory
+  trap '' INT TERM HUP
+  stop_server
   if [ -n "${SCRATCH_DIRECTORY_PATH}" ]; then
-    rm -rf -- "${SCRATCH_DIRECTORY_PATH}"
+    if [ "${STORAGE_HOLDS_UNSAVED_WRITES}" = "true" ]; then
+      echo "The storage of the instance holds writes that no snapshot holds. It stays in ${SCRATCH_DIRECTORY_PATH}, which a logout may empty: start it with 'bao server -config=${SCRATCH_DIRECTORY_PATH}/config.json', save a snapshot as operator-admin to ${OPENBAO_SNAPSHOT_FILE_PATH}, stop the server, and remove the directory." >&2 || true
+    else
+      rm -rf -- "${SCRATCH_DIRECTORY_PATH}"
+    fi
     SCRATCH_DIRECTORY_PATH=
   fi
   warn_about_secrets_without_backup
@@ -32,6 +63,49 @@ trap clean_up_and_warn EXIT
 fail_recovery_material() {
   echo "${1}"
   exit "${ERR_OPENBAO_RECOVERY_MATERIAL}"
+}
+
+fail_temporary_instance() {
+  echo "${1}"
+  exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+}
+
+# A Git worktree has a .git file, not a directory: the recovery material is in
+# the main checkout, and material written in a worktree would be a second set,
+# outside the backup
+exit_unless_main_checkout() {
+  if [ ! -d "${REPOSITORY_ROOT_PATH}/.git" ]; then
+    fail_recovery_material "Run from the main checkout: ${REPOSITORY_ROOT_PATH} is a Git worktree."
+  fi
+}
+
+exit_unless_commands_are_available() {
+  local command_name
+  for command_name in "$@"; do
+    if ! is_command_available "${command_name}"; then
+      echo "${command_name} is not available. Run inside the operations Nix development shell."
+      exit "${ERR_MISSING_RUNTIME_DEPENDENCY}"
+    fi
+  done
+}
+
+# generate_certificate <subject> <usage> <key file> <certificate file>
+# [<subject alternative names>]: a self-signed certificate that is not an
+# authority, with a P-256 key, valid ten years
+generate_certificate() {
+  local -a names_option=()
+  if [ -n "${5:-}" ]; then
+    names_option=(-addext "subjectAltName=${5}")
+  fi
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+    -days 3650 \
+    -subj "/CN=${1}" \
+    -addext "basicConstraints=critical,CA:FALSE" \
+    -addext "keyUsage=critical,digitalSignature" \
+    -addext "extendedKeyUsage=${2}" \
+    "${names_option[@]}" \
+    -keyout "${3}" \
+    -out "${4}"
 }
 
 # Generates the material where none of it exists. A new seal key opens no
@@ -78,14 +152,8 @@ generate_material_where_absent() {
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/seal.key" "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}/${identifier}.key"
   echo "Seal key ${identifier}: generated"
 
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
-    -days 3650 \
-    -subj "/CN=home-lab-operator" \
-    -addext "basicConstraints=critical,CA:FALSE" \
-    -addext "keyUsage=critical,digitalSignature" \
-    -addext "extendedKeyUsage=clientAuth" \
-    -keyout "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" \
-    -out "${SCRATCH_DIRECTORY_PATH}/operator.pem"
+  generate_certificate "home-lab-operator" "clientAuth" \
+    "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${SCRATCH_DIRECTORY_PATH}/operator.pem"
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${OPENBAO_OPERATOR_KEY_FILE_PATH}"
   install --mode 644 "${SCRATCH_DIRECTORY_PATH}/operator.pem" "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
   echo "Operator's key pair: generated. Commit ${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
@@ -93,10 +161,14 @@ generate_material_where_absent() {
 
 # A file that is not a whole key would not open the storage it is kept for
 check_seal_keys() {
+  local seal_key_file_paths=
+  if [ -d "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}" ]; then
+    seal_key_file_paths="$(find "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}" -mindepth 1 | LC_ALL=C sort)"
+  fi
+  if [ -z "${seal_key_file_paths}" ]; then
+    fail_recovery_material "No seal key in ${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}. Restore the seal keys from the secret files backup."
+  fi
   chmod 700 "${OPENBAO_RECOVERY_DIRECTORY_PATH}" "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}"
-
-  local seal_key_file_paths
-  seal_key_file_paths="$(find "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}" -mindepth 1 | LC_ALL=C sort)"
 
   local seal_key_file_path
   local seal_key_file_name
@@ -135,27 +207,280 @@ check_operator_key_pair() {
   echo "Operator's key pair: in place"
 }
 
+# The seal keys that the server declares: the newest as the current one, and
+# the one before it as the previous one, which opens the storage of a snapshot
+# saved before a rotation moved the root key
+select_seal_keys() {
+  local seal_key_identifiers
+  seal_key_identifiers="$(find "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}" -mindepth 1 -printf '%f\n' | sed 's/\.key$//' | LC_ALL=C sort --field-separator=- --key=1,1n --key=2,2n)"
+  local -a seal_key_identifier_list
+  readarray -t seal_key_identifier_list <<<"${seal_key_identifiers}"
+
+  CURRENT_SEAL_KEY_IDENTIFIER="${seal_key_identifier_list[-1]}"
+  if [ "${#seal_key_identifier_list[@]}" -gt 1 ]; then
+    PREVIOUS_SEAL_KEY_IDENTIFIER="${seal_key_identifier_list[-2]}"
+  fi
+}
+
+# A run renders what the snapshot holds, so the operator reads its age first
+confirm_start() {
+  local snapshot_time
+  snapshot_time="$(stat --format=%Y "${OPENBAO_SNAPSHOT_FILE_PATH}")"
+  local current_time
+  current_time="$(date +%s)"
+  local snapshot_age="$((current_time - snapshot_time))"
+  local snapshot_date
+  snapshot_date="$(date --date="@${snapshot_time}" "+%Y-%m-%d %H:%M %Z")"
+
+  echo "The instance starts from the snapshot of ${snapshot_date}, $((snapshot_age / 86400)) days and $(((snapshot_age % 86400) / 3600)) hours old: a run renders what it holds, which rolls back a secret that was rotated since."
+  if [ "${1}" = "rebuild" ]; then
+    echo "A rebuild replaces a server that is lost: when the instance stops, its snapshot takes the place of that one, and its age starts again."
+  else
+    echo "What is written to the instance is lost when it stops: write secrets to the server alone."
+  fi
+  echo "Type yes to start it:"
+
+  local answer=
+  read -r answer || true
+  if [ "${answer}" != "yes" ]; then
+    fail_temporary_instance "Not confirmed: the instance was not started."
+  fi
+}
+
+# An unsealed server refuses a login until it is the active node
+instance_is_active() {
+  local instance_status
+  instance_status="$(bao status -format=json 2>/dev/null)" || return
+  jq --exit-status '.initialized and (.sealed | not) and .is_self' <<<"${instance_status}" >/dev/null
+}
+
+start_instance() {
+  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
+  local cluster_port="$((OPENBAO_TEMPORARY_INSTANCE_PORT + 1))"
+
+  generate_certificate "home-lab-temporary-instance" "serverAuth" \
+    "${SCRATCH_DIRECTORY_PATH}/listener-key.pem" "${SCRATCH_DIRECTORY_PATH}/listener.pem" \
+    "DNS:localhost,IP:127.0.0.1"
+
+  nix-instantiate --eval --strict --json "${OPENBAO_FIRST_START_FILE_PATH}" \
+    --argstr operatorCertificateFile "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" \
+    >"${SCRATCH_DIRECTORY_PATH}/first-start.json"
+
+  mkdir "${SCRATCH_DIRECTORY_PATH}/storage"
+  jq --null-input \
+    --arg directory "${SCRATCH_DIRECTORY_PATH}" \
+    --arg port "${OPENBAO_TEMPORARY_INSTANCE_PORT}" \
+    --arg cluster_port "${cluster_port}" \
+    --arg seal_keys_directory "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}" \
+    --arg current "${CURRENT_SEAL_KEY_IDENTIFIER}" \
+    --arg previous "${PREVIOUS_SEAL_KEY_IDENTIFIER}" '
+    {
+      ui: false,
+      pid_file: ($directory + "/server.pid"),
+      api_addr: ("https://127.0.0.1:" + $port),
+      cluster_addr: ("https://127.0.0.1:" + $cluster_port),
+      storage: {raft: {path: ($directory + "/storage"), node_id: "workstation"}},
+      listener: {tcp: {
+        address: ("127.0.0.1:" + $port),
+        cluster_address: ("127.0.0.1:" + $cluster_port),
+        tls_cert_file: ($directory + "/listener.pem"),
+        tls_key_file: ($directory + "/listener-key.pem")
+      }},
+      seal: {static: ({
+        current_key_id: $current,
+        current_key: ("file://" + $seal_keys_directory + "/" + $current + ".key")
+      } + (if $previous == "" then {} else {
+        previous_key_id: $previous,
+        previous_key: ("file://" + $seal_keys_directory + "/" + $previous + ".key")
+      } end))}
+    }' >"${SCRATCH_DIRECTORY_PATH}/config.json"
+
+  # Job control gives the server a process group of its own, so an interrupt
+  # typed at the terminal reaches this script alone, which stops the server
+  # once the snapshot is saved
+  set -o monitor
+  bao server \
+    -config="${SCRATCH_DIRECTORY_PATH}/config.json" \
+    -config="${SCRATCH_DIRECTORY_PATH}/first-start.json" \
+    >"${SCRATCH_DIRECTORY_PATH}/server.log" 2>&1 </dev/null &
+  SERVER_PID="${!}"
+  set +o monitor
+
+  unset BAO_TOKEN VAULT_TOKEN
+  export BAO_ADDR="https://127.0.0.1:${OPENBAO_TEMPORARY_INSTANCE_PORT}"
+  export BAO_CACERT="${SCRATCH_DIRECTORY_PATH}/listener.pem"
+
+  for _ in {1..60}; do
+    if instance_is_active; then
+      return 0
+    fi
+    if [ "${STOP_REQUESTED}" = "true" ] || ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+      break
+    fi
+    sleep 0.5
+  done
+  fail_temporary_instance "The instance did not start: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
+}
+
+# Sets OPERATOR_TOKEN, which the commands receive through their environment
+log_in_as_operator_admin() {
+  OPERATOR_TOKEN="$(bao login -no-store -token-only -method=cert \
+    -client-cert="${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" \
+    -client-key="${OPENBAO_OPERATOR_KEY_FILE_PATH}" \
+    name=operator-admin 2>"${SCRATCH_DIRECTORY_PATH}/client-error")"
+}
+
+restore_snapshot() {
+  local declared_seal_keys="${CURRENT_SEAL_KEY_IDENTIFIER}${PREVIOUS_SEAL_KEY_IDENTIFIER:+" and ${PREVIOUS_SEAL_KEY_IDENTIFIER}"}"
+
+  if ! log_in_as_operator_admin; then
+    fail_temporary_instance "The operator's certificate does not log in to the instance: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  fi
+  if ! BAO_TOKEN="${OPERATOR_TOKEN}" bao operator raft snapshot restore "${OPENBAO_SNAPSHOT_FILE_PATH}" 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+    fail_temporary_instance "The snapshot does not restore into an instance that declares the seal key ${declared_seal_keys}: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  fi
+
+  # OpenBao answers the restore before it applies the snapshot and reads the
+  # keys that the snapshot stores: until then the store of the first start
+  # answers, which holds no canary, and the instance seals when no declared
+  # seal key opens those keys
+  local status_code
+  local canary_failures=0
+  for _ in {1..20}; do
+    if log_in_as_operator_admin; then
+      if BAO_TOKEN="${OPERATOR_TOKEN}" bao kv get -mount=lab -field=value provisioning/canary >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+        return 0
+      fi
+      canary_failures="$((canary_failures + 1))"
+      if [ "${canary_failures}" -ge 5 ]; then
+        fail_temporary_instance "The snapshot does not hold provisioning/canary, or the operator does not read it there: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+      fi
+    fi
+    status_code=0
+    bao status >/dev/null 2>&1 || status_code="${?}"
+    if [ "${status_code}" -eq 2 ]; then
+      fail_temporary_instance "The instance sealed after the restore: the storage of the snapshot is under a seal key other than ${declared_seal_keys}."
+    fi
+    sleep 0.5
+  done
+  fail_temporary_instance "The operator's certificate does not log in to the restored snapshot: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+}
+
+# Returns once the operator, the end of the input, or a signal asks for the
+# stop, and fails when the server exited by itself
+serve() {
+  echo "The instance serves the snapshot. For the runs, and for bao, in another terminal:"
+  echo "  export BAO_ADDR=${BAO_ADDR}"
+  echo "  export BAO_CACERT=${BAO_CACERT}"
+  echo "Press Enter here to stop it, once the runs ended."
+
+  local read_status
+  while [ "${STOP_REQUESTED}" = "false" ]; do
+    read_status=0
+    read -r -t 2 || read_status="${?}"
+    # Above 128, the wait timed out or a signal ended it
+    if [ "${read_status}" -le 128 ]; then
+      return 0
+    fi
+    if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+      return 1
+    fi
+  done
+}
+
+# The Raft index of the storage, once every entry of the log is applied
+raft_index() {
+  local instance_status
+  instance_status="$(bao status -format=json)" || return
+  jq --raw-output 'if .raft_committed_index == .raft_applied_index then .raft_committed_index else "unapplied" end' <<<"${instance_status}"
+}
+
+# Replaces the snapshot of the recovery material with one that holds the last
+# write. The caller tests the result, which turns errexit off here, so each
+# command returns its own failure.
+save_snapshot() {
+  local scratch_snapshot_file_path="${SCRATCH_DIRECTORY_PATH}/store.snap"
+  local new_snapshot_file_path="${OPENBAO_SNAPSHOT_FILE_PATH}.new"
+
+  log_in_as_operator_admin || return
+
+  local index_before_save
+  local index_after_save
+  for _ in {1..3}; do
+    index_before_save="$(raft_index)" || return
+    BAO_TOKEN="${OPERATOR_TOKEN}" bao operator raft snapshot save "${scratch_snapshot_file_path}" || return
+    index_after_save="$(raft_index)" || return
+    if [[ ${index_before_save} =~ ^[0-9]+$ ]] && [ "${index_before_save}" = "${index_after_save}" ]; then
+      # The rename replaces the snapshot in one step
+      install --mode 600 --no-target-directory "${scratch_snapshot_file_path}" "${new_snapshot_file_path}" || return
+      mv --force --no-target-directory "${new_snapshot_file_path}" "${OPENBAO_SNAPSHOT_FILE_PATH}" || return
+      return 0
+    fi
+  done
+  echo "The storage changed during each save: a run is writing to the instance."
+  return 1
+}
+
+run_temporary_instance() {
+  local mode="${1}"
+
+  exit_unless_main_checkout
+  exit_unless_commands_are_available "bao" "jq" "nix-instantiate" "openssl"
+  # A leading zero would make the arithmetic on the port octal
+  if [[ ! ${OPENBAO_TEMPORARY_INSTANCE_PORT} =~ ^[1-9][0-9]*$ ]]; then
+    echo "Not a port: OPENBAO_TEMPORARY_INSTANCE_PORT=${OPENBAO_TEMPORARY_INSTANCE_PORT}"
+    exit "${ERR_ARGUMENT_EVAL}"
+  fi
+
+  umask 077
+  if [ ! -f "${OPENBAO_SNAPSHOT_FILE_PATH}" ] || [ -L "${OPENBAO_SNAPSHOT_FILE_PATH}" ]; then
+    fail_temporary_instance "No snapshot to start from: ${OPENBAO_SNAPSHOT_FILE_PATH} is not a regular file. Restore it from the secret files backup."
+  fi
+  check_seal_keys
+  check_operator_key_pair
+  select_seal_keys
+
+  confirm_start "${mode}"
+
+  trap 'STOP_REQUESTED="true"' INT TERM HUP
+  start_instance
+  restore_snapshot
+
+  if [ "${mode}" = "rebuild" ]; then
+    STORAGE_HOLDS_UNSAVED_WRITES="true"
+  fi
+  if ! serve; then
+    fail_temporary_instance "The server of the instance exited: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
+  fi
+
+  if [ "${mode}" = "rebuild" ]; then
+    if ! save_snapshot; then
+      fail_temporary_instance "The snapshot of the instance was not saved."
+    fi
+    STORAGE_HOLDS_UNSAVED_WRITES="false"
+    echo "The instance stopped, and its snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
+  else
+    echo "The instance stopped, and what was written to it is dropped."
+  fi
+}
+
 MODE="${1:-}"
 
 case "${MODE}" in
 "recovery-material")
-  # A Git worktree has a .git file, not a directory: material generated there
-  # would be a second set, outside the backup
-  if [ ! -d "${REPOSITORY_ROOT_PATH}/.git" ]; then
-    fail_recovery_material "Run from the main checkout: ${REPOSITORY_ROOT_PATH} is a Git worktree."
-  fi
-  if ! is_command_available "openssl"; then
-    echo "openssl is not available. Run inside the operations Nix development shell."
-    exit "${ERR_MISSING_RUNTIME_DEPENDENCY}"
-  fi
+  exit_unless_main_checkout
+  exit_unless_commands_are_available "openssl"
 
   umask 077
   generate_material_where_absent
   check_seal_keys
   check_operator_key_pair
   ;;
+"rebuild" | "outage")
+  run_temporary_instance "${MODE}"
+  ;;
 *)
-  echo "Usage: ${0} recovery-material"
+  echo "Usage: ${0} <recovery-material|rebuild|outage>"
   exit "${ERR_ARGUMENT_EVAL}"
   ;;
 esac

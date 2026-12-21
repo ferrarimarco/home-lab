@@ -67,6 +67,7 @@ configuration (`config/nix/treefmt.nix`). See the
 | `jq`             | Parse and filter JSON, such as Terraform outputs.           | Directly.                                                             |
 | `nixos-anywhere` | Install NixOS on hosts that have a `disko.nix` disk layout. | Through `scripts/bootstrap-host.sh`, inside the shell.                |
 | `nixos-rebuild`  | Push a NixOS configuration to a running host over SSH.      | Through `scripts/bootstrap-host.sh`, inside the shell.                |
+| `openbao`        | Run the temporary instance of the secrets store.            | Through `scripts/run-openbao.sh`, inside the shell.                   |
 | `openssl`        | Generate the recovery material of the secrets store.        | Through `scripts/run-openbao.sh`, inside the shell.                   |
 | `rclone`         | Reach a restic repository behind a cloud storage remote.    | Through restic. Directly for `rclone config`, which sets up a remote. |
 | `restic`         | Back up the secret files of the checkout.                   | Through `scripts/backup-secrets.sh`, inside the shell.                |

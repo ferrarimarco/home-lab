@@ -192,7 +192,9 @@ reliability risks first, then security exposure, then automation):
       again once the operator removed it with its versions; OpenBao generates a
       password from a password policy and random bytes of a requested length;
       the admin login rotates the root key with the capabilities that
-      `sys/rotate/root` requires and no others.
+      `sys/rotate/root` requires and no others; a login's entry sets a short
+      lifetime for its tokens, since a rebuild's snapshot carries the valid ones
+      of `operator-admin` to the server.
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao

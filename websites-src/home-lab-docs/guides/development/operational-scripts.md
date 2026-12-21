@@ -266,9 +266,24 @@ different command inside that environment instead.
   missing beside the others (a clone that holds the certificate alone included),
   a key of another certificate, a file that is not a key or not a certificate, a
   seal key that is truncated, a link, a directory, or misnamed. A run with the
-  recovery material as the whole set checks the exit warning. No case covers a
-  missing `openssl`. It needs `openssl` from the `operations` Nix shell; the
-  `Test shell scripts` CI workflow runs it in that shell.
+  recovery material as the whole set checks the exit warning. The temporary
+  instance starts from snapshots of a store that the test builds, on the first
+  free port pair among five from 18200: an outage drops its writes, a rebuild's
+  snapshot holds them, after Enter and after an interrupt of the process group,
+  and the guards fire: no snapshot or a link in its place, no `yes`, a port that
+  is not a number or in use, no seal key, a server that exits, a snapshot that
+  cannot be written (the kept storage then starts again), a run that writes
+  during each save (a stand-in for `bao` on the `PATH` does), signals that keep
+  coming during the stop, a snapshot of an undeclared seal key, one without the
+  canary, and one that restores and seals the instance. A case with two seal
+  keys checks which one is current, and one with a server that ignores the stop
+  checks that the script waits for it. No case covers a missing tool, a
+  termination or hangup signal on a rebuild, an interrupt during the start, a
+  login that fails, an index that is not applied, a canary read that fails
+  before the snapshot is applied, a rename of the snapshot that fails, or three
+  seal keys. It needs `openbao`, `openssl`, and `jq` from the `operations` Nix
+  shell, and `nix-instantiate`, and takes about three minutes on the
+  workstation; the `Test shell scripts` CI workflow runs it in that shell.
 
 ## Provisioning and configuration
 
@@ -643,21 +658,47 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
 
     The script itself never forgets or prunes a snapshot: the set is small.
 
-- `scripts/run-openbao.sh recovery-material`: generates what rebuilds the
-  secrets store
-  ([Secrets Management](../../architecture/secrets-management.md#recovery-material))
-  where none of it exists: the first seal key, as
-  `config/openbao/seal-keys/<date>-<serial>.key`, named after its identifier,
-  and the operator's key pair, the key as `config/openbao/operator-key.pem` and
-  the certificate as `config/nix/certificates/operator.pem`, to commit. Git
-  ignores `config/openbao/`, which `scripts/backup-secrets.sh` backs up. Where a
-  part exists, the run generates nothing and fails on a part that is missing: a
-  new seal key opens no storage, and a new key pair cannot log in where the
-  certificate is registered. Every run then checks what exists, closes the modes
-  of the directory and its keys to their owner, and fails on a seal key that is
-  not a whole one and on a key that is not the certificate's. It needs `openssl`
-  from the `operations` Nix shell, runs from the main checkout only, and warns
-  on exit about a set without a backup, as `scripts/run-terraform.sh` does.
+- `scripts/run-openbao.sh`: operates the secrets store
+  ([Secrets Management](../../architecture/secrets-management.md)) from the
+  workstation. It runs from the main checkout only, inside the `operations` Nix
+  shell, and warns on exit about a set without a backup, as
+  `scripts/run-terraform.sh` does.
+    - `recovery-material` generates what rebuilds the store
+      ([recovery material](../../architecture/secrets-management.md#recovery-material))
+      where none of it exists: the first seal key, as
+      `config/openbao/seal-keys/<date>-<serial>.key`, named after its
+      identifier, and the operator's key pair, the key as
+      `config/openbao/operator-key.pem` and the certificate as
+      `config/nix/certificates/operator.pem`, to commit. Git ignores
+      `config/openbao/`, which `scripts/backup-secrets.sh` backs up. Where a
+      part exists, the run generates nothing and fails on a part that is
+      missing: a new seal key opens no storage, and a new key pair cannot log in
+      where the certificate is registered. Every run then checks what exists,
+      closes the modes of the directory and its keys to their owner, and fails
+      on a seal key that is not a whole one and on a key that is not the
+      certificate's.
+    - `rebuild` and `outage` run the
+      [temporary instance](../../architecture/secrets-management.md#the-temporary-instance)
+      from `config/openbao/store.snap`, as that section describes. The run
+      starts only once `yes` is typed, so a run with stdin closed is the review
+      pass. It then prints `BAO_ADDR` and `BAO_CACERT` to export in the terminal
+      of the runs, and serves until Enter, the end of its input, or an
+      interrupt: end the runs first. The instance listens on `127.0.0.1`, port
+      8200 and the next one; `OPENBAO_TEMPORARY_INSTANCE_PORT` moves it. Its
+      storage and its listener's key are in a scratch directory under
+      `$XDG_RUNTIME_DIR`.
+    - A rebuild whose snapshot was not saved (the server exited, the file could
+      not be written, a run kept writing) exits with status 12 and keeps the
+      scratch directory, which a logout may empty. To save its writes, start
+      `bao server -config=<directory>/config.json`, export `BAO_ADDR` and, as
+      `BAO_CACERT`, the `listener.pem` of the directory, log in with the
+      operator's certificate under `operator-admin`, run
+      `bao operator raft snapshot save config/openbao/store.snap`, stop the
+      server, and remove the directory.
+    - The script ignores an interrupt while it waits for its server to exit. If
+      the server does not exit, kill the process that `server.pid` of the
+      scratch directory names, from another terminal, and the script finishes
+      its cleanup.
 
 ## Documentation site
 

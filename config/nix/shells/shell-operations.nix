@@ -7,6 +7,7 @@ pkgs.mkShell {
     jq
     nixos-anywhere
     nixos-rebuild
+    openbao
     openssl
     rclone
     restic
