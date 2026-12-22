@@ -431,6 +431,16 @@ reliability risks first, then security exposure, then automation):
   [site guide](../guides/development/website-development.md#build-the-site-from-committed-sources-only)
   says. First step: restore the ownership in an exit trap, and confirm it with a
   build that must fail.
+- **Intermittent timeout of the timer catch-up check in the monitoring test
+  (2026-12-22)**: the last task of the ZFS pool status play in
+  `config/ansible/molecule/default/verify-monitoring.yml` timed out in CI when
+  it ran one second after a quarter hour, the timer's schedule (2026-12-21).
+  Likely cause, not confirmed by a run: the play starts the collector five times
+  within ten seconds, the catch-up included, which is systemd's default start
+  limit, so a scheduled run in that window makes the catch-up a sixth start,
+  which systemd refuses. First step: add a sixth start to the play and read the
+  collector's `Result`; then reset the counter with `systemctl reset-failed`
+  before the catch-up.
 
 ### Host configuration
 
