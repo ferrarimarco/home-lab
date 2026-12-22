@@ -22,7 +22,8 @@ ERR_USAGE=2
 ERR_MISSING_SUPPLIED_SECRETS=3
 ERR_DECLARATION=4
 
-# Never removed, whatever the declaration says: without them nothing logs in
+# The policies and the logins that are never removed, whatever the declaration
+# says: without them nothing logs in
 PROTECTED_NAMES=("operator-admin" "server-local")
 # The policies that OpenBao defines
 BUILT_IN_POLICY_NAMES=("default" "root")
@@ -130,12 +131,16 @@ remove_undeclared() {
   local -a declared_name_list
   readarray -t declared_name_list <<<"${declared_names}"
 
+  local what="${1}"
+  local api_path="${2}"
+  shift 3
+
   local registered_name
   while IFS= read -r registered_name; do
     if [ -n "${registered_name}" ] &&
-      ! is_among "${registered_name}" "${declared_name_list[@]}" "${PROTECTED_NAMES[@]}" "${BUILT_IN_POLICY_NAMES[@]}"; then
-      bao delete "${2}/${registered_name}" >/dev/null
-      echo "${1} ${registered_name}: removed"
+      ! is_among "${registered_name}" "${declared_name_list[@]}" "$@"; then
+      bao delete "${api_path}/${registered_name}" >/dev/null
+      echo "${what} ${registered_name}: removed"
     fi
   done <<<"${registered_names}"
 }
@@ -198,11 +203,11 @@ create_generated_secrets() {
 apply_declaration() {
   ensure_mount
   apply_policies "policies" "sys/policies/acl"
-  remove_undeclared "Policy" "sys/policies/acl" '.policies | keys[]'
+  remove_undeclared "Policy" "sys/policies/acl" '.policies | keys[]' "${PROTECTED_NAMES[@]}" "${BUILT_IN_POLICY_NAMES[@]}"
   apply_policies "passwordPolicies" "sys/policies/password"
   remove_undeclared "Password policy" "sys/policies/password" '.passwordPolicies | keys[]'
   apply_logins "logins"
-  remove_undeclared "Login" "auth/cert/certs" '.logins + .hostLogins | keys[]'
+  remove_undeclared "Login" "auth/cert/certs" '.logins + .hostLogins | keys[]' "${PROTECTED_NAMES[@]}"
 
   # A storage is new only when the operator says so
   if ! secret_exists "provisioning/canary"; then
@@ -232,6 +237,13 @@ report_missing_supplied_secrets() {
 # OpenBao gives a login without a lifetime tokens of its default one
 if ! declared --exit-status '[.logins[], .hostLogins[]] | all((.certificateFile | type == "string" and length > 0) and (.tokenLifetime | type == "string" and length > 0))' >/dev/null; then
   echo "A login of the declaration lacks its certificateFile or its tokenLifetime." >&2
+  exit "${ERR_DECLARATION}"
+fi
+
+# Every path of the layout has a directory, which the listing of a secret's
+# name reads
+if ! declared --exit-status '[.secrets[].path] | all(test("^[^/]+/.+"))' >/dev/null; then
+  echo "A secret of the declaration has a path without a directory." >&2
   exit "${ERR_DECLARATION}"
 fi
 

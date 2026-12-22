@@ -124,6 +124,12 @@ expect_status_without_output() {
   if [ "${actual_status}" -ne "${expected_status}" ]; then
     fail "expected status ${expected_status} with the output closed, got ${actual_status}, from: ${*:-"(no arguments)"}"
   fi
+
+  local leftovers
+  leftovers="$(find "${XDG_RUNTIME_DIR}" -mindepth 1)"
+  if [ -n "${leftovers}" ]; then
+    fail "a scratch directory outlived the run with the output closed: ${leftovers}"
+  fi
 }
 
 expect_output() {
@@ -176,6 +182,33 @@ if [ -e "${RECOVERY_DIRECTORY_PATH}" ]; then
   fail "the recovery directory exists beside a certificate without its key"
 fi
 rm "${OPERATOR_CERTIFICATE_FILE_PATH}"
+
+echo "Case: a seal key that openssl does not generate fails the run, which installs nothing"
+# An openssl whose command named by FAILING_OPENSSL_COMMAND fails
+OPENSSL_STAND_IN_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/stand-in-openssl"
+mkdir "${OPENSSL_STAND_IN_DIRECTORY_PATH}"
+REAL_OPENSSL_FILE_PATH="$(command -v openssl)"
+export REAL_OPENSSL_FILE_PATH
+cat >"${OPENSSL_STAND_IN_DIRECTORY_PATH}/openssl" <<'STAND_IN'
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+if [ "${1:-}" = "${FAILING_OPENSSL_COMMAND:-}" ]; then
+  echo "stand-in: openssl ${1} fails" >&2
+  exit 1
+fi
+exec "${REAL_OPENSSL_FILE_PATH}" "$@"
+STAND_IN
+chmod +x "${OPENSSL_STAND_IN_DIRECTORY_PATH}/openssl"
+FAILING_OPENSSL_COMMAND="rand" PATH="${OPENSSL_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  expect_status "${ERR_OPENBAO_RECOVERY_MATERIAL}" recovery-material
+expect_output "The seal key was not generated."
+if [ -n "$(find "${RECOVERY_DIRECTORY_PATH}" -type f)" ] || [ -e "${OPERATOR_CERTIFICATE_FILE_PATH}" ]; then
+  fail "a run whose seal key was not generated installed a part of the recovery material"
+fi
 
 echo "Case: the first run generates one seal key and the operator's key pair, readable by their owner only"
 expect_status 0 recovery-material
@@ -584,6 +617,15 @@ if [ "${PROGRAM_STATUS}" -ne 3 ] || [ "${PROGRAM_OUTPUT}" != "${SUPPLIED_SECRET_
   exit 1
 fi
 
+echo "Case: the program refuses a secret declared without a directory, before it logs in"
+jq '.secrets += [{path: "without-a-directory", kind: "supplied"}]' \
+  "${FIXTURE_DIRECTORY_PATH}/declaration.json" >"${TEST_DIRECTORY_PATH}/declaration-with-a-bare-path.json"
+PROGRAM_STATUS=0
+PROGRAM_OUTPUT="$(apply_declaration apply "${TEST_DIRECTORY_PATH}/declaration-with-a-bare-path.json" /nonexistent "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" || PROGRAM_STATUS="${?}"
+if [ "${PROGRAM_STATUS}" -ne 4 ] || [ "${PROGRAM_OUTPUT}" != "A secret of the declaration has a path without a directory." ]; then
+  fail "the program answers a secret without a directory with status ${PROGRAM_STATUS}: ${PROGRAM_OUTPUT}"
+fi
+
 echo "Case: each login reads and writes what its policy grants, and nothing else"
 expect_denied fixture_as_host kv get -mount=lab provisioning/canary
 expect_denied fixture_as_host kv get -mount=lab shared/hex
@@ -792,6 +834,12 @@ echo "Case: a run that cannot write its messages keeps its exit status"
 expect_status_without_output 0 recovery-material
 expect_status_without_output "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"no"
 expect_status_without_output "${ERR_ARGUMENT_EVAL}" unknown-mode
+
+echo "Case: a certificate that openssl does not generate fails the start, with status ${ERR_OPENBAO_TEMPORARY_INSTANCE} and no scratch directory"
+FAILING_OPENSSL_COMMAND="req" PATH="${OPENSSL_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
+expect_output "stand-in: openssl req fails"
+expect_output "The files of the instance were not written."
 
 echo "Case: a port in use fails the start, with the server's error"
 expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
@@ -1259,6 +1307,7 @@ wait_for_instance_output "Press Enter here once they are written." 2
 if [ -e "${SNAPSHOT_FILE_PATH}" ]; then
   fail "a first run saved a snapshot while the supplied secret was missing"
 fi
+expect_output "as operator-admin, whose token lasts 15m, its value on the standard input"
 expect_output "bao kv put -mount=lab <path> value=-"
 bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab "${SUPPLIED_SECRET_PATH}" value=- <<<"supplied" >/dev/null
 echo >&"${INSTANCE_INPUT_FD}"
@@ -1302,11 +1351,16 @@ fi
 
 echo "Case: the program creates a generated secret again once the operator removed it with its versions, removes a password policy that is not declared, and never removes the operator's login, nor the policies of the operator and of the server"
 bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv metadata delete -mount=lab shared/hex >/dev/null
+# The names that protect a policy protect no password policy
+bao_with server-local "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local.pem" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local-key.pem" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" \
+  write sys/policies/password/default policy='length = 20
+rule "charset" { charset = "abcdefghij" }' >/dev/null
 jq 'del(.policies["operator-admin"], .logins["operator-admin"], .policies["server-local"], .passwordPolicies["fixture"])' \
   "${INSTANCE_SCRATCH_DIRECTORY_PATH}/declaration.json" >"${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json"
 PROGRAM_OUTPUT="$(apply_declaration apply "${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local-key.pem" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" ||
   fail "the program fails on a declaration without the protected names: ${PROGRAM_OUTPUT}"
-EXPECTED_PROGRAM_OUTPUT="Password policy fixture: removed
+EXPECTED_PROGRAM_OUTPUT="Password policy default: removed
+Password policy fixture: removed
 Secret shared/hex: created"
 if [ "${PROGRAM_OUTPUT}" != "${EXPECTED_PROGRAM_OUTPUT}" ]; then
   fail "the program reports: ${PROGRAM_OUTPUT}"

@@ -37,6 +37,7 @@ CURRENT_SEAL_KEY_IDENTIFIER=
 PREVIOUS_SEAL_KEY_IDENTIFIER=
 OPERATOR_TOKEN=
 MISSING_SUPPLIED_SECRETS=
+MOUNT_NAME=
 
 # A message that cannot be written, to a terminal that is gone or to a closed
 # pipe, leaves the run and its exit status alone: the subshell takes the signal
@@ -177,12 +178,14 @@ generate_material_where_absent() {
 
   local identifier
   identifier="$(date --utc +%Y%m%d)-1"
-  openssl rand -out "${SCRATCH_DIRECTORY_PATH}/seal.key" 32
+  openssl rand -out "${SCRATCH_DIRECTORY_PATH}/seal.key" 32 ||
+    fail_recovery_material "The seal key was not generated."
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/seal.key" "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}/${identifier}.key"
   report "Seal key ${identifier}: generated"
 
   generate_certificate "home-lab-operator" "clientAuth" \
-    "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${SCRATCH_DIRECTORY_PATH}/operator.pem"
+    "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${SCRATCH_DIRECTORY_PATH}/operator.pem" ||
+    fail_recovery_material "The operator's key pair was not generated."
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${OPENBAO_OPERATOR_KEY_FILE_PATH}"
   install --mode 644 "${SCRATCH_DIRECTORY_PATH}/operator.pem" "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
   report "Operator's key pair: generated. Commit ${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
@@ -293,30 +296,32 @@ instance_is_active() {
   jq --exit-status '.initialized and (.sealed | not) and .is_self' <<<"${instance_status}" >/dev/null
 }
 
-start_instance() {
-  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
+# Each step returns its failure: the caller tests the function, which turns
+# errexit off inside it
+write_instance_files() {
   local cluster_port="$((OPENBAO_TEMPORARY_INSTANCE_PORT + 1))"
 
   generate_certificate "home-lab-temporary-instance" "serverAuth" \
     "${SCRATCH_DIRECTORY_PATH}/listener-key.pem" "${SCRATCH_DIRECTORY_PATH}/listener.pem" \
-    "DNS:localhost,IP:127.0.0.1"
+    "DNS:localhost,IP:127.0.0.1" || return 1
 
   # The login of the server itself, which applies the declaration: the
   # instance has a key pair of its own for it
   generate_certificate "home-lab-temporary-instance-local" "clientAuth" \
-    "${SCRATCH_DIRECTORY_PATH}/local-key.pem" "${SCRATCH_DIRECTORY_PATH}/local.pem"
+    "${SCRATCH_DIRECTORY_PATH}/local-key.pem" "${SCRATCH_DIRECTORY_PATH}/local.pem" || return 1
 
   local role_file_name
   for role_file_name in "first-start" "declaration"; do
     nix-instantiate --eval --strict --json "${OPENBAO_SERVER_ROLE_DIRECTORY_PATH}/${role_file_name}.nix" \
       --argstr operatorCertificateFile "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" \
       --argstr localCertificateFile "${SCRATCH_DIRECTORY_PATH}/local.pem" \
-      >"${SCRATCH_DIRECTORY_PATH}/${role_file_name}.json"
+      >"${SCRATCH_DIRECTORY_PATH}/${role_file_name}.json" || return 1
   done
+  MOUNT_NAME="$(jq --raw-output '.mount' "${SCRATCH_DIRECTORY_PATH}/declaration.json")" || return 1
 
   # A single node on the loopback interface takes the shortest Raft timings,
   # which a start and a restore wait for
-  mkdir "${SCRATCH_DIRECTORY_PATH}/storage"
+  mkdir "${SCRATCH_DIRECTORY_PATH}/storage" || return 1
   jq --null-input \
     --arg directory "${SCRATCH_DIRECTORY_PATH}" \
     --arg port "${OPENBAO_TEMPORARY_INSTANCE_PORT}" \
@@ -343,7 +348,14 @@ start_instance() {
         previous_key_id: $previous,
         previous_key: ("file://" + $seal_keys_directory + "/" + $previous + ".key")
       } end))}
-    }' >"${SCRATCH_DIRECTORY_PATH}/config.json"
+    }' >"${SCRATCH_DIRECTORY_PATH}/config.json" || return 1
+}
+
+start_instance() {
+  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
+  if ! write_instance_files; then
+    fail_temporary_instance "The files of the instance were not written."
+  fi
 
   # Job control gives the server a process group of its own, so an interrupt
   # typed at the terminal reaches this script alone, which stops the server
@@ -402,7 +414,7 @@ restore_snapshot() {
   local canary_failures=0
   for _ in {1..20}; do
     if log_in_as_operator_admin; then
-      if BAO_TOKEN="${OPERATOR_TOKEN}" bao kv get -mount=lab -field=value provisioning/canary >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+      if BAO_TOKEN="${OPERATOR_TOKEN}" bao kv get -mount="${MOUNT_NAME}" -field=value provisioning/canary >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
         return 0
       fi
       canary_failures="$((canary_failures + 1))"
@@ -452,7 +464,7 @@ apply_declaration() {
 # refuses a store that holds one
 create_canary() {
   if ! log_in_as_operator_admin ||
-    ! BAO_TOKEN="${OPERATOR_TOKEN}" bao kv put -mount=lab -cas=0 provisioning/canary value=canary \
+    ! BAO_TOKEN="${OPERATOR_TOKEN}" bao kv put -mount="${MOUNT_NAME}" -cas=0 provisioning/canary value=canary \
       >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
     fail_temporary_instance "The operator does not create provisioning/canary: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
   fi
@@ -513,9 +525,9 @@ wait_for_supplied_secrets() {
     report "The store lacks these supplied secrets:"
     report "${MISSING_SUPPLIED_SECRETS}"
     report_access
-    report "Then write each one as operator-admin, its value on the standard input:"
+    report "Then write each one as operator-admin, whose token lasts $(jq --raw-output '.logins["operator-admin"].tokenLifetime' "${SCRATCH_DIRECTORY_PATH}/declaration.json"), its value on the standard input:"
     report "  $(operator_login_command)"
-    report "  bao kv put -mount=lab <path> value=-"
+    report "  bao kv put -mount=${MOUNT_NAME} <path> value=-"
     report "Press Enter here once they are written."
     if ! wait_for_enter; then
       return 1
@@ -666,7 +678,8 @@ Environment:
 Exit status:
   ${ERR_ARGUMENT_EVAL}: a mode or a port that is not one.
   ${ERR_MISSING_RUNTIME_DEPENDENCY}: a tool that is missing.
-  ${ERR_OPENBAO_RECOVERY_MATERIAL}: recovery material that is missing or not usable, or a Git worktree.
+  ${ERR_OPENBAO_RECOVERY_MATERIAL}: recovery material that is missing, not usable, or not generated, or a
+    Git worktree.
   ${ERR_OPENBAO_TEMPORARY_INSTANCE}: an instance that was not confirmed, did not start, or did not take the
     snapshot or the declaration, and a snapshot that was not saved."
 

@@ -266,8 +266,7 @@ different command inside that environment instead.
   covers a missing tool, or a call to OpenBao that fails in the program or
   between the start of a first run and its wait. It needs `openbao`, `openssl`,
   and `jq` from the `operations` Nix shell, and `nix-instantiate`, and takes
-  about seven minutes on the workstation; the `Test shell scripts` CI workflow
-  runs it in that shell.
+  several minutes; the `Test shell scripts` CI workflow runs it in that shell.
 
 ## Provisioning and configuration
 
