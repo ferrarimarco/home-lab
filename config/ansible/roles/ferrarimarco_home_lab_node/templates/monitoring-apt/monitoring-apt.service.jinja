@@ -22,7 +22,3 @@ ReadWritePaths={{ monitoring_prometheus_node_exporter_textfile_collector_directo
 PrivateTmp=true
 ProtectHome=tmpfs
 StandardOutput=file:{{ monitoring_apt_prometheus_textfile_exporter_destination_file_path }}
-
-
-[Install]
-WantedBy=multi-user.target

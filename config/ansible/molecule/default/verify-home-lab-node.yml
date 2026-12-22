@@ -131,3 +131,71 @@
       loop: "{{ compose_configurations.results }}"
       loop_control:
         label: "{{ item.item.path }}"
+
+# A service that a timer starts runs to completion, and nothing but the timer
+# starts it: with an [Install] section it could be enabled on its own, and
+# would then run at every boot. systemd reports a unit file without that
+# section as static. The timers read here are the files in the directory the
+# roles render units to: a packaged timer is elsewhere.
+- name: Check that no service a timer starts can be enabled on its own
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Find the timers that the roles rendered
+      ansible.builtin.find:
+        paths: /etc/systemd/system
+        patterns: "*.timer"
+      register: rendered_timers
+
+    # A scoped converge renders the timers of the selected stacks only
+    - name: Check that a container host has timers to read
+      ansible.builtin.assert:
+        that:
+          - rendered_timers.files | length > 0
+        fail_msg: >-
+          No timer under /etc/systemd/system: the check on their services
+          would pass without reading one
+      when:
+        - configure_docker | default(false)
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') in ['', 'all']
+
+    - name: Read the service that each timer starts
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=Unit
+          - --value
+          - "{{ item.path | basename }}"
+      changed_when: false
+      loop: "{{ rendered_timers.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: timer_services
+
+    - name: Read the state of the unit file of each service
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=UnitFileState
+          - --value
+          - "{{ item.stdout }}"
+      changed_when: false
+      loop: "{{ timer_services.results }}"
+      loop_control:
+        label: "{{ item.stdout }}"
+      register: timer_service_states
+
+    - name: Check that each service has no [Install] section
+      ansible.builtin.assert:
+        that:
+          - item.stdout == 'static'
+        fail_msg: >-
+          {{ item.item.item.path | basename }} starts {{ item.item.stdout }},
+          whose unit file state is "{{ item.stdout }}" and not "static": remove
+          the [Install] section of the service, so that only the timer starts
+          it
+      loop: "{{ timer_service_states.results }}"
+      loop_control:
+        label: "{{ item.item.stdout }}"

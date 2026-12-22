@@ -34,17 +34,18 @@ set of generic tasks applies that data:
 
 Conventions the stacks rely on:
 
-- **Timer-driven units carry no `[Install]` section and no restart entry.** A
-  oneshot service with `WantedBy=multi-user.target` can be enabled on its own
-  and then runs at every boot (the Docker prune did on raspberrypi2 until
-  2026-10-12); restarting the service runs the job, and so does restarting the
-  timer on systemd 252 (observed on hl01 the same day, not on raspberrypi2's
-  247). Leave `os_services_to_restart` out of both entries: the daemon reload
+- **Timer-driven units carry no `[Install]` section**, which the verify playbook
+  of the node role's Molecule test checks for the timers that its instance
+  renders: a oneshot service with `WantedBy=multi-user.target` can be enabled on
+  its own and then runs at every boot. A unit without `[Install]` reports
+  `static`, which the systemd module counts as enabled, so it is not declared in
+  `os_services` either: declare the timer. A restart entry
+  (`os_services_to_restart`) that names the service runs the job once when the
+  entry's file changes, as three stacks declare; one that names the timer also
+  runs it on systemd 252, and not on 247. Without an entry, the daemon reload
   that follows rendering re-reads the units and recomputes the timer's next
   elapse (expected from systemd's reload semantics; a schedule change has not
-  exercised it yet). A unit without `[Install]` reports `static`, which the
-  systemd module counts as enabled, so it is not declared in `os_services`
-  either: declare the timer.
+  exercised it yet).
 - **Workload state lives in bind-mounted directories** under the configuration
   and runtime trees, which restic backs up, never in named or anonymous volumes.
   Containers and images are disposable, so the weekly
