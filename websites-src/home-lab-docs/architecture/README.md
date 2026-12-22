@@ -936,8 +936,7 @@ reliability risks first, then security exposure, then automation):
   machine learning environment of the `photos` role, and assert in the host test
   that the line is gone.
 - **Create the administrator of a new photo library from the secrets store
-  (2026-12-22)**: a server with an empty database serves the sign-up page to the
-  lab network until someone registers the first user, who becomes the
+  (2026-12-22)**: the first user that registers on a new server becomes its
   administrator; the module has no option for it, and the account of the library
   on pve2 was created by hand. First step: a unit of the `photos` role that
   calls `POST /api/auth/admin-sign-up` while the server reports `isInitialized`
