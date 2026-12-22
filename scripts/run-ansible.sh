@@ -66,6 +66,11 @@ echo "Current working directory: ${CURRENT_WORKING_DIRECTORY}"
 # shellcheck source=/dev/null
 . "${SCRIPT_DIRECTORY_PATH}/common.sh"
 
+if [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" = "true" ] && [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" = "true" ]; then
+  echo "ANSIBLE_LIST_VAULT_FILE_KEYS and ANSIBLE_EDIT_VAULT_FILE select two modes: set one of them" >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+fi
+
 # A vault edit changes the secret files
 trap warn_about_secrets_without_backup EXIT
 
@@ -310,9 +315,10 @@ fi
 echo "Running command: ${COMMAND_TO_RUN}"
 COMMAND_RETURN_CODE=0
 if [ -z "${1:-}" ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" = "true" ]; then
-  # Every vaulted variable has the vault prefix, and a value never starts a
-  # line: only the names leave this script
-  eval "${COMMAND_TO_RUN}" | grep --only-matching --extended-regexp '^vault[a-zA-Z_0-9-]*' || COMMAND_RETURN_CODE=$?
+  # Every vaulted variable has the vault prefix. A line of a multi-line value
+  # can start with it too, so a name counts only with the colon that ends a
+  # key: only the names leave this script
+  eval "${COMMAND_TO_RUN}" | sed -n 's/^\(vault[a-zA-Z_0-9-]*\):.*/\1/p' || COMMAND_RETURN_CODE=$?
 else
   eval "${COMMAND_TO_RUN}" || COMMAND_RETURN_CODE=$?
 fi
