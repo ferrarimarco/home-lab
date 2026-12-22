@@ -171,6 +171,16 @@ reliability risks first, then security exposure, then automation):
   their own configuration, and `NRestarts=0` after the wait; then run the
   nas-pve2 and hl02 tests
   (`nix build ./config/nix#checks.x86_64-linux.host-nas-pve2-test --no-link -L`).
+- **A reload signal stops a Compose service that the same run restarted
+  (2026-12-22)**: in the node role's
+  `tasks/invoke-system-wide-configuration-handlers.yaml`, "Reload Docker Compose
+  services" skips only a project that the run started, so a project that
+  "Restart Docker Compose services" restarted still gets the `SIGHUP`. A process
+  that has not installed its handler yet exits with status 129 and stays down
+  (`InstanceDown` reports a monitoring backend's Prometheus). First step: skip
+  the reload of an item whose project the run restarted, proven by an apply that
+  changes a restart entry and a reload entry together, since Molecule skips both
+  tasks. Until then, read `docker compose ps` after an apply of a stack.
 
 ### Reliability and resilience
 
@@ -895,6 +905,22 @@ reliability risks first, then security exposure, then automation):
   on. Blocks: the phone backup alert
   ([Monitoring and alerting](#monitoring-and-alerting)), until its Phone backup
   row; the Google storage item below, until its Deletion check row.
+- **Turn off gunicorn's control socket in the machine learning service
+  (2026-12-22)**: at each start the service logs
+  `Control server error: [Errno 13] Permission denied: '/var/empty/.gunicorn'`,
+  because gunicorn (26.0.0) creates the socket of its `gunicornc` command under
+  the home of the service user, which is `/var/empty`; the service runs without
+  it. First step: pass `--no-control-socket` through `GUNICORN_CMD_ARGS` in the
+  machine learning environment of the `photos` role, and assert in the host test
+  that the line is gone.
+- **Create the administrator of a new photo library from the secrets store
+  (2026-12-22)**: a server with an empty database serves the sign-up page to the
+  lab network until someone registers the first user, who becomes the
+  administrator; the module has no option for it, and the account of the library
+  on pve2 was created by hand. First step: a unit of the `photos` role that
+  calls `POST /api/auth/admin-sign-up` while the server reports `isInitialized`
+  as false, with the credentials from the store. Depends on: the secrets
+  management rollout ([Security](#security)), its NixOS delivery row.
 - **Google account backup rollout (2026-11-30)**: the rows of the
   [Google Account Backup status table](./google-account-backup.md#implementation-status)
   that are not `Fully Implemented`, in the table's order, each
