@@ -114,31 +114,33 @@ in
         "server-local": (f"{keys}/local.pem", f"{keys}/local-key.pem"),
     }
 
-    def bao_as(entry, command):
+    # Annotated: the test driver checks the types, and the linter reads a file
+    # with a bare function definition as Python
+    def bao_as(entry: str, command: str) -> str:
         certificate, key = logins[entry]
         login = f"{store} bao login -no-store -token-only -method=cert -client-cert={certificate} -client-key={key} name={entry}"
         return f"token=\"$({login})\" && {store} BAO_TOKEN=\"$token\" bao {command} 2>&1"
 
-    def expect_denied(entry, command):
+    def expect_denied(entry: str, command: str) -> None:
         answer = machine.fail(bao_as(entry, command))
         assert "permission denied" in answer, f"Expected a refusal for lack of a right from {entry}: {command}, got: {answer}"
 
-    def expect_value(entry, path, expected):
+    def expect_value(entry: str, path: str, expected: str) -> None:
         actual = machine.succeed(bao_as(entry, f"kv get -mount=lab -field=value {path}")).strip()
         assert actual == expected, f"Expected {expected} at {path} for {entry}, got: {actual}"
 
-    def unit_property(unit, name):
+    def unit_property(unit: str, name: str) -> str:
         return machine.succeed(f"systemctl show --property={name} --value {unit}").strip()
 
-    def expect_run(unit):
+    def expect_run(unit: str) -> None:
         machine.wait_until_succeeds(f"systemctl show --property=ActiveState --value {unit} | grep --line-regexp --extended-regexp 'inactive|failed' > /dev/null", timeout=120)
         result = unit_property(unit, "Result")
         assert result == "success", f"The last run of {unit} ended with: {result}"
 
-    def expect_in_journal(unit, text):
+    def expect_in_journal(unit: str, text: str) -> None:
         machine.wait_until_succeeds(f"journalctl --unit={unit} --output=cat | grep --fixed-strings '{text}' > /dev/null", timeout=60)
 
-    def wait_until_unsealed():
+    def wait_until_unsealed() -> None:
         machine.wait_until_succeeds(f"{store} bao status -format=json | jq --exit-status '.initialized and (.sealed | not) and .is_self and .type == \"static\"' > /dev/null", timeout=120)
 
     # The first start: a key pair for the listener and one for the server's
