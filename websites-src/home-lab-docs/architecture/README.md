@@ -453,6 +453,18 @@ reliability risks first, then security exposure, then automation):
   describe together with the cost of a reinstall. Align at pve2's next reinstall
   by choosing a ZFS root in the installer with Secure Boot off; a reinstall only
   for this is not worth that cost.
+- **Assert the preconditions of a release upgrade (2026-12-21)**: step 1 of the
+  [release upgrade procedure](../guides/operations/linux-administration.md#release-upgrade)
+  is read by hand: the held packages, the free space on the root filesystem, and
+  the out-of-tree kernel modules. First step: assertions that run when
+  `debian_release_force_upgrade` is set, each with a Molecule case where it must
+  fire, then the step cut down to what stays a judgment.
+- **Declare the BMC settings of pve2 (2026-12-21)**: the fan thresholds and the
+  Operator account exist only in the BMC and in the
+  [hardware guide](../guides/operations/hardware.md), and the thresholds may
+  need applying again after a BMC reset. First step: a task that reads both with
+  `ipmitool` and compares them with inventory values, before any task writes
+  them.
 - **Prometheus node exporter on the Asus RT-AX86U**: copy the node public key to
   the router, trust its host key on the connecting node, run the arm64 release
   binary from USB storage, relaunch it when not running from a `cru` cron entry,
@@ -712,6 +724,12 @@ reliability risks first, then security exposure, then automation):
   with checksum errors on its device showed none on its root (ZFS 2.4). First
   step: fix the docstring in the next change to the collector, since a change to
   it needs an apply on both Proxmox nodes.
+- **Silence a planned downtime through a playbook (2026-12-21)**: a planned
+  shutdown takes `amtool` silences sized and matched by hand, as the
+  [monitoring operations guide](../guides/operations/monitoring.md) explains,
+  while the OS packages role adds the silences of a reboot by itself
+  (`tasks/reboot.yaml`). First step: move those tasks to a file that a downtime
+  playbook includes with a duration, and read its silences on a replica.
 - **Declarative Grafana admin credentials**: vault-backed
   `GF_SECURITY_ADMIN_USER` and `GF_SECURITY_ADMIN_PASSWORD` environment
   variables in the monitoring backend compose template, so a fresh replica
@@ -815,6 +833,13 @@ reliability risks first, then security exposure, then automation):
   interface); verify the firmware line, the `ember` driver support, and the
   update path before buying. The coordinator backup carries the network across
   the adapter change, as it does across a reflash.
+- **Declare the Zigbee device settings (2026-12-21)**: the settings of the
+  presence sensor are a list in the
+  [Zigbee2MQTT operations guide](../guides/operations/zigbee2mqtt.md#kitchen-presence-sensor),
+  written by hand through the MQTT API, and a device can change them. First
+  step: decide where the declaration lives (the configuration that the node role
+  renders, or a list that a task publishes and reads back), from what
+  Zigbee2MQTT persists for that device.
 - Exclude the kitchen presence sensor's illuminance entity from the Home
   Assistant recorder: the device reports it every few seconds by design, which
   fills the database and buries the occupancy history the
@@ -912,6 +937,23 @@ reliability risks first, then security exposure, then automation):
   and of the Google accounts get theirs there too. Depends on: the destination
   item below. Blocks: the bulk deletions of the Google storage item above.
 
+- **Restore a host's SSH identity by name (2026-12-21)**: the
+  [backup operations guide](../guides/operations/backup.md#in-place-through-the-playbook)
+  passes `restore-workloads.yaml` a hand-written JSON list of seven paths and
+  the unit to restart. First step: a variable of the playbook that selects that
+  list, with a case in `verify-restore-workloads.yml`, then the guide's command
+  cut down to it.
+- **Restore to a scratch target through the playbook (2026-12-21)**: a restore
+  for inspection is a `systemd-run` command typed on the host, as the
+  [guide](../guides/operations/backup.md#for-inspection-through-the-script)
+  shows. First step: a target variable in `restore-workloads.yaml` that stops no
+  service, with the drill's scratch directory as its documented value.
+- **Run the first backup and drill from the role (2026-12-21)**: after a host's
+  first apply, the job, the exporter restart, and the drill are started by hand,
+  as the [guide](../guides/operations/backup.md#the-exporter) says, and
+  `ResticMetricsMissing` fires until they are. First step: have the backup role
+  start them when it has just initialized a repository, with a Molecule case on
+  a fresh repository.
 - Back up the Tailscale node state and automate the Samba passwords on the
   Debian hosts, so a re-provisioned host needs neither a manual tailnet re-join
   with route re-approval nor `smbpasswd` runs. Both hold secret material; the
@@ -1051,6 +1093,19 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   test through the backdoor on the pinned nixpkgs, then rewrite
   [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
   from what worked.
+- **Give each script its usage text (2026-12-21)**: the scripts that
+  `grep -L -- '--help' scripts/*.sh` lists print no usage text, so the
+  [operational scripts guide](../guides/development/operational-scripts.md) is
+  their only description. First step: one script per change, the usage text
+  first, then its guide entry cut down to the patterns and the reasons, and the
+  guide's row of `test/docs-shape/guide-limits.txt` lowered.
+- **Move the dated history out of the guides (2026-12-21)**:
+  `test/docs-shape/guide-limits.txt` records how many lines of each guide carry
+  a date, against the rule of the
+  [documentation guide](../guides/development/documentation.md) that a page
+  states what is. First step: the guide with the highest count, each dated
+  passage to a commit body, an archive note, or a deletion, and the count of its
+  row lowered in the same change.
 
 - Documentation automation: generate the endpoints list, the monitoring checks,
   the inventory, the list of Home Assistant automations, the list of cron jobs,
