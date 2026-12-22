@@ -99,6 +99,15 @@ stayed mounted on hl01 through the NAS container reboots of 2026-10-03 and
 2026-10-09, with no alert). I/O in flight gets an error and the applications
 retry on their own.
 
+## After the NAS changes address
+
+A mount keeps the address that the name had when it was mounted. On hl01 the
+kernel resolves the name again when it reconnects, 180 seconds after the server
+stopped answering, and the containers keep the share. raspberrypi2 lacks the
+helper for that lookup (`key.dns_resolver`, of the `keyutils` package): restart
+its mount unit, then start the services that the restart stopped
+(`systemctl list-dependencies --reverse <unit>` lists them).
+
 ## Park a project
 
 Every Compose project has a `docker-compose-up-<project>.service` unit, wanted

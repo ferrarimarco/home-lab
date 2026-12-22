@@ -17,10 +17,10 @@
 800 2 operations/hardware.md
 2000 4 operations/home-assistant.md
 2800 42 operations/host-power.md
-1800 2 operations/linux-administration.md
+1950 2 operations/linux-administration.md
 3100 10 operations/monitoring.md
 2100 0 operations/network-boot.md
-1000 3 operations/network-shares.md
+1050 3 operations/network-shares.md
 1600 5 operations/proxmox.md
 200 0 operations/tailscale.md
 600 1 operations/unresponsive-host.md

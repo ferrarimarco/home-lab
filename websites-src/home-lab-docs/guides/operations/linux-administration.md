@@ -192,6 +192,26 @@ instead.
 - Get the list of open ports on a system (with superuser privileges, it also
   returns process information): `sudo netstat -nlp`
 
+### Move a host to a DHCP reservation
+
+Declare the address in the host's `network_interfaces` entry of the Ansible
+inventory and apply the `gateway-dnsmasq.yaml` playbook, which restarts the
+gateway's dnsmasq ([gateway role](../development/ansible.md#the-gateway-role)).
+From that restart the name resolves to the reserved address while the host keeps
+its lease, so the host is unreachable by name until it asks for a new one:
+
+```shell
+networkctl reconfigure <interface>
+```
+
+`networkctl renew` returns success and sends no request (systemd 262, read with
+a packet capture). The command drops every connection to the host: start it
+detached when connected to that host (`systemd-run --on-active=3`), or from the
+Proxmox node for a guest (`pct exec`, `qm guest exec`). The clients of a NAS
+that moves recover as the
+[network share clients guide](./network-shares.md#after-the-nas-changes-address)
+describes.
+
 ## Disks, partitions, and filesystems
 
 - Get the list of block devices: `lsblk`

@@ -1135,6 +1135,14 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   from one data structure, for example a Nix attrset emitted to `tfvars` via
   `nix eval`, so each share is declared once and the three halves cannot drift
   (see [per-host shares](./nas-lxc-container.md#51-adding-per-host-shares)).
+- **Let raspberrypi2 follow a NAS that changes address (2026-12-22)**: its share
+  mount kept the former address of nas-pve1 until its mount unit was restarted,
+  because the host lacks the `keyutils` package, whose `key.dns_resolver` lets
+  the kernel resolve the server's name again when it reconnects. hl01 has the
+  package as a dependency of `cifs-utils`. First step: declare `keyutils` beside
+  `cifs-utils` in the host's packages, and read whether the mount then follows a
+  name that changes address; then drop the raspberrypi2 sentence from the
+  [network share clients guide](../guides/operations/network-shares.md#after-the-nas-changes-address).
 
 ### Documentation
 
