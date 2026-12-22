@@ -57,8 +57,19 @@ exit_if_container_is_running "${LINTER_CONTAINER_NAME}" "lint run or linter shel
 
 # The results of an earlier run would read as this run's verdict when this run
 # stops before the linter writes its own. A run in progress owns the files, so
-# they go only once no other run holds the container.
-rm -fr -- super-linter.log super-linter-output
+# they go only once no other run holds the container. An interrupted run
+# leaves them owned by root, as the linter container wrote them, so the
+# container removes what this user cannot. A linter shell writes no results and
+# leaves the earlier ones to read.
+if [ "${LINTER_CONTAINER_OPEN_SHELL:-}" != "true" ] && ! rm -fr -- super-linter.log super-linter-output; then
+  echo "Removing the results of the earlier run through the linter container"
+  docker run \
+    --entrypoint rm \
+    --rm \
+    --volume "$(pwd)":/tmp/lint \
+    "${LINTER_CONTAINER_IMAGE}" \
+    -fr -- /tmp/lint/super-linter.log /tmp/lint/super-linter-output
+fi
 
 check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
 
