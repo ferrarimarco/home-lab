@@ -35,8 +35,9 @@ all dependency updates to Renovate.
   [12957](https://github.com/dependabot/dependabot-core/issues/12957).
 
 The `check-dependabot` pre-commit hook validates the configuration file against
-its schema in every lint run: on every pull request and every push to the
-default branch in the lint workflow, and locally with `scripts/lint.sh`.
+its schema in a lint run, once the hooks before it pass: on every pull request
+and every push to the default branch in the lint workflow, and locally with
+`scripts/lint.sh`.
 
 The schema check only validates the syntax. Dependabot reads the configuration
 file when you push it to the default branch, and starts a job for each entry.
