@@ -496,6 +496,13 @@ reliability risks first, then security exposure, then automation):
   with a fake Download Master package, as the
   [gateway notes](../archive/asus-rt-ax86u-tim-gateway.md#script-launchers-and-firmware-update-signals)
   describe. No USB storage is attached to the router, so start with that stick.
+- **Decide whether the Raspberry Pis move to NixOS (2026-12-22)**: raspberrypi2,
+  the one Raspberry Pi in use, is configured by the node role's Raspberry Pi
+  tasks (bootloader configuration, kernel command line, Argon case, hardware
+  watchdog), and the flake has no ARM host. First step: list those tasks and
+  what replaces each on NixOS at the pinned nixpkgs, and where an ARM system
+  would be built; then install one on a decommissioned Raspberry Pi. The outcome
+  decides how much of the node role stays.
 - raspberrypi2:
     - Enable TRIM on the external SSD
       ([reference](https://www.jeffgeerling.com/blog/2020/enabling-trim-on-external-ssd-on-raspberry-pi)).
