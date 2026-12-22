@@ -665,6 +665,21 @@ if [ "${LOGIN_LIFETIMES}" != "900 28800 900 3600" ]; then
   echo "FAILED: the tokens of the logins last: ${LOGIN_LIFETIMES}"
   exit 1
 fi
+
+echo "Case: a login registered without a lifetime gets tokens of 32 days"
+# The default that the lifetimes of operator-admin and server-local are set
+# against. A certificate logs in under each entry that registers it.
+fixture_as_local write auth/cert/certs/without-a-lifetime \
+  "certificate=@${HOST_CERTIFICATE_FILE_PATH}" token_policies=host-alpha >/dev/null ||
+  fail "the server does not register a login without a lifetime"
+DEFAULT_LOGIN_LIFETIME="$(login_lifetime without-a-lifetime "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}")"
+fixture_as_local delete auth/cert/certs/without-a-lifetime >/dev/null ||
+  fail "the server does not remove the login without a lifetime"
+if [ "${DEFAULT_LOGIN_LIFETIME}" != "$((32 * 86400))" ]; then
+  echo "FAILED: the tokens of a login without a lifetime last ${DEFAULT_LOGIN_LIFETIME} seconds, not 32 days: the Logins section of the Secrets Management specification states the figure"
+  exit 1
+fi
+
 bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/store.snap" >/dev/null
 
 # The path of the scratch directory of the instance, while one exists
