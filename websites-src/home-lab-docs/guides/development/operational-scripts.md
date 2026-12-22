@@ -137,6 +137,8 @@ The script runs:
   Markdown and text files. The script skips it when the given paths hold no such
   file, since textlint fails without one.
 - `terraform fmt -recursive` on Terraform files.
+- `nix fmt`, the formatter of the flake, from the host, when a given path is a
+  Nix file or a directory that holds the flake or lies in it.
 
 The script runs textlint and markdownlint before Prettier, so that Prettier
 formats the results of their fixes.

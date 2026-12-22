@@ -190,7 +190,9 @@ commit first. What the run showed:
 
 - `nix flake metadata <path>`: show flake metadata
 - `nix flake show <path>`: show information about the flake
-- `nix fmt . -- --clear-cache`: format the Nix codebase
+- `scripts/format.sh config/nix`, from the repository root: format the Nix
+  codebase with the formatter of the flake (`nix fmt`), whose cache
+  `nix fmt . -- --clear-cache` resets
 - `nix build .#checks.x86_64-linux.lint-treefmt-nix --verbose`: run linting and
   formatting checks
 - `nixos-rebuild switch --flake ".#<host>" --target-host "<ssh-user>@<host>" --sudo`:
