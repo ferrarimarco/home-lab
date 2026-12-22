@@ -31,11 +31,11 @@ generate_key_pair() {
   local key_file_path="${KEYS_DIRECTORY_PATH}/${1}-key.pem"
   local certificate_file_path="${KEYS_DIRECTORY_PATH}/${1}.pem"
 
-  if [ -e "${key_file_path}" ] && [ -e "${certificate_file_path}" ]; then
+  if [ -s "${key_file_path}" ] && [ -s "${certificate_file_path}" ]; then
     echo "Key pair ${1}: in place"
     return 0
   fi
-  if [ -e "${key_file_path}" ] || [ -e "${certificate_file_path}" ]; then
+  if [ -s "${key_file_path}" ] || [ -s "${certificate_file_path}" ]; then
     echo "Half of the key pair ${1} is missing in ${KEYS_DIRECTORY_PATH}. Restore it, or remove the other half: the pair is then generated again, and its certificate takes the place of the old one where that one is registered or committed." >&2
     exit "${ERR_HALF_A_KEY_PAIR}"
   fi

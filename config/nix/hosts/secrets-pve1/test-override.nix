@@ -62,20 +62,24 @@ in
         inherit declaration;
       };
 
-      # A declaration that lost the host, and what the unit never removes: the
-      # login of the operator, its policy, and the policy of the server
-      specialisation.without-the-protected.configuration.homeLab.secretsStore.declaration = lib.mkForce (
-        declaration
-        // {
-          policies = removeAttrs declaration.policies [
-            "host-alpha"
-            "operator-admin"
-            "server-local"
-          ];
-          logins = removeAttrs declaration.logins [ "operator-admin" ];
-          hostLogins = { };
-        }
-      );
+      specialisation.without-the-protected.configuration = {
+        # A declaration that lost the host, and what the unit never removes:
+        # the login of the operator, its policy, and the policy of the server
+        homeLab.secretsStore.declaration = lib.mkForce (
+          declaration
+          // {
+            policies = removeAttrs declaration.policies [
+              "host-alpha"
+              "operator-admin"
+              "server-local"
+            ];
+            logins = removeAttrs declaration.logins [ "operator-admin" ];
+            hostLogins = { };
+          }
+        );
+        # A changed setting of the server, which the activation restarts for
+        services.openbao.settings.log_level = "debug";
+      };
 
       # Ansible delivers the seal key to the node, whose directory the
       # container mounts
@@ -117,9 +121,15 @@ in
     # Annotated: the test driver checks the types, and the linter reads a file
     # with a bare function definition as Python
     def bao_as(entry: str, command: str) -> str:
+        return f"token=\"$({login_of(entry)})\" && {store} BAO_TOKEN=\"$token\" bao {command} 2>&1"
+
+    def login_of(entry: str) -> str:
         certificate, key = logins[entry]
-        login = f"{store} bao login -no-store -token-only -method=cert -client-cert={certificate} -client-key={key} name={entry}"
-        return f"token=\"$({login})\" && {store} BAO_TOKEN=\"$token\" bao {command} 2>&1"
+        return f"{store} bao login -no-store -token-only -method=cert -client-cert={certificate} -client-key={key} name={entry}"
+
+    def expect_no_login(entry: str) -> None:
+        answer = machine.fail(f"{login_of(entry)} 2>&1")
+        assert "invalid certificate" in answer, f"Expected the server to know no login {entry}, got: {answer}"
 
     def expect_denied(entry: str, command: str) -> None:
         answer = machine.fail(bao_as(entry, command))
@@ -132,16 +142,29 @@ in
     def unit_property(unit: str, name: str) -> str:
         return machine.succeed(f"systemctl show --property={name} --value {unit}").strip()
 
+    def expect_new_run(unit: str, previous_run: str) -> None:
+        machine.wait_until_succeeds(f"test \"$(systemctl show --property=InvocationID --value {unit})\" != '{previous_run}'", timeout=300)
+        expect_run(unit)
+
     def expect_run(unit: str) -> None:
-        machine.wait_until_succeeds(f"systemctl show --property=ActiveState --value {unit} | grep --line-regexp --extended-regexp 'inactive|failed' > /dev/null", timeout=120)
+        # A run takes seconds, and minutes where the test runs on emulation
+        machine.wait_until_succeeds(f"systemctl show --property=ActiveState --value {unit} | grep --line-regexp --extended-regexp 'inactive|failed' > /dev/null", timeout=900)
         result = unit_property(unit, "Result")
         assert result == "success", f"The last run of {unit} ended with: {result}"
 
+    # Each start of the server runs the unit of the declaration, which the
+    # next step would otherwise meet halfway
+    def start_server(command: str) -> None:
+        last_run = unit_property(apply_unit, "InvocationID")
+        machine.succeed(command)
+        wait_until_unsealed()
+        expect_new_run(apply_unit, last_run)
+
     def expect_in_journal(unit: str, text: str) -> None:
-        machine.wait_until_succeeds(f"journalctl --unit={unit} --output=cat | grep --fixed-strings '{text}' > /dev/null", timeout=60)
+        machine.wait_until_succeeds(f"journalctl --unit={unit} --output=cat | grep --fixed-strings '{text}' > /dev/null", timeout=300)
 
     def wait_until_unsealed() -> None:
-        machine.wait_until_succeeds(f"{store} bao status -format=json | jq --exit-status '.initialized and (.sealed | not) and .is_self and .type == \"static\"' > /dev/null", timeout=120)
+        machine.wait_until_succeeds(f"{store} bao status -format=json | jq --exit-status '.initialized and (.sealed | not) and .is_self and .type == \"static\"' > /dev/null", timeout=300)
 
     # The first start: a key pair for the listener and one for the server's
     # own login, generated before the server, which reads them, and the seal
@@ -162,6 +185,7 @@ in
     names = machine.succeed(f"openssl x509 -in {keys}/listener.pem -noout -ext subjectAltName")
     assert "DNS:secrets-pve1.edge.lab.ferrari.how, DNS:localhost" in names, f"Unexpected names of the listener: {names}"
     key_pairs = machine.succeed(f"sha256sum {keys}/*")
+    expect_in_journal("openbao.service", '"type":"request"')
 
     # The declaration at the start, on a storage without the canary: the
     # operator and the server log in, the host does not, nothing is generated,
@@ -169,13 +193,17 @@ in
     expect_in_journal(apply_unit, "Mount lab: created")
     expect_run(apply_unit)
     expect_in_journal(apply_unit, "provisioning/canary does not exist")
-    machine.fail(bao_as("host-alpha", "token lookup"))
+    expect_no_login("host-alpha")
     expect_denied("server-local", "kv put -mount=lab -cas=0 provisioning/canary value=canary")
     listing = machine.succeed(bao_as("server-local", "kv list -format=json -mount=lab") + " || true").strip()
     assert listing == "{}", f"Expected an empty store before the canary, got: {listing}"
 
     # The check of the supplied secrets, by its timer's unit
     machine.succeed("systemctl is-active openbao-check-supplied-secrets.timer")
+    schedule = machine.succeed("systemctl show --property=TimersCalendar,Triggers openbao-check-supplied-secrets.timer")
+    # systemd prints the schedule as written or in its full form
+    hourly = "OnCalendar=hourly" in schedule or "OnCalendar=*-*-* *:00:00" in schedule
+    assert hourly and f"Triggers={check_unit}" in schedule, f"Unexpected timer of the check: {schedule}"
     machine.succeed(bao_as("operator-admin", "kv put -mount=lab -cas=0 provisioning/canary value=canary"))
     machine.fail(f"systemctl start {check_unit}")
     assert unit_property(check_unit, "ActiveState") == "failed", "The check passes while a supplied secret is missing"
@@ -185,10 +213,9 @@ in
 
     # An activation runs the unit again, which, the canary in place, enrolls
     # the host and generates the secret
-    first_run = unit_property(apply_unit, "InvocationID")
+    last_run = unit_property(apply_unit, "InvocationID")
     machine.succeed("/run/current-system/bin/switch-to-configuration test 2>&1")
-    assert unit_property(apply_unit, "InvocationID") != first_run, "An activation did not run the unit of the declaration"
-    expect_run(apply_unit)
+    expect_new_run(apply_unit, last_run)
     expect_in_journal(apply_unit, "Secret hosts/alpha/key: created")
 
     # Who reads what
@@ -207,21 +234,40 @@ in
     expect_denied("server-local", "kv get -mount=lab hosts/alpha/key")
     expect_denied("server-local", "kv put -mount=lab hosts/alpha/key value=replaced")
 
-    # A restart: the server unseals by itself, on the same storage and with
-    # the same key pairs
-    machine.succeed("systemctl restart openbao.service")
-    wait_until_unsealed()
+    # A restart of the unit of the key pairs, which restarts the server: the
+    # pairs stay in place, the server unseals by itself on the same storage,
+    # and the unit applies the declaration again
+    start_server("systemctl restart openbao-keys.service")
+    expect_in_journal("openbao-keys.service", "Key pair listener: in place")
+    expect_in_journal("openbao-keys.service", "Key pair local: in place")
+    assert machine.succeed(f"sha256sum {keys}/*") == key_pairs, "A start replaced a key pair"
     expect_value("operator-provisioning", "provisioning/canary", "canary")
-    assert machine.succeed(f"sha256sum {keys}/*") == key_pairs, "A restart replaced a key pair"
 
-    # A declaration without the host, the operator's login, and the policies
-    # of the operator and of the server removes the host alone
+    # The unit refuses half of a pair, and the server does not start without
+    # it. The check of the supplied secrets then fails, and does not start a
+    # stopped server.
+    machine.succeed(f"mv {keys}/local.pem /root/local.pem")
+    machine.fail("systemctl restart openbao-keys.service")
+    expect_in_journal("openbao-keys.service", "Half of the key pair local is missing")
+    machine.fail("systemctl is-active openbao.service")
+    machine.fail(f"systemctl start {check_unit}")
+    machine.fail("systemctl is-active openbao.service")
+    machine.succeed(f"mv /root/local.pem {keys}/local.pem")
+    start_server("systemctl start openbao.service")
+    assert machine.succeed(f"sha256sum {keys}/*") == key_pairs, "The refusal replaced a key pair"
+
+    # An activation restarts the server for a changed setting. Its declaration,
+    # without the host, the operator's login, and the policies of the operator
+    # and of the server, removes the host alone.
+    last_start = unit_property("openbao.service", "InvocationID")
+    last_run = unit_property(apply_unit, "InvocationID")
     machine.succeed("/run/current-system/specialisation/without-the-protected/bin/switch-to-configuration test 2>&1")
+    assert unit_property("openbao.service", "InvocationID") != last_start, "The activation did not restart the server for a changed setting"
     wait_until_unsealed()
-    expect_run(apply_unit)
+    expect_new_run(apply_unit, last_run)
     expect_in_journal(apply_unit, "Policy host-alpha: removed")
     expect_in_journal(apply_unit, "Login host-alpha: removed")
-    machine.fail(bao_as("host-alpha", "token lookup"))
+    expect_no_login("host-alpha")
     expect_value("operator-admin", "provisioning/canary", "canary")
     machine.succeed(f"systemctl start {apply_unit}")
   '';

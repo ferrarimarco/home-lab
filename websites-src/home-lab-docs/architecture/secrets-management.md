@@ -60,9 +60,9 @@ container on pve1 built on the [LXC framework](./proxmox-lxc.md), with the
 `common`, `comin`, `monitoring`, and `openbao-server` roles and no other
 service. The container is unprivileged, has no swap, and declares no startup
 order, since [nothing waits for it](#starts-without-the-server). The module's
-hardened unit (a dynamic user, a private user namespace, no swap) starts there
-with the nesting feature that the framework enables and no setting relaxed
-(NixOS 26.11, OpenBao 2.7.3, Proxmox VE 9.3.1).
+hardened unit (a dynamic user, a private user namespace, no swap) starts in such
+a container with the nesting feature that the framework enables and no setting
+relaxed (NixOS 26.11, OpenBao 2.7.3, Proxmox VE 9.3.1).
 
 Four directories of the node are bind mounts of the container, as the
 [NAS state](./nas-lxc-container.md#112-samba-state-directory-on-the-host) is, so
@@ -223,7 +223,8 @@ Nix data of the `openbao-server` role, `declaration.nix`, built from the
 committed certificates. The role's program, `apply-declaration.sh`, applies them
 as `server-local` and removes the policies, the password policies, and the
 logins that are no longer declared. A unit on the server runs it at every
-activation and at every start. Enrolling a host is therefore a commit that comin
+activation and at every start of the server, and fails instead of starting a
+server that someone stopped. Enrolling a host is therefore a commit that comin
 deploys, and the host test of the server asserts who reads what. No value is
 ever in Nix.
 

@@ -212,13 +212,12 @@ reliability risks first, then security exposure, then automation):
   under [Backup](#backup), the photo library administrator item, and under
   [Host configuration](#host-configuration), the hl01 workloads item, until its
   NixOS delivery row.
-    - Server container, what its row lacks, in order: the node directories and
-      the seal key delivery, for which the Ansible container needs a mount of
-      the recovery material, since it mounts `config/ansible` alone; the
-      container resource, with memory for a comin deployment without swap (comin
-      peaked at 0.78 GB on nas-pve1, and pve1 had 1.3 GB available, on
-      2026-12-22); the scrape target, with the container; the listener's
-      certificate, committed once the server generated it.
+    - Server container, the rest of its row: Ansible delivers the seal key from
+      the recovery material, which its container does not mount (it mounts
+      `config/ansible` alone); the memory of the container holds a comin
+      deployment without swap (on 2026-12-22 comin peaked at 0.78 GB on
+      nas-pve1, `systemctl show -p MemoryPeak comin.service`, and pve1 had 1.3
+      GB available, `free -m`).
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao

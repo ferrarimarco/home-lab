@@ -55,8 +55,8 @@ let
   # A unit that runs the program of the declaration as the login of the server
   # itself, whose key only root reads
   declarationUnit = mode: {
-    # A stopped server fails the run, and a restarted one runs it again
-    requires = [ "openbao.service" ];
+    # A run never starts a server that someone stopped: it fails instead
+    requisite = [ "openbao.service" ];
     after = [ "openbao.service" ];
     environment = {
       BAO_ADDR = "https://localhost:${toString apiPort}";
@@ -187,11 +187,14 @@ in
         ) "seal-previous:${sealDirectory}/${cfg.sealKeys.previous}.key";
       };
 
-      # Inactive once it ran, and wanted by a target that every activation
-      # starts again: it runs at every start and at every activation
+      # Inactive once it ran, so each start of what wants it runs it again:
+      # the server at its starts, and the target at every activation
       openbao-apply-declaration = declarationUnit "apply" // {
         description = "Declaration of the secrets store";
-        wantedBy = [ "multi-user.target" ];
+        wantedBy = [
+          "multi-user.target"
+          "openbao.service"
+        ];
       };
 
       # Fails while a supplied secret is missing, and names it in the journal
