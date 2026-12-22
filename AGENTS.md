@@ -116,8 +116,8 @@ never from the host.
 - **Secrets reach configuration through `vault_*` variables** of the untracked
   Ansible vault and tfvars files. Agents cannot edit vault files: give the user
   the variable name and the vault edit mode of `scripts/run-ansible.sh`, and
-  verify that a variable exists by listing key names through its view mode, as
-  the operational scripts guide describes.
+  verify that a variable exists through its key listing mode, which prints no
+  value, as the operational scripts guide describes.
 - **Check-mode logs embed rendered secrets:** keep them in a directory that only
   the user reads and mask the values when quoting; a reboot or a cleanup can
   empty the session scratchpad, so a log that a later review needs goes

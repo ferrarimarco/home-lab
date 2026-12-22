@@ -4,6 +4,57 @@ set -o errexit
 set -o nounset
 set -o pipefail
 
+usage() {
+  cat <<'EOF_USAGE'
+Usage: scripts/run-ansible.sh [<command>]
+
+Runs Ansible in a container that mounts config/ansible at /etc/ansible. Run it
+from the root of the checkout.
+
+Without a command, runs a playbook against the inventory:
+  ANSIBLE_PLAYBOOK_FILE_NAME
+    Playbook under config/ansible/playbooks (default: main.yaml)
+  ADDITIONAL_ANSIBLE_FLAGS
+    Flags for ansible-playbook, such as "--check --diff", "--limit <host>",
+    "--tags <tag>"
+
+With a command (one quoted string), runs it in the container.
+
+Vault files, with no command and no SSH agent:
+  ANSIBLE_EDIT_VAULT_FILE=true
+    Edit a vault file
+  ANSIBLE_VIEW_VAULT_FILE=true
+    Print a decrypted vault file
+  ANSIBLE_LIST_VAULT_FILE_KEYS=true
+    Print the names of the vault_* variables of a vault file, never their
+    values
+  ANSIBLE_VAULT_FILE_PATH
+    Vault file, relative to config/ansible
+    (default: inventory/group_vars/all/vault.yaml)
+
+Molecule tests, with a Molecule command such as "molecule test":
+  ANSIBLE_TEST_DISTRO
+    Container image of the test instances (required)
+  ANSIBLE_TEST_PLAYBOOK_NAME
+    Playbook to test, without its extension (required)
+  ANSIBLE_TEST_TAGS
+    Value of --tags for a scoped run (default: all)
+
+Container image:
+  ANSIBLE_CONTAINER_IMAGE_ID
+    Image to run instead of the one built here
+  ANSIBLE_CONTAINER_IMAGE_SKIP_BUILD
+    Set to true to skip the build
+EOF_USAGE
+}
+
+case "${1:-}" in
+-h | --help)
+  usage
+  exit 0
+  ;;
+esac
+
 # Doesn't follow symlinks, but it's likely expected for most users
 SCRIPT_BASENAME="$(basename "${0}")"
 SCRIPT_DIRECTORY_PATH="$(dirname "${0}")"
@@ -95,7 +146,9 @@ else
 fi
 
 COMMAND_TO_RUN="docker run"
-if [ -t 0 ]; then
+# The key listing filters the output, which ansible-vault would hand to a
+# pager on a terminal
+if [ -t 0 ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" != "true" ]; then
   COMMAND_TO_RUN="${COMMAND_TO_RUN} -it"
 fi
 
@@ -183,9 +236,9 @@ if [ -n "${ANSIBLE_TEST_DISTRO:-}" ]; then
 
   COMMAND_TO_RUN="${COMMAND_TO_RUN} -v /var/run/docker.sock:/var/run/docker.sock"
 else
-  # The vault edit and view modes run ansible-vault only, which never opens an
-  # SSH connection, so they do not need the agent socket.
-  if [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" != "true" ]; then
+  # The vault modes run ansible-vault only, which never opens an SSH
+  # connection, so they do not need the agent socket.
+  if [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" != "true" ]; then
     SSH_AUTH_SOCKET_DESTINATION_PATH="/ssh-agent"
     COMMAND_TO_RUN="${COMMAND_TO_RUN} --env SSH_AUTH_SOCK=${SSH_AUTH_SOCKET_DESTINATION_PATH}"
 
@@ -221,7 +274,7 @@ elif [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" = "true" ]; then
   ANSIBLE_VAULT_FILE_PATH="${ANSIBLE_DIRECTORY_INSIDE_CONTAINER_MOUNT_PATH}/${ANSIBLE_VAULT_FILE_PATH:-"inventory/group_vars/all/vault.yaml"}"
   ANSIBLE_COMMAND_EDIT_VAULT_FILE="ansible-vault edit --vault-id ${ANSIBLE_VAULT_FULL_ID} ${ANSIBLE_VAULT_FILE_PATH}"
   COMMAND_TO_RUN="${COMMAND_TO_RUN} ${ANSIBLE_COMMAND_EDIT_VAULT_FILE}"
-elif [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" = "true" ]; then
+elif [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" = "true" ] || [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" = "true" ]; then
   ANSIBLE_VAULT_FILE_PATH="${ANSIBLE_DIRECTORY_INSIDE_CONTAINER_MOUNT_PATH}/${ANSIBLE_VAULT_FILE_PATH:-"inventory/group_vars/all/vault.yaml"}"
   ANSIBLE_COMMAND_VIEW_VAULT_FILE="ansible-vault view --vault-id ${ANSIBLE_VAULT_FULL_ID} ${ANSIBLE_VAULT_FILE_PATH}"
   COMMAND_TO_RUN="${COMMAND_TO_RUN} ${ANSIBLE_COMMAND_VIEW_VAULT_FILE}"
@@ -256,7 +309,13 @@ fi
 
 echo "Running command: ${COMMAND_TO_RUN}"
 COMMAND_RETURN_CODE=0
-eval "${COMMAND_TO_RUN}" || COMMAND_RETURN_CODE=$?
+if [ -z "${1:-}" ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" = "true" ]; then
+  # Every vaulted variable has the vault prefix, and a value never starts a
+  # line: only the names leave this script
+  eval "${COMMAND_TO_RUN}" | grep --only-matching --extended-regexp '^vault[a-zA-Z_0-9-]*' || COMMAND_RETURN_CODE=$?
+else
+  eval "${COMMAND_TO_RUN}" || COMMAND_RETURN_CODE=$?
+fi
 
 if [ "${ANSIBLE_TEST_COMMAND_LEAVES_NO_INSTANCES:-"false"}" = "true" ] && [ "${COMMAND_RETURN_CODE}" -eq 0 ]; then
   rm -f -- "${ANSIBLE_TEST_MOLECULE_CHECKOUT_FILE_PATH}"

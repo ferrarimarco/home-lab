@@ -377,18 +377,14 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     key added from the user's own shell, because the key has a passphrase.
 
     The script also wraps `ansible-vault` for vault file maintenance: neither
-    the host nor the Nix dev shells provide `ansible-vault`. Set
-    `ANSIBLE_EDIT_VAULT_FILE=true` to edit a vault file, or
-    `ANSIBLE_VIEW_VAULT_FILE=true` to view one read-only. Both modes default to
-    `inventory/group_vars/all/vault.yaml`; select a different file with
-    `ANSIBLE_VAULT_FILE_PATH` (relative to `config/ansible`). An edit changes
-    the secret files: on exit, in any mode, the script warns when they have no
-    backup, as the `scripts/backup-secrets.sh` entry describes. For example, to
-    list the key names a vault file defines without exposing secret values:
+    the host nor the Nix dev shells provide `ansible-vault`. Its `--help` lists
+    the vault modes and the variable that selects a file. An edit changes the
+    secret files: on exit, in any mode, the script warns when they have no
+    backup, as the `scripts/backup-secrets.sh` entry describes. To check that a
+    variable exists, list the names a vault file defines, which prints no value:
 
     ```shell
-    ANSIBLE_VIEW_VAULT_FILE=true scripts/run-ansible.sh \
-      | grep -oE '^vault[a-zA-Z_0-9-]*'
+    ANSIBLE_LIST_VAULT_FILE_KEYS=true scripts/run-ansible.sh
     ```
 
     The edit mode opens an existing file only, since `ansible-vault edit` reads
@@ -400,11 +396,8 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     scripts/run-ansible.sh "ansible-vault create --vault-id home_lab_vault@/etc/ansible/home_lab_vault_password_file /etc/ansible/inventory/host_vars/<host>/vault.yaml"
     ```
 
-    Never print decrypted vault values: pipe `ansible-vault view` output through
-    a filter (as above) that only surfaces key names. The filter anchors on the
-    `vault` prefix because all vaulted variables follow the `vault_*` naming
-    convention, and the script's own log output shares the stream with the
-    decrypted content.
+    Never print decrypted vault values: the view mode is for a terminal of the
+    user.
 
     The script builds the Ansible container image on each run. To run an
     existing container image instead, set `ANSIBLE_CONTAINER_IMAGE_ID` to the
