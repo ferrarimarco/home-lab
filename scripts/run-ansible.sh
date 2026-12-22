@@ -71,6 +71,14 @@ if [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" = "true" ] && [ "${ANSIBLE_EDIT_
   exit "${ERR_ARGUMENT_EVAL}"
 fi
 
+# A Molecule command needs both test variables: the image of the test instances
+# also selects the build target that holds Molecule, so without it the
+# container has no molecule to run.
+if [[ "${1:-}" == molecule* || -n "${ANSIBLE_TEST_DISTRO:-}" ]] && [[ -z "${ANSIBLE_TEST_DISTRO:-}" || -z "${ANSIBLE_TEST_PLAYBOOK_NAME:-}" ]]; then
+  echo "A Molecule command needs ANSIBLE_TEST_DISTRO and ANSIBLE_TEST_PLAYBOOK_NAME: ${SCRIPT_BASENAME} --help describes them" >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+fi
+
 # A vault edit changes the secret files
 trap warn_about_secrets_without_backup EXIT
 

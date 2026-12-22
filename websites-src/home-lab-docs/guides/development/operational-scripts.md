@@ -531,12 +531,10 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     two commands that start together. Wait for the run to finish, as for a lint
     run; a `molecule login` shell holds the name until it is closed.
 
-    Both variables are required: `ANSIBLE_TEST_DISTRO` also switches the
-    container image build to the target that contains Molecule, so a bare
-    `scripts/run-ansible.sh "molecule test"` fails with
-    `exec: "molecule": executable file not found`. A Molecule run needs no SSH
-    agent: the script does not forward the socket when `ANSIBLE_TEST_DISTRO` is
-    set.
+    The script refuses a Molecule command without both variables:
+    `ANSIBLE_TEST_DISTRO` also switches the container image build to the target
+    that contains Molecule. A Molecule run needs no SSH agent: the script does
+    not forward the socket when `ANSIBLE_TEST_DISTRO` is set.
 
 - `scripts/run-terraform.sh`: iterates over the numbered Terraform service
   directories in `config/terraform` and runs `terraform init` and
