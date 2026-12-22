@@ -112,7 +112,8 @@ because Git replaces the index file instead of writing to it.
 
 `scripts/format.sh` formats the given paths (default: the whole repository) with
 the formatters that super-linter validates in check mode, running them from the
-same pinned super-linter container image so results match what CI expects:
+same pinned super-linter container image so results match what CI expects, and
+with the formatter of the flake:
 
 ```shell
 scripts/format.sh [path ...]
@@ -143,9 +144,9 @@ The script runs:
 The script runs textlint and markdownlint before Prettier, so that Prettier
 formats the results of their fixes.
 
-Directories go through every formatter; single files only go through the
-formatters that support their file type. Use it as the fast inner loop when
-editing: the check-mode `scripts/lint.sh` run remains the authoritative verdict.
+A single file only goes through the formatters that support its type. Use it as
+the fast inner loop when editing: the check-mode `scripts/lint.sh` run remains
+the authoritative verdict.
 
 The fixers that `scripts/format.sh` covers, and the ones it knowingly delegates
 to super-linter fix mode, are listed in `scripts/common.sh`. `scripts/lint.sh`
