@@ -26,6 +26,7 @@ secret.yaml
 # Python bytecode caches
 __pycache__/
 *.pyc
+.mypy_cache
 
 # Ansible Vault
 home_lab_vault_password_file
