@@ -17,18 +17,9 @@ working Docker installation.
 repository, using the same container image version and configuration as the
 `Lint` CI workflow (`.github/workflows/lint.yaml` and
 `config/lint/super-linter.env`), so a clean local run closely predicts a clean
-CI run:
-
-```shell
-scripts/lint.sh
-```
-
-The script also runs from a
-[Git worktree](https://git-scm.com/docs/git-worktree): a worktree holds only the
-working files, so the script mounts the main repository's metadata directory
-into the container at the same absolute path, as the
-[super-linter local run documentation](https://github.com/super-linter/super-linter/blob/main/docs/run-linter-locally.md)
-describes.
+CI run. Its usage text (`scripts/lint.sh --help`) describes the modes, the
+variables, the files that hold the results, and the checks it makes besides the
+linters, each with its exit status.
 
 The linters read the files of the last commit, by configuration:
 `config/lint/super-linter.env` sets `VALIDATE_ALL_CODEBASE=true` and leaves
@@ -42,71 +33,39 @@ so a new kind of secret file in the checkout fails the local run until
 `config/lint/trivy.yaml` skips its path, and `config/lint/.checkov.yaml` skips
 the output of the lint run itself, which quotes what the scanners reported.
 
-The script supports the following environment variables:
+Fix mode can report failures against the pre-fix content, so when it modified
+files, run again in check mode for the authoritative verdict.
 
-- `LINTER_CONTAINER_FIX_MODE`: set to `true` to run the linters in fix mode
-  (loads `config/lint/super-linter-fix-mode.env`), letting formatters apply
-  fixes to the working tree instead of only reporting issues:
+Validate a commit message before committing: the lint run only validates the
+message of the last commit, while the `Lint` CI workflow validates the messages
+of all the pushed commits.
 
-    ```shell
-    LINTER_CONTAINER_FIX_MODE=true scripts/lint.sh
-    ```
+```shell
+LINTER_CONTAINER_LINT_COMMIT_MESSAGE=true scripts/lint.sh < <message file>
+```
 
-    Fix mode can report failures against the pre-fix content, so when it
-    modified files, re-run in check mode for the authoritative verdict.
-
-- `LINTER_CONTAINER_OPEN_SHELL`: set to `true` to open an interactive Bash shell
-  inside the linter container instead of running the linters, useful to debug
-  linter configuration.
-- `LINTER_CONTAINER_LINT_COMMIT_MESSAGE`: set to `true` to validate a commit
-  message from the standard input instead of running the linters, with the same
-  configuration (`commitlint.config.js`) and strictness as the lint run:
-
-    ```shell
-    LINTER_CONTAINER_LINT_COMMIT_MESSAGE=true scripts/lint.sh < <message file>
-    ```
-
-    Validate commit messages before committing: the lint run only validates the
-    message of the last commit, while the `Lint` CI workflow validates the
-    messages of all the pushed commits. You can run this check while a lint run
-    is in progress.
-
-- `LINTER_CONTAINER_IMAGE_VERSION`: override the linter container image version.
-  Defaults to the version that the `Lint` CI workflow pins.
-- `LOG_LEVEL`: super-linter log level. Defaults to `INFO`.
-
-Super-linter writes its results to the gitignored `super-linter-output`
-directory in the repository root:
-
-- `super-linter-output/super-linter-summary.md`: the per-linter pass/fail
-  summary table. Check this first to see which linters failed.
-- `super-linter-output/super-linter/`: the detailed outputs, one
-  `super-linter-parallel-stdout-<LINTER>` (and, when produced,
-  `super-linter-parallel-stderr-<LINTER>`) file per linter, along with the
-  per-linter exit codes and the lists of files each linter processed. Read the
-  files for the linters the summary marks as failed to get the actual findings.
-
-Prefer these files over scrolling the console output: they persist after the run
-and separate each linter's findings. The console output is long: when a run must
-be captured, redirect it in full to a log file rather than through `tail` or
-`head`, which discard the failing linter's message and mask the exit code.
+Read the summary of the results first, then the files of the linters it marks as
+failed: they persist after the run and separate each linter's findings. The
+console output is long: when a run must be captured, redirect it in full to a
+log file rather than through `tail` or `head`, which discard the failing
+linter's message and mask the exit code.
 
 One lint run fits in a checkout at a time, and a Git worktree is a checkout of
 its own: the linter container is named after the checkout
 (`super-linter-<directory name>-<hash of its path>`), so the runs of two
-worktrees do not wait for each other. A second run in the same checkout exits
-with status 8 and a message, and the output files are then those of the run in
-progress. When another session started it, wait for its run to finish instead of
-removing the container, which would end that run; a linter shell opened with
+worktrees do not wait for each other. A second run in the same checkout is
+refused, and the output files are then those of the run in progress. When
+another session started it, wait for its run to finish instead of removing the
+container, which would end that run; a linter shell opened with
 `LINTER_CONTAINER_OPEN_SHELL` holds the name until it is closed. The same holds
 for `scripts/run-mkdocs.sh` and its container, which a `serve` preview holds
 until it is stopped. Only the preview publishes port 8000: one preview fits on a
-machine, a second one exits with the same status whatever its checkout, and a
-preview blocks the builds of its own checkout only. The check runs before the
-container starts, so two runs that start together still get Docker's name
-conflict error, whose advice to remove the container does not apply either. A
-lint run also overwrites the `super-linter-output/` directory of its checkout,
-so read the results of a run before another session starts its own there.
+machine, a second one is refused whatever its checkout, and a preview blocks the
+builds of its own checkout only. The check runs before the container starts, so
+two runs that start together still get Docker's name conflict error, whose
+advice to remove the container does not apply either. A lint run also overwrites
+the `super-linter-output/` directory of its checkout, so read the results of a
+run before another session starts its own there.
 
 The linter container runs as `root` and rewrites the Git index (`.git/index`),
 which then belongs to `root`. A lint run can also unstage staged changes, so

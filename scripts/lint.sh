@@ -7,6 +7,66 @@ set -o pipefail
 # shellcheck disable=SC1091,SC1094
 . ./scripts/common.sh
 
+usage() {
+  cat <<EOF_USAGE
+Usage: scripts/lint.sh [<argument>...]
+
+Runs super-linter in a container, with the image version and the configuration
+of the Lint CI workflow, after the checks that no linter in the container
+makes. Run it from the root of the checkout, which may be a Git worktree. The
+arguments go to the command of the container.
+
+The linters read the files of the last commit: a changed file as it stands in
+the working tree, and never a new one. The run names the new files before and
+after the linters. Commit them, lint, and amend.
+
+Modes, without which the linters only report:
+  LINTER_CONTAINER_FIX_MODE=true
+    Let the fixers of config/lint/super-linter-fix-mode.env change the files
+  LINTER_CONTAINER_OPEN_SHELL=true
+    Open a shell in the linter container, which runs no linter and holds the
+    checkout until it is closed
+  LINTER_CONTAINER_LINT_COMMIT_MESSAGE=true
+    Check a commit message from the standard input and nothing else, also
+    while a lint run is in progress
+
+Container image and log:
+  LINTER_CONTAINER_IMAGE_VERSION
+    Version of the image (default: the one that the Lint workflow pins)
+  LOG_LEVEL
+    Log level of super-linter (default: INFO)
+
+Results, which the next run in the checkout replaces:
+  super-linter-output/super-linter-summary.md
+    A row for each linter, with its verdict
+  super-linter-output/super-linter/
+    What each linter wrote, in super-linter-parallel-stdout-<LINTER> and
+    super-linter-parallel-stderr-<LINTER>
+
+Exit status, in the order of the checks, the first failure ending the run:
+  ${ERR_CONTAINER_ALREADY_RUNNING}: another lint run or linter shell is in progress in this checkout
+  ${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}: the fix mode enables a fixer that scripts/format.sh neither covers nor
+    delegates
+  ${ERR_LINT_IGNORE_FILE_ENTRY}: config/lint/.trivyignore.yaml or config/lint/.checkov.baseline names a
+    file that does not exist, that Git does not ignore, and that is no
+    pattern
+  ${ERR_NIX_TEST_PIPE_CONSUMER}: a command of a NixOS test pipes into a grep that exits at the first
+    match (-q, --quiet, --silent), or a test file cannot be read
+  1: test/scripts/docs-shape-test.sh fails
+  ${ERR_ANSIBLE_LINT_OUTPUT}: the linters pass, and ansible-lint took another directory as the
+    project or did not load a playbook
+  Any other: the exit status of super-linter, or of commitlint for a commit
+    message
+EOF_USAGE
+}
+
+case "${1:-}" in
+-h | --help)
+  usage
+  exit 0
+  ;;
+esac
+
 echo "Running lint checks"
 
 LINTER_CONTAINER_IMAGE="$(get_super_linter_container_image)"

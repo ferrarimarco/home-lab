@@ -5,7 +5,8 @@ set -o nounset
 set -o pipefail
 
 # Checks what scripts/lint.sh does before the linter starts, in a fixture
-# checkout where Docker is a stand-in. The results of an earlier run: a run
+# checkout where Docker is a stand-in. A request for the usage text starts no
+# run. The results of an earlier run: a run
 # that stops before the linter starts leaves none behind, even when only the
 # container can remove them, and a run that another run refuses, or a linter
 # shell, leaves them where they are. The files that the linters do not read: a
@@ -112,6 +113,16 @@ exit_if_earlier_results_are_gone() {
     fi
   done
 }
+
+echo "A request for the usage text prints it and starts no run"
+write_earlier_results
+(cd "${CHECKOUT_PATH}" && PATH="${STAND_INS_PATH}:${PATH}" scripts/lint.sh --help) >"${OUTPUT_FILE_PATH}" 2>&1
+if ! grep --fixed-strings -- "Usage: scripts/lint.sh" "${OUTPUT_FILE_PATH}" >/dev/null || grep --fixed-strings -- "Running lint checks" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "Expected the usage text and no run:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
+exit_if_earlier_results_are_gone "A request for the usage text"
 
 echo "A run that stops before the linter starts leaves no earlier results"
 write_earlier_results
