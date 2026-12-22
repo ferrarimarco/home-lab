@@ -189,8 +189,9 @@ warn_about_secrets_without_backup() {
   local SECRETS_BACKUP_STATUS
   if ! SECRETS_BACKUP_STATUS="$("${REPOSITORY_ROOT_PATH}/scripts/backup-secrets.sh" status 2>&1)"; then
     # errexit applies inside a trap: a warning that cannot be written would
-    # replace the exit status
-    echo "${SECRETS_BACKUP_STATUS}" >&2 || true
+    # replace the exit status, and the signal of a closed pipe would end the
+    # shell, so a subshell writes it
+    (echo "${SECRETS_BACKUP_STATUS}" >&2) || true
   fi
 }
 

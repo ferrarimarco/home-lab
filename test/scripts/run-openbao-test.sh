@@ -20,6 +20,7 @@ TEST_DIRECTORY_PATH="$(mktemp --directory)"
 FIXTURE_SERVER_PID=
 INSTANCE_PID=
 INSTANCE_SERVER_PID=
+OUTPUT_READER_PID=
 
 stop_fixture_server() {
   if [ -n "${FIXTURE_SERVER_PID}" ]; then
@@ -29,8 +30,19 @@ stop_fixture_server() {
   fi
 }
 
+# After this, the script of an instance writes to a pipe that nothing reads, as
+# to a terminal that is gone
+stop_output_reader() {
+  if [ -n "${OUTPUT_READER_PID}" ]; then
+    kill "${OUTPUT_READER_PID}" 2>/dev/null || true
+    wait "${OUTPUT_READER_PID}" 2>/dev/null || true
+    OUTPUT_READER_PID=
+  fi
+}
+
 clean_up() {
   stop_fixture_server
+  stop_output_reader
   if [ -n "${INSTANCE_PID}" ]; then
     kill "${INSTANCE_PID}" 2>/dev/null || true
     # The script waits for its server, so the server goes first
@@ -91,6 +103,20 @@ expect_status() {
   leftovers="$(find "${XDG_RUNTIME_DIR}" -mindepth 1)"
   if [ -n "${leftovers}" ]; then
     fail "a scratch directory outlived the run: ${leftovers}"
+  fi
+}
+
+# expect_status_without_output <status> <argument>...: runs the script with its
+# output closed, where no message can be written
+expect_status_without_output() {
+  local expected_status="${1}"
+  shift
+
+  local actual_status=0
+  "${SCRIPT_TO_TEST_PATH}" "$@" >&- 2>&- || actual_status="${?}"
+  : >"${OUTPUT_FILE_PATH}"
+  if [ "${actual_status}" -ne "${expected_status}" ]; then
+    fail "expected status ${expected_status} with the output closed, got ${actual_status}, from: ${*:-"(no arguments)"}"
   fi
 }
 
@@ -292,8 +318,11 @@ expect_unchanged_material
 FIXTURE_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/fixture"
 SNAPSHOT_FILE_PATH="${RECOVERY_DIRECTORY_PATH}/store.snap"
 INSTANCE_INPUT_FILE_PATH="${TEST_DIRECTORY_PATH}/instance-input"
+INSTANCE_OUTPUT_PIPE_PATH="${TEST_DIRECTORY_PATH}/instance-output"
+OLDEST_SEAL_KEY_IDENTIFIER="${SEAL_KEY_IDENTIFIER}"
 OLDER_SEAL_KEY_IDENTIFIER="${SEAL_KEY_IDENTIFIER%-1}-2"
 NEWER_SEAL_KEY_IDENTIFIER="${SEAL_KEY_IDENTIFIER%-1}-10"
+OLDEST_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${OLDEST_SEAL_KEY_IDENTIFIER}.key"
 OLDER_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${OLDER_SEAL_KEY_IDENTIFIER}.key"
 NEWER_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${NEWER_SEAL_KEY_IDENTIFIER}.key"
 
@@ -407,18 +436,24 @@ instance_scratch_directory_path() {
   find "${XDG_RUNTIME_DIR}" -mindepth 1 -maxdepth 1 -name "home-lab-openbao.*"
 }
 
-# start_instance <mode>: starts the script with its input held open, confirms
-# the start, and waits until the instance serves
-start_instance() {
+# launch_instance <mode> [<output path>]: starts the script with its input held
+# open, and confirms the start
+launch_instance() {
   rm --force "${INSTANCE_INPUT_FILE_PATH}"
   mkfifo "${INSTANCE_INPUT_FILE_PATH}"
   # A process group of its own, as a script started from a terminal has
   set -o monitor
-  "${SCRIPT_TO_TEST_PATH}" "${1}" <"${INSTANCE_INPUT_FILE_PATH}" >"${OUTPUT_FILE_PATH}" 2>&1 &
+  "${SCRIPT_TO_TEST_PATH}" "${1}" <"${INSTANCE_INPUT_FILE_PATH}" >"${2:-"${OUTPUT_FILE_PATH}"}" 2>&1 &
   INSTANCE_PID="${!}"
   set +o monitor
   exec {INSTANCE_INPUT_FD}>"${INSTANCE_INPUT_FILE_PATH}"
   echo "yes" >&"${INSTANCE_INPUT_FD}"
+}
+
+# start_instance <mode> [<output path>]: launches the script, and waits until
+# the instance serves
+start_instance() {
+  launch_instance "$@"
 
   for _ in {1..120}; do
     if grep --fixed-strings "Press Enter here to stop it" "${OUTPUT_FILE_PATH}" >/dev/null; then
@@ -436,6 +471,16 @@ start_instance() {
     sleep 0.5
   done
   fail "the instance does not serve"
+}
+
+# start_instance_behind_a_reader <mode>: the same, with the output of the script
+# in a pipe, which a reader copies to the output file until a case stops it
+start_instance_behind_a_reader() {
+  rm --force "${INSTANCE_OUTPUT_PIPE_PATH}"
+  mkfifo "${INSTANCE_OUTPUT_PIPE_PATH}"
+  cat "${INSTANCE_OUTPUT_PIPE_PATH}" >"${OUTPUT_FILE_PATH}" &
+  OUTPUT_READER_PID="${!}"
+  start_instance "${1}" "${INSTANCE_OUTPUT_PIPE_PATH}"
 }
 
 # expect_instance_exit <status>: waits two minutes at most for the script, and
@@ -541,6 +586,11 @@ expect_output "3 days and 5 hours old"
 expect_output "What is written to the instance is lost when it stops"
 expect_output "Not confirmed: the instance was not started."
 
+echo "Case: a run that cannot write its messages keeps its exit status"
+expect_status_without_output 0 recovery-material
+expect_status_without_output "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"no"
+expect_status_without_output "${ERR_ARGUMENT_EVAL}" first-run
+
 echo "Case: a port in use fails the start, with the server's error"
 expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
 expect_output "The instance did not start:"
@@ -603,6 +653,52 @@ if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
   fail "an interrupted rebuild left the snapshot as it was"
 fi
 
+echo "Case: a termination signal stops a rebuild as Enter does"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+start_instance rebuild
+write_instance_secret written-before-a-termination
+kill -TERM "${INSTANCE_PID}"
+expect_instance_exit 0
+expect_output "its snapshot is saved: ${SNAPSHOT_FILE_PATH}"
+expect_no_scratch_directory
+if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
+  fail "a terminated rebuild left the snapshot as it was"
+fi
+
+echo "Case: a hangup stops a rebuild whose output is gone, which saves its snapshot and exits with status 0, the exit warning included"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+mkdir "${CHECKOUT_PATH}/config/secrets-backup"
+echo "first ${TEST_DIRECTORY_PATH}/repository" >"${CHECKOUT_PATH}/config/secrets-backup/destinations"
+start_instance_behind_a_reader rebuild
+expect_instance_secret written-before-a-termination written-before-a-termination
+write_instance_secret written-before-a-hangup
+stop_output_reader
+kill -HUP -- "-${INSTANCE_PID}"
+expect_instance_exit 0
+rm "${CHECKOUT_PATH}/config/secrets-backup/destinations"
+rmdir "${CHECKOUT_PATH}/config/secrets-backup"
+expect_no_scratch_directory
+if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
+  fail "a rebuild that a hangup stopped left the snapshot as it was"
+fi
+
+echo "Case: a rebuild whose output is gone and whose snapshot cannot be written keeps its status and the storage"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+start_instance_behind_a_reader rebuild
+expect_instance_secret written-before-a-hangup written-before-a-hangup
+mkdir "${SNAPSHOT_FILE_PATH}.new"
+stop_output_reader
+kill -HUP -- "-${INSTANCE_PID}"
+expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+if [ ! -d "${INSTANCE_SCRATCH_DIRECTORY_PATH}/storage" ]; then
+  fail "the storage of a rebuild whose save failed, with its output gone, is gone"
+fi
+if [ "$(snapshot_digest)" != "${SNAPSHOT_DIGEST}" ]; then
+  fail "a rebuild whose save failed, with its output gone, changed the snapshot"
+fi
+rmdir "${SNAPSHOT_FILE_PATH}.new"
+rm --recursive "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+
 echo "Case: a server that exits fails a rebuild, which keeps the storage and the snapshot"
 SNAPSHOT_DIGEST="$(snapshot_digest)"
 start_instance rebuild
@@ -635,6 +731,22 @@ start_server "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
 expect_instance_secret written-before-a-failed-save written-before-a-failed-save
 stop_fixture_server
 rm --recursive "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+
+echo "Case: a snapshot that cannot take the place of the old one fails a rebuild, which keeps the storage"
+start_instance rebuild
+mv "${SNAPSHOT_FILE_PATH}" "${TEST_DIRECTORY_PATH}/store.snap"
+mkdir "${SNAPSHOT_FILE_PATH}"
+touch "${SNAPSHOT_FILE_PATH}/in-the-way"
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+expect_output "The snapshot of the instance was not saved."
+expect_output "It stays in ${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+if [ ! -d "${INSTANCE_SCRATCH_DIRECTORY_PATH}/storage" ]; then
+  fail "the storage of a rebuild whose snapshot was not renamed is gone"
+fi
+rm --recursive "${SNAPSHOT_FILE_PATH}" "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+rm --force "${SNAPSHOT_FILE_PATH}.new"
+mv "${TEST_DIRECTORY_PATH}/store.snap" "${SNAPSHOT_FILE_PATH}"
 
 echo "Case: a run that writes during each save fails a rebuild, which keeps the storage and the snapshot"
 STAND_IN_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/stand-in"
@@ -702,6 +814,125 @@ kill -KILL "${INSTANCE_SERVER_PID}"
 expect_instance_exit 0
 expect_no_scratch_directory
 
+# A bao that fails or alters the calls that the files of its directory name
+export STAND_IN_DIRECTORY_PATH
+cat >"${STAND_IN_DIRECTORY_PATH}/bao" <<'STAND_IN'
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+case "${1:-}" in
+login)
+  if [ -e "${STAND_IN_DIRECTORY_PATH}/refuse-logins" ]; then
+    echo "stand-in: the login is refused" >&2
+    exit 2
+  fi
+  ;;
+server)
+  if [ -e "${STAND_IN_DIRECTORY_PATH}/server-never-starts" ]; then
+    echo "${$}" >"${STAND_IN_DIRECTORY_PATH}/server.pid"
+    exec sleep 60
+  fi
+  ;;
+status)
+  if [ "${2:-}" = "-format=json" ] && [ -e "${STAND_IN_DIRECTORY_PATH}/index-not-applied" ]; then
+    "${REAL_BAO_FILE_PATH}" "$@" | jq '.raft_applied_index = .raft_committed_index - 1'
+    exit
+  fi
+  ;;
+kv)
+  if [ "${2:-}" = "get" ] && [ -e "${STAND_IN_DIRECTORY_PATH}/canary-read-failures" ]; then
+    REMAINING_FAILURES="$(<"${STAND_IN_DIRECTORY_PATH}/canary-read-failures")"
+    if [ "${REMAINING_FAILURES}" -gt 0 ]; then
+      echo "$((REMAINING_FAILURES - 1))" >"${STAND_IN_DIRECTORY_PATH}/canary-read-failures"
+      echo "stand-in: the canary is not there yet" >&2
+      exit 2
+    fi
+  fi
+  ;;
+operator)
+  if [ "${2:-} ${3:-} ${4:-}" = "raft snapshot restore" ] && [ -e "${STAND_IN_DIRECTORY_PATH}/refuse-logins-after-restore" ]; then
+    RESTORE_STATUS=0
+    "${REAL_BAO_FILE_PATH}" "$@" || RESTORE_STATUS="${?}"
+    touch "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+    exit "${RESTORE_STATUS}"
+  fi
+  ;;
+*) ;;
+esac
+exec "${REAL_BAO_FILE_PATH}" "$@"
+STAND_IN
+
+echo "Case: a login that is refused before the restore, and after it, fails the start"
+touch "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
+expect_output "The operator's certificate does not log in to the instance: stand-in: the login is refused"
+rm "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+touch "${STAND_IN_DIRECTORY_PATH}/refuse-logins-after-restore"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
+expect_output "The operator's certificate does not log in to the restored snapshot: stand-in: the login is refused"
+rm "${STAND_IN_DIRECTORY_PATH}/refuse-logins" "${STAND_IN_DIRECTORY_PATH}/refuse-logins-after-restore"
+
+echo "Case: a login that is refused at the save fails a rebuild, which keeps the storage and the snapshot"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" start_instance rebuild
+touch "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+expect_output "The snapshot of the instance was not saved."
+expect_output "It stays in ${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+if [ "$(snapshot_digest)" != "${SNAPSHOT_DIGEST}" ]; then
+  fail "a rebuild whose login was refused at the save changed the snapshot"
+fi
+rm "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+rm --recursive "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+
+echo "Case: an interrupt during the start stops the script, and leaves no server and no scratch directory"
+touch "${STAND_IN_DIRECTORY_PATH}/server-never-starts"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" launch_instance outage
+for _ in {1..60}; do
+  if [ -s "${STAND_IN_DIRECTORY_PATH}/server.pid" ]; then
+    break
+  fi
+  sleep 0.5
+done
+if [ ! -s "${STAND_IN_DIRECTORY_PATH}/server.pid" ]; then
+  fail "the script did not start a server"
+fi
+INSTANCE_SERVER_PID="$(<"${STAND_IN_DIRECTORY_PATH}/server.pid")"
+kill -INT -- "-${INSTANCE_PID}"
+expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+expect_output "Stopped before the instance started."
+expect_no_scratch_directory
+rm "${STAND_IN_DIRECTORY_PATH}/server-never-starts" "${STAND_IN_DIRECTORY_PATH}/server.pid"
+
+echo "Case: a Raft index that is not applied fails a rebuild, which keeps the storage and the snapshot"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" start_instance rebuild
+touch "${STAND_IN_DIRECTORY_PATH}/index-not-applied"
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+expect_output "The snapshot of the instance was not saved."
+expect_output "It stays in ${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+if [ "$(snapshot_digest)" != "${SNAPSHOT_DIGEST}" ]; then
+  fail "a rebuild whose index was not applied changed the snapshot"
+fi
+rm "${STAND_IN_DIRECTORY_PATH}/index-not-applied"
+rm --recursive "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+
+echo "Case: a canary that the instance does not hold yet, until the snapshot is applied, does not fail the start"
+echo 3 >"${STAND_IN_DIRECTORY_PATH}/canary-read-failures"
+PATH="${STAND_IN_DIRECTORY_PATH}:${PATH}" start_instance outage
+if [ "$(<"${STAND_IN_DIRECTORY_PATH}/canary-read-failures")" -ne 0 ]; then
+  fail "the script did not read the canary until it was there"
+fi
+expect_instance_secret canary fixture
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_no_scratch_directory
+rm "${STAND_IN_DIRECTORY_PATH}/canary-read-failures"
+
 echo "Case: a snapshot saved under a seal key that the instance does not declare is refused"
 mv "${OLDER_SEAL_KEY_FILE_PATH}" "${TEST_DIRECTORY_PATH}/seal.key"
 openssl rand -out "${OLDER_SEAL_KEY_FILE_PATH}" 32
@@ -727,6 +958,22 @@ expect_instance_secret canary fixture
 echo >&"${INSTANCE_INPUT_FD}"
 expect_instance_exit 0
 expect_no_scratch_directory
+
+echo "Case: with three seal keys, the oldest is not declared"
+openssl rand -out "${OLDEST_SEAL_KEY_FILE_PATH}" 32
+start_instance outage
+DECLARED_SEAL_KEYS="$(jq --raw-output '.seal.static | "\(.current_key_id) \(.previous_key_id)"' "${INSTANCE_SCRATCH_DIRECTORY_PATH}/config.json")"
+if [ "${DECLARED_SEAL_KEYS}" != "${NEWER_SEAL_KEY_IDENTIFIER} ${OLDER_SEAL_KEY_IDENTIFIER}" ]; then
+  fail "the instance declares the seal keys: ${DECLARED_SEAL_KEYS}"
+fi
+if grep --fixed-strings "${OLDEST_SEAL_KEY_IDENTIFIER}.key" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/config.json" >/dev/null; then
+  fail "the instance reads the oldest seal key"
+fi
+expect_instance_secret canary fixture
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_no_scratch_directory
+rm "${OLDEST_SEAL_KEY_FILE_PATH}"
 
 echo "Case: a snapshot that restores and whose storage no declared key opens fails the run"
 mv "${OLDER_SEAL_KEY_FILE_PATH}" "${TEST_DIRECTORY_PATH}/seal.key"

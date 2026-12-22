@@ -274,13 +274,10 @@ different command inside that environment instead.
   coming during the stop, a snapshot of an undeclared seal key, one without the
   canary, and one that restores and seals the instance. A case with two seal
   keys checks which one is current, and one with a server that ignores the stop
-  checks that the script waits for it. No case covers a missing tool, a
-  termination or hangup signal on a rebuild, an interrupt during the start, a
-  login that fails, an index that is not applied, a canary read that fails
-  before the snapshot is applied, a rename of the snapshot that fails, or three
-  seal keys. It needs `openbao`, `openssl`, and `jq` from the `operations` Nix
-  shell, and `nix-instantiate`, and takes about three minutes on the
-  workstation; the `Test shell scripts` CI workflow runs it in that shell.
+  checks that the script waits for it. Its `Case:` lines name the others. No
+  case covers a missing tool. It needs `openbao`, `openssl`, and `jq` from the
+  `operations` Nix shell, and `nix-instantiate`; the `Test shell scripts` CI
+  workflow runs it in that shell.
 
 ## Provisioning and configuration
 

@@ -34,6 +34,13 @@ CURRENT_SEAL_KEY_IDENTIFIER=
 PREVIOUS_SEAL_KEY_IDENTIFIER=
 OPERATOR_TOKEN=
 
+# A message that cannot be written, to a terminal that is gone or to a closed
+# pipe, leaves the run and its exit status alone: the subshell takes the signal
+# of a closed pipe
+report() {
+  (echo "${1}") 2>/dev/null || true
+}
+
 stop_server() {
   if [ -n "${SERVER_PID}" ]; then
     kill "${SERVER_PID}" 2>/dev/null || true
@@ -50,7 +57,7 @@ clean_up_and_warn() {
   stop_server
   if [ -n "${SCRATCH_DIRECTORY_PATH}" ]; then
     if [ "${STORAGE_HOLDS_UNSAVED_WRITES}" = "true" ]; then
-      echo "The storage of the instance holds writes that no snapshot holds. It stays in ${SCRATCH_DIRECTORY_PATH}, which a logout may empty: start it with 'bao server -config=${SCRATCH_DIRECTORY_PATH}/config.json', save a snapshot as operator-admin to ${OPENBAO_SNAPSHOT_FILE_PATH}, stop the server, and remove the directory." >&2 || true
+      report "The storage of the instance holds writes that no snapshot holds. It stays in ${SCRATCH_DIRECTORY_PATH}, which a logout may empty: start it with 'bao server -config=${SCRATCH_DIRECTORY_PATH}/config.json', save a snapshot as operator-admin to ${OPENBAO_SNAPSHOT_FILE_PATH}, stop the server, and remove the directory." >&2 || true
     else
       rm -rf -- "${SCRATCH_DIRECTORY_PATH}"
     fi
@@ -61,12 +68,12 @@ clean_up_and_warn() {
 trap clean_up_and_warn EXIT
 
 fail_recovery_material() {
-  echo "${1}"
+  report "${1}"
   exit "${ERR_OPENBAO_RECOVERY_MATERIAL}"
 }
 
 fail_temporary_instance() {
-  echo "${1}"
+  report "${1}"
   exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
 }
 
@@ -83,7 +90,7 @@ exit_unless_commands_are_available() {
   local command_name
   for command_name in "$@"; do
     if ! is_command_available "${command_name}"; then
-      echo "${command_name} is not available. Run inside the operations Nix development shell."
+      report "${command_name} is not available. Run inside the operations Nix development shell."
       exit "${ERR_MISSING_RUNTIME_DEPENDENCY}"
     fi
   done
@@ -97,7 +104,8 @@ generate_certificate() {
   if [ -n "${5:-}" ]; then
     names_option=(-addext "subjectAltName=${5}")
   fi
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+  # openssl reports its progress on the standard error, which may be gone
+  if ! openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
     -days 3650 \
     -subj "/CN=${1}" \
     -addext "basicConstraints=critical,CA:FALSE" \
@@ -105,7 +113,10 @@ generate_certificate() {
     -addext "extendedKeyUsage=${2}" \
     "${names_option[@]}" \
     -keyout "${3}" \
-    -out "${4}"
+    -out "${4}" 2>"${SCRATCH_DIRECTORY_PATH}/openssl-error"; then
+    report "$(<"${SCRATCH_DIRECTORY_PATH}/openssl-error")"
+    return 1
+  fi
 }
 
 # Generates the material where none of it exists. A new seal key opens no
@@ -150,13 +161,13 @@ generate_material_where_absent() {
   identifier="$(date --utc +%Y%m%d)-1"
   openssl rand -out "${SCRATCH_DIRECTORY_PATH}/seal.key" 32
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/seal.key" "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}/${identifier}.key"
-  echo "Seal key ${identifier}: generated"
+  report "Seal key ${identifier}: generated"
 
   generate_certificate "home-lab-operator" "clientAuth" \
     "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${SCRATCH_DIRECTORY_PATH}/operator.pem"
   install --mode 600 "${SCRATCH_DIRECTORY_PATH}/operator-key.pem" "${OPENBAO_OPERATOR_KEY_FILE_PATH}"
   install --mode 644 "${SCRATCH_DIRECTORY_PATH}/operator.pem" "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
-  echo "Operator's key pair: generated. Commit ${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
+  report "Operator's key pair: generated. Commit ${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}"
 }
 
 # A file that is not a whole key would not open the storage it is kept for
@@ -180,7 +191,7 @@ check_seal_keys() {
       fail_recovery_material "Not a seal key (a regular file of 32 bytes, named <date>-<serial>.key): ${seal_key_file_path}"
     fi
     chmod 600 "${seal_key_file_path}"
-    echo "Seal key ${seal_key_file_name%.key}: in place"
+    report "Seal key ${seal_key_file_name%.key}: in place"
   done <<<"${seal_key_file_paths}"
 }
 
@@ -204,7 +215,7 @@ check_operator_key_pair() {
   if [ "${key_public_key}" != "${certificate_public_key}" ]; then
     fail_recovery_material "${OPENBAO_OPERATOR_KEY_FILE_PATH} is not the key of ${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}."
   fi
-  echo "Operator's key pair: in place"
+  report "Operator's key pair: in place"
 }
 
 # The seal keys that the server declares: the newest as the current one, and
@@ -232,13 +243,13 @@ confirm_start() {
   local snapshot_date
   snapshot_date="$(date --date="@${snapshot_time}" "+%Y-%m-%d %H:%M %Z")"
 
-  echo "The instance starts from the snapshot of ${snapshot_date}, $((snapshot_age / 86400)) days and $(((snapshot_age % 86400) / 3600)) hours old: a run renders what it holds, which rolls back a secret that was rotated since."
+  report "The instance starts from the snapshot of ${snapshot_date}, $((snapshot_age / 86400)) days and $(((snapshot_age % 86400) / 3600)) hours old: a run renders what it holds, which rolls back a secret that was rotated since."
   if [ "${1}" = "rebuild" ]; then
-    echo "A rebuild replaces a server that is lost: when the instance stops, its snapshot takes the place of that one, and its age starts again."
+    report "A rebuild replaces a server that is lost: when the instance stops, its snapshot takes the place of that one, and its age starts again."
   else
-    echo "What is written to the instance is lost when it stops: write secrets to the server alone."
+    report "What is written to the instance is lost when it stops: write secrets to the server alone."
   fi
-  echo "Type yes to start it:"
+  report "Type yes to start it:"
 
   local answer=
   read -r answer || true
@@ -314,10 +325,14 @@ start_instance() {
     if instance_is_active; then
       return 0
     fi
-    if [ "${STOP_REQUESTED}" = "true" ] || ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+    if [ "${STOP_REQUESTED}" = "true" ]; then
+      fail_temporary_instance "Stopped before the instance started."
+    fi
+    if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
       break
     fi
-    sleep 0.5
+    # An interrupt typed at the terminal ends the sleep too
+    sleep 0.5 || true
   done
   fail_temporary_instance "The instance did not start: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
 }
@@ -361,7 +376,7 @@ restore_snapshot() {
     if [ "${status_code}" -eq 2 ]; then
       fail_temporary_instance "The instance sealed after the restore: the storage of the snapshot is under a seal key other than ${declared_seal_keys}."
     fi
-    sleep 0.5
+    sleep 0.5 || true
   done
   fail_temporary_instance "The operator's certificate does not log in to the restored snapshot: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
 }
@@ -369,10 +384,10 @@ restore_snapshot() {
 # Returns once the operator, the end of the input, or a signal asks for the
 # stop, and fails when the server exited by itself
 serve() {
-  echo "The instance serves the snapshot. For the runs, and for bao, in another terminal:"
-  echo "  export BAO_ADDR=${BAO_ADDR}"
-  echo "  export BAO_CACERT=${BAO_CACERT}"
-  echo "Press Enter here to stop it, once the runs ended."
+  report "The instance serves the snapshot. For the runs, and for bao, in another terminal:"
+  report "  export BAO_ADDR=${BAO_ADDR}"
+  report "  export BAO_CACERT=${BAO_CACERT}"
+  report "Press Enter here to stop it, once the runs ended."
 
   local read_status
   while [ "${STOP_REQUESTED}" = "false" ]; do
@@ -417,7 +432,7 @@ save_snapshot() {
       return 0
     fi
   done
-  echo "The storage changed during each save: a run is writing to the instance."
+  report "The storage changed during each save: a run is writing to the instance."
   return 1
 }
 
@@ -428,7 +443,7 @@ run_temporary_instance() {
   exit_unless_commands_are_available "bao" "jq" "nix-instantiate" "openssl"
   # A leading zero would make the arithmetic on the port octal
   if [[ ! ${OPENBAO_TEMPORARY_INSTANCE_PORT} =~ ^[1-9][0-9]*$ ]]; then
-    echo "Not a port: OPENBAO_TEMPORARY_INSTANCE_PORT=${OPENBAO_TEMPORARY_INSTANCE_PORT}"
+    report "Not a port: OPENBAO_TEMPORARY_INSTANCE_PORT=${OPENBAO_TEMPORARY_INSTANCE_PORT}"
     exit "${ERR_ARGUMENT_EVAL}"
   fi
 
@@ -458,9 +473,9 @@ run_temporary_instance() {
       fail_temporary_instance "The snapshot of the instance was not saved."
     fi
     STORAGE_HOLDS_UNSAVED_WRITES="false"
-    echo "The instance stopped, and its snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
+    report "The instance stopped, and its snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
   else
-    echo "The instance stopped, and what was written to it is dropped."
+    report "The instance stopped, and what was written to it is dropped."
   fi
 }
 
@@ -480,7 +495,7 @@ case "${MODE}" in
   run_temporary_instance "${MODE}"
   ;;
 *)
-  echo "Usage: ${0} <recovery-material|rebuild|outage>"
+  report "Usage: ${0} <recovery-material|rebuild|outage>"
   exit "${ERR_ARGUMENT_EVAL}"
   ;;
 esac
