@@ -49,11 +49,10 @@ is fixed.
 The rescue system is a stock image of the release the re-image installs, so a
 playbook can be check-run against it before any disk is written. The hostname
 and address are the installed system's, the `pi` user carries the bootstrap key,
-and the host key differs from the installed system's, so the run disables the
-host key check:
+and the host key is the rescue system's own:
 
 ```shell
-ADDITIONAL_ANSIBLE_FLAGS="--check --diff --tags untagged --tags fail2ban --tags install-debian-packages --tags uninstall-debian-packages --limit raspberrypi2.edge.lab.ferrari.how --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'" \
+ADDITIONAL_ANSIBLE_FLAGS="--check --diff --tags untagged --tags fail2ban --tags install-debian-packages --tags uninstall-debian-packages --limit raspberrypi2.edge.lab.ferrari.how" \
   ANSIBLE_PLAYBOOK_FILE_NAME="home-lab-node.yaml" scripts/run-ansible.sh
 ```
 
