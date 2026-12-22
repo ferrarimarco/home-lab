@@ -1,119 +1,74 @@
 # Troubleshoot an unresponsive host
 
-Runbook for investigating a home lab host that froze, crashed, or stopped
-accepting connections, after it has been recovered, or that will not finish
-booting (typically by a power cycle). The goal is a defensible timeline and
-root-cause hypothesis; "silent freeze with no precursors" is a valid conclusion
-when the evidence supports nothing stronger. This runbook was distilled from the
-raspberrypi2 freeze investigation of 2026-09-13.
+This page holds what the investigation of a host that froze, crashed, stopped
+accepting connections, or will not finish booting needs to know about this lab.
+The method itself (the timeline, the precursors, the monitoring history, the
+health of the recovery boot, the report) is the `troubleshoot-host` agent skill.
 
-## Establish the timeline
+## A clock for the death window
 
-```shell
-uptime
-last -x reboot shutdown | head
-journalctl --list-boots | tail
-journalctl -b -1 --no-pager | tail -50
-```
+A recurring systemd timer bounds the freeze to one of its periods: the first run
+missing from the journal of the previous boot. `systemctl list-timers` on the
+recovered host prints the timers and their schedules; on raspberrypi2 the
+shortest is `asuswrt-chkwan`, every 3 minutes.
 
-- The end timestamp of the previous boot's journal is the last moment the host
-  was alive enough to log.
-- An abrupt journal end mid-routine-activity, with no shutdown sequence,
-  indicates a hard freeze; an orderly shutdown sequence points elsewhere.
-- Narrow the death window using periodic activity as a clock: home lab hosts run
-  recurring systemd timers (for example `asuswrt-chkwan` every 3 minutes on
-  raspberrypi2), so the first missing run bounds the freeze to within one
-  period.
+## Monitoring history
 
-## Sweep for precursors
-
-```shell
-journalctl -b -1 -p err --no-pager
-journalctl -b -1 -k --no-pager | grep -iE "voltage|throttl|oom|hung|I/O error|BUG|Oops|segfault"
-ls /sys/fs/pstore/ /var/lib/systemd/pstore/
-sudo smartctl -H -A /dev/sdX
-```
-
-Separate chronic noise (errors repeating for days) from anything that first
-appears near the death window. On Raspberry Pi hosts, also check
-`vcgencmd get_throttled` and `sudo vclog --msg`; the throttle flags are sticky
-within a boot but reset by a power cycle.
-
-## Query the monitoring history
-
-The Prometheus backend runs on `raspberrypi2.edge.lab.ferrari.how` (port `9090`,
-not exposed beyond the host). Query the recorded history over SSH to reconstruct
-the state leading up to the incident:
+Prometheus runs on the monitoring replicas, with its API on a port that only the
+replica itself reaches, as the [monitoring guide](./monitoring.md#alerting)
+describes. Each replica scrapes the other, so the one that stayed up holds the
+last scrape of the one that died. Query a range over SSH, with the bounds in
+UTC:
 
 ```shell
 ssh pi@raspberrypi2.edge.lab.ferrari.how \
-  'curl -sf "http://localhost:9090/api/v1/query_range?query=node_thermal_zone_temp{instance=~\".*raspberrypi2.*\"}&start=2026-09-13T11:30:00Z&end=2026-09-13T12:45:00Z&step=120"'
+  'curl -sf --get http://localhost:9090/api/v1/query_range \
+    --data-urlencode "query=node_thermal_zone_temp{instance=~\".*raspberrypi2.*\"}" \
+    --data-urlencode "start=<start>" --data-urlencode "end=<end>" \
+    --data-urlencode step=120'
 ```
 
-Useful series for a pre-crash timeline:
-
-- `node_thermal_zone_temp`, `node_hwmon_temp_celsius`: thermal state.
-- `node_load1`, `node_memory_MemAvailable_bytes`: load and memory pressure.
-- The timestamp of an instance's last successful scrape independently bounds
-  when the host died.
-
-Normal metrics until the end are evidence too: they rule out thermal runaway,
-memory exhaustion, and load storms. Note that timestamps in the Prometheus API
-are UTC, while host logs (`journalctl`) print local time.
-
-Some metrics arrive through the node exporter textfile collector rather than
-exporters: the
-[monitoring operations guide](./monitoring.md#metrics-from-the-textfile-collector)
-lists the files and how to tell that the unit producing one is broken.
-
-## Check recovery-boot health
-
-```shell
-dmesg | grep -iE "ext4|recover|orphan|error"
-systemctl --failed
-docker ps --format '{{.Names}}\t{{.Status}}'
-```
-
-Filesystem journal recovery and orphan-inode cleanup confirm the stop was
-unclean. Confirm all expected workloads restarted.
+The series for the timeline before a crash are `node_thermal_zone_temp` and
+`node_hwmon_temp_celsius` (thermal state), `node_load1`, and
+`node_memory_MemAvailable_bytes`. Some metrics arrive through the node exporter
+textfile collector: the
+[monitoring guide](./monitoring.md#metrics-from-the-textfile-collector) lists
+the files and how to tell that the unit producing one is broken.
 
 ## Boot stalls in emergency mode
 
 A host that stops answering pings after a reboot, with no SSH, may be stuck at
-systemd's emergency prompt rather than dead: an fstab entry without `nofail`
+systemd's emergency prompt rather than dead: an fstab line without `nofail`
 whose device never appears (a failed data disk) fails `local-fs.target` after
 the device timeout (90 seconds by default), and on Raspberry Pi OS the locked
 root account turns the prompt into "cannot open access to console, the root
-account is locked". Networking never comes up, so nothing is reachable. Confirm
-on an attached display: the console shows the emergency message, and the systemd
-messages above it (`Timed out waiting for device ...`,
-`Dependency failed for ...`) name the device. Pressing Enter re-runs the start
-job and lands back at the prompt while the device is still missing (observed
-2026-10-09), so the console is no way out.
+account is locked". Confirm on an attached display: the console shows the
+emergency message, and the systemd messages above it
+(`Timed out waiting for device ...`, `Dependency failed for ...`) name the
+device. Pressing Enter re-runs the start job and lands back at the prompt while
+the device is still missing (observed 2026-10-09), so the console is no way out.
+
+The setup disks role adds `nofail` to every `disks_to_mount` entry except the
+root filesystem unless the entry sets `block_boot: true`, as the
+[NAS LXC container specification](../../architecture/nas-lxc-container.md#111-zfs-dataset-mount-points-on-the-host)
+describes, so the line that stalls belongs to an entry with that flag or to no
+entry.
 
 Recovery needs another boot medium: the network-boot rescue for a host the boot
-server serves (the Raspberry Pis today, as the
+server serves (the Raspberry Pis, as the
 [network boot guide](./network-boot.md#start-and-stop-a-rescue) describes),
 otherwise a hand-written rescue SD card. Boot it, mount the host's root
-filesystem, and edit its `etc/fstab` so the entry carries
+filesystem, and edit its `etc/fstab` so the line carries
 `nofail,x-systemd.device-timeout=10` or is removed, then boot from the host's
-own disk again. The inventory entry in `disks_to_mount` must change the same
-way, or the next playbook run re-renders the line without `nofail`. Unplug the
-failed disk before any of these reboots: a USB disk that resets every few
-seconds stalls udev and provokes UAS aborts on the other disks of the same
-controller, the root disk included.
+own disk again. Remove `block_boot` from the inventory entry as well, or the
+next playbook run renders the line without `nofail` again. Unplug the failed
+disk before any of these reboots: a USB disk that keeps resetting stalls the
+other disks of its controller, the root disk included.
 
-## Report and remediate
+## Hardware watchdog
 
-- State the death window and the evidence for it, and list what the incident was
-  **not** (thermal, OOM, undervoltage, disk I/O) with the checks that rule each
-  out.
-- A silent hard freeze at normal load and temperature typically leaves no trace.
-  Candidate causes worth listing as hypotheses: power transient, USB or firmware
-  lockup, aging kernel.
-- Propose resilience fixes (hardware watchdog via `RuntimeWatchdogSec`, so the
-  host self-recovers) separately from root-cause fixes (kernel and OS upgrades,
-  hardware replacement).
-- Record secondary findings (failing disks, broken units, stale textfile
-  exporters) even when unrelated: this investigation surfaced a disk with
-  pending sectors and a service broken since the previous reboot.
+The node role renders `RuntimeWatchdogSec` from
+`systemd_runtime_watchdog_seconds` where a host sets it in its host variables,
+as raspberrypi2 does, so the resilience fix to propose for a host that hung is
+that variable. `systemctl show --property RuntimeWatchdogUSec` prints the
+timeout in effect.

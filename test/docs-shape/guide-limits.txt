@@ -23,6 +23,6 @@
 1000 3 operations/network-shares.md
 1600 5 operations/proxmox.md
 200 0 operations/tailscale.md
-800 3 operations/unresponsive-host.md
+600 1 operations/unresponsive-host.md
 1200 0 operations/zfs-replication.md
 2200 6 operations/zigbee2mqtt.md
