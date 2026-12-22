@@ -2,18 +2,18 @@
 
 ## Implementation Status
 
-| Component / Feature    | Status                    | Details                                                                                                                                                                                                                                                             |
-| :--------------------- | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Recovery material**  | **Fully Implemented**     | The seal key and the operator's key in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)).                                                                                                                            |
-| **Temporary instance** | **Fully Implemented**     | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage; no run of the lab has read from it yet ([temporary instance](#the-temporary-instance)).                                                                  |
-| **Server container**   | **Missing**               | The `secrets-pve1` container, its `openbao-server` role, its node directories, and the seal key delivery ([the server](#the-server)).                                                                                                                               |
-| **Access model**       | **Partially Implemented** | The mount, the policies, the logins, and the secrets declared in Nix, and the program that applies them; the unit that runs it on the server, the timer for the supplied secrets, and the host test come with the server container ([access model](#access-model)). |
-| **Backup**             | **Missing**               | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                                                                                                                                      |
-| **Monitoring**         | **Missing**               | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                                                                                                                              |
-| **Ansible reads**      | **Missing**               | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                                                                                                                           |
-| **Terraform reads**    | **Missing**               | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                                                                                                                                        |
-| **NixOS delivery**     | **Missing**               | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                                                                                                                                        |
-| **Operations guide**   | **Missing**               | Supply and rotate a secret, enroll a host, rotate the seal key, restore a snapshot, rebuild the server, recover from a lockout, work through an outage.                                                                                                             |
+| Component / Feature    | Status                    | Details                                                                                                                                                                                                                                                                 |
+| :--------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recovery material**  | **Fully Implemented**     | The seal key and the operator's key in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)).                                                                                                                                |
+| **Temporary instance** | **Fully Implemented**     | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage; no run of the lab has read from it yet ([temporary instance](#the-temporary-instance)).                                                                      |
+| **Server container**   | **Partially Implemented** | The `openbao-server` role and the configuration of the `secrets-pve1` host, with its host test; the container resource, its node directories, the seal key delivery, and its scrape target are not declared yet, and nothing runs on pve1 ([the server](#the-server)).  |
+| **Access model**       | **Fully Implemented**     | The mount, the policies, the logins, and the secrets declared in Nix, the program that applies them, the unit that runs it on the server, and the timer for the supplied secrets, which the host test asserts; no server runs them yet ([access model](#access-model)). |
+| **Backup**             | **Missing**               | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                                                                                                                                          |
+| **Monitoring**         | **Missing**               | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                                                                                                                                  |
+| **Ansible reads**      | **Missing**               | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                                                                                                                               |
+| **Terraform reads**    | **Missing**               | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                                                                                                                                            |
+| **NixOS delivery**     | **Missing**               | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                                                                                                                                            |
+| **Operations guide**   | **Missing**               | Supply and rotate a secret, enroll a host, rotate the seal key, restore a snapshot, rebuild the server, recover from a lockout, work through an outage.                                                                                                                 |
 
 ## Goal
 
@@ -59,7 +59,10 @@ OpenBao (2.7.3, the package of nixpkgs 26.11) runs in `secrets-pve1`, a NixOS
 container on pve1 built on the [LXC framework](./proxmox-lxc.md), with the
 `common`, `comin`, `monitoring`, and `openbao-server` roles and no other
 service. The container is unprivileged, has no swap, and declares no startup
-order, since [nothing waits for it](#starts-without-the-server).
+order, since [nothing waits for it](#starts-without-the-server). The module's
+hardened unit (a dynamic user, a private user namespace, no swap) starts there
+with the nesting feature that the framework enables and no setting relaxed
+(NixOS 26.11, OpenBao 2.7.3, Proxmox VE 9.3.1).
 
 Four directories of the node are bind mounts of the container, as the
 [NAS state](./nas-lxc-container.md#112-samba-state-directory-on-the-host) is, so
@@ -74,8 +77,9 @@ they survive its replacement:
 
 The server's unit runs as a dynamic user, to which systemd hands `storage`. The
 other three belong to the container's root, with mode `0700`, and the unit
-receives the seal key and the listener's key pair as systemd credentials. The
-[backup](#backup) section says what covers each.
+receives the seal key, the listener's key pair, and the certificate of the local
+login as systemd credentials. The [backup](#backup) section says what covers
+each.
 
 ### Seal
 
@@ -86,10 +90,13 @@ directory. It is the one secret that Ansible takes from a file of the
 workstation, since nothing in the server's own start may depend on the server.
 
 The server therefore starts unattended. A key carries an identifier, made of the
-date it was generated on and a serial, and the storage holds its root key
-encrypted with one seal key. A rotation takes three steps:
+date it was generated on and a serial, after which its file is named, and the
+storage holds its root key encrypted with one seal key. The host's configuration
+names the current key and the previous one by their identifiers. A rotation
+takes three steps:
 
-1. The new key becomes the current one and the old one the previous one, and the
+1. Ansible writes the new key to the `seal` directory. The configuration then
+   names it as the current one and the old one as the previous one, and the
    server restarts.
 2. The operator rotates the root key, which OpenBao stores under the current
    seal key.

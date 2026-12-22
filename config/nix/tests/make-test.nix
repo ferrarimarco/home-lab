@@ -126,7 +126,7 @@ pkgs.testers.nixosTest {
         # If the host runs the boot server, ship the NFS client tools the
         # export assertions below use (showmount, mount.nfs) and a YAML parser
         # for the hand-rendered seed.
-        (lib.optionalAttrs (options ? homeLab) {
+        (lib.optionalAttrs (options ? homeLab.netboot) {
           environment.systemPackages = lib.mkIf config.homeLab.netboot.enable [
             pkgs.nfs-utils
             (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))

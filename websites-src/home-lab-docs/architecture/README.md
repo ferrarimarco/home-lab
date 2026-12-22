@@ -191,12 +191,16 @@ reliability risks first, then security exposure, then automation):
   scratch container, as the sub-items list. Blocks: the listener certificate
   item below, until its Server container row; under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
-  until its NixOS delivery row, and the copy age item, until its Backup row.
-    - Server container: the server unit of the nixpkgs module (a dynamic user, a
-      private user namespace, no swap) starts in an unprivileged container with
-      nesting, with its state directory as a bind mount and its keys as systemd
-      credentials; the self-initialization registers a certificate read from a
-      file that a unit generated before the server started.
+  until its NixOS delivery row, and the copy age item, until its Backup row;
+  under [Backup](#backup), the photo library administrator item, until its NixOS
+  delivery row.
+    - Server container, what its row lacks, in order: the node directories and
+      the seal key delivery, for which the Ansible container needs a mount of
+      the recovery material, since it mounts `config/ansible` alone; the
+      container resource, with memory for a comin deployment without swap (comin
+      peaked at 0.78 GB on nas-pve1, and pve1 had 1.3 GB available, on
+      2026-12-22); the scrape target, with the container; the listener's
+      certificate, committed once the server generated it.
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
