@@ -395,13 +395,14 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
-- **Migrate from Dependabot to Renovate**, so a single tool manages all
-  dependency updates. Renovate is configured (`.github/renovate.json`) behind
-  Dependency Dashboard approval and covers sources Dependabot does not (Ansible
-  Galaxy requirements, pre-commit hooks, the `_VERSION` variables in Dockerfiles
-  and scripts). Decide on the approval flow, port the grouping, then remove
-  `.github/dependabot.yaml`. Dependabot multi-ecosystem groups were abandoned on
-  2026-09-29 because group pull requests stopped updating after creation.
+- **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
+  all dependency updates. Renovate is configured (`.github/renovate.json`)
+  behind Dependency Dashboard approval and covers sources Dependabot does not
+  (Ansible Galaxy requirements, pre-commit hooks, the `_VERSION` variables in
+  Dockerfiles and scripts). First step: approve one update in the dashboard and
+  check that the workflows run on its pull request, since Renovate runs with the
+  workflow's token. Then decide the approval flow (what merges on a green CI,
+  what waits), port the grouping, and remove `.github/dependabot.yaml`.
 - **Move the monitoring stack from the node role to the monitoring role**: the
   node role deploys the containerized exporters and textfile collectors on
   Docker hosts while the monitoring role installs the Debian packages on the
