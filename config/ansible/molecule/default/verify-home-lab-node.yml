@@ -199,3 +199,65 @@
       loop: "{{ timer_service_states.results }}"
       loop_control:
         label: "{{ item.item.stdout }}"
+
+# The converge shows that the preflight checks accept the downloads of the
+# stacks. That they reject an entry needs entries the stacks do not have: the
+# module downloads without a verification when the checksum is empty, and
+# reads the address of a checksum file as one, which pins nothing. The play
+# has the always tag because the checks have it in the role.
+- name: Check that the node role rejects a download without the hash of its content
+  hosts: instance
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    - name: Run the preflight checks of the node role on entries they accept
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_node
+        tasks_from: pre-flight-checks.yaml
+      vars:
+        files_to_download:
+          - url: https://example.com/sha256
+            dest: /tmp/accepted-sha256
+            checksum: "sha256:{{ '0123456789abcdef' * 4 }}"
+            state: file
+          - url: https://example.com/sha512
+            dest: /tmp/accepted-sha512
+            checksum: "sha512:{{ '0123456789abcdef' * 8 }}"
+            state: file
+          # An entry to delete downloads nothing
+          - url: https://example.com/absent
+            dest: /tmp/accepted-absent
+            state: absent
+
+    - name: Run the preflight checks of the node role on entries they must reject
+      ansible.builtin.include_tasks:
+        file: tasks/expect-rejected-download.yml
+      loop:
+        - url: https://example.com/missing
+          dest: /tmp/rejected-missing
+          state: file
+        - url: https://example.com/empty
+          dest: /tmp/rejected-empty
+          checksum: ""
+          state: file
+        - url: https://example.com/short
+          dest: /tmp/rejected-short
+          checksum: "sha256:0123456789abcdef"
+          state: file
+        - url: https://example.com/address
+          dest: /tmp/rejected-address
+          checksum: "sha256:https://example.com/SHA256SUMS"
+          state: file
+        # A hash inside a longer value, at its end and at its start
+        - url: https://example.com/prefixed
+          dest: /tmp/rejected-prefixed
+          checksum: "https://example.com/sha256:{{ '0123456789abcdef' * 4 }}"
+          state: file
+        - url: https://example.com/long
+          dest: /tmp/rejected-long
+          checksum: "sha256:{{ '0123456789abcdef' * 4 }}0"
+          state: file
+      loop_control:
+        loop_var: node_test_rejected_download
+        label: "{{ node_test_rejected_download.dest }}"

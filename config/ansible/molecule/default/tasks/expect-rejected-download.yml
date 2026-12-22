@@ -1,0 +1,24 @@
+---
+# Runs the preflight checks of the node role with one download entry the role
+# must reject, and checks that they failed at the check on the hash
+- name: Run the preflight checks of the node role on a rejected entry
+  block:
+    - name: Include the preflight checks of the node role
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_node
+        tasks_from: pre-flight-checks.yaml
+      vars:
+        files_to_download:
+          - "{{ node_test_rejected_download }}"
+  rescue:
+    - name: Record the task that failed
+      ansible.builtin.set_fact:
+        node_test_rejected_at: "{{ (node_test_rejected_at | default({})) | combine({node_test_rejected_download.dest: ansible_failed_task.name}) }}"
+
+- name: Check that the role rejected the entry
+  ansible.builtin.assert:
+    that:
+      - (node_test_rejected_at | default({}))[node_test_rejected_download.dest] | default('') == 'Check that every download declares the hash of its content'
+    fail_msg: >-
+      The preflight checks accepted the download entry for
+      {{ node_test_rejected_download.dest }}
