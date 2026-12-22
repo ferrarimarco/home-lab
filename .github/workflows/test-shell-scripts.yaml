@@ -54,6 +54,7 @@ jobs:
         test_script_path:
           - scripts/lint.sh
           - test/scripts/build-python-venv-test.sh
+          - test/scripts/lint-test.sh
 
   # These tests need restic, openssl, and openbao, which only the operations
   # Nix shell provides

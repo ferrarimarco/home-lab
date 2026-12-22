@@ -417,20 +417,6 @@ reliability risks first, then security exposure, then automation):
   release, bundled in super-linter v9.0.0) rejects the `$/` form, so the audit
   is ignored in `config/lint/zizmor.yaml` (2026-10-18). Switch the call and drop
   the ignore once actionlint accepts the syntax.
-- **Clear the lint results before a run can be refused (2026-12-02)**: when
-  another run holds the linter container, `scripts/lint.sh` exits before it
-  lints and the output files are those of an earlier run, as the
-  [operational scripts guide](../guides/development/operational-scripts.md#linting-and-formatting)
-  says, so their summary can read as a pass. First step: have the script remove
-  `super-linter-output/` and `super-linter.log` before it checks for the
-  container, with a test of the refused run.
-- **Restore the ownership of the site output after a failed build
-  (2026-12-02)**: `scripts/run-mkdocs.sh` restores the ownership of the working
-  files only after a build that succeeded, so a strict build that fails leaves a
-  root-owned `docs/`, which blocks the removal of a worktree, as the
-  [site guide](../guides/development/website-development.md#build-the-site-from-committed-sources-only)
-  says. First step: restore the ownership in an exit trap, and confirm it with a
-  build that must fail.
 - **Intermittent timeout of the timer catch-up check in the monitoring test
   (2026-12-22)**: the last task of the ZFS pool status play in
   `config/ansible/molecule/default/verify-monitoring.yml` timed out in CI when

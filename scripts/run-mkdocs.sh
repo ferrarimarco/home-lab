@@ -111,6 +111,16 @@ else
   exit "${ERR_ARGUMENT_EVAL}"
 fi
 
+# The container writes the site as root. A failed build ends the script, so
+# the ownership goes back to the current user on any exit.
+restore_ownership() {
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "Changing file ownership back to current user"
+    sudo chown -R "$(id -u)":"$(id -g)" .
+  fi
+}
+trap restore_ownership EXIT
+
 echo "Run container command: ${RUN_CONTAINER_COMMAND[*]}"
 "${RUN_CONTAINER_COMMAND[@]}"
 
@@ -121,13 +131,12 @@ declare -i RET_CODE
 set +o errexit
 check_if_uncommitted_files_only_include_mkdocs_files_to_ignore "${MKDOCS_DESTINATION_DIRECTORY_PATH}"
 RET_CODE=$?
-
-if [[ "$(id -u)" -ne 0 ]]; then
-  echo "Changing file ownership back to current user"
-  sudo chown -R "$(id -u)":"$(id -g)" .
-fi
-
 set -o errexit
+
+# The checkout below writes as the current user
+restore_ownership
+trap - EXIT
+
 if [[ "${RET_CODE}" -eq 1 ]]; then
   echo "Working directory doesn't contain only files to ignore"
 elif [[ "${RET_CODE}" -eq 0 ]]; then

@@ -92,8 +92,8 @@ One lint run fits in a checkout at a time, and a Git worktree is a checkout of
 its own: the linter container is named after the checkout
 (`super-linter-<directory name>-<hash of its path>`), so the runs of two
 worktrees do not wait for each other. A second run in the same checkout exits
-with status 8 and a message, and the output files are then those of an earlier
-run. When another session started it, wait for its run to finish instead of
+with status 8 and a message, and the output files are then those of the run in
+progress. When another session started it, wait for its run to finish instead of
 removing the container, which would end that run; a linter shell opened with
 `LINTER_CONTAINER_OPEN_SHELL` holds the name until it is closed. The same holds
 for `scripts/run-mkdocs.sh` and its container, which a `serve` preview holds

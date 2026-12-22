@@ -9,8 +9,6 @@ set -o pipefail
 
 echo "Running lint checks"
 
-check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
-
 LINTER_CONTAINER_IMAGE="$(get_super_linter_container_image)"
 
 echo "Running linter container image: ${LINTER_CONTAINER_IMAGE}"
@@ -54,12 +52,19 @@ if [ "${LINTER_CONTAINER_LINT_COMMIT_MESSAGE:-}" == "true" ]; then
   exit 0
 fi
 
+LINTER_CONTAINER_NAME="$(get_checkout_container_name "super-linter")"
+exit_if_container_is_running "${LINTER_CONTAINER_NAME}" "lint run or linter shell"
+
+# The results of an earlier run would read as this run's verdict when this run
+# stops before the linter writes its own. A run in progress owns the files, so
+# they go only once no other run holds the container.
+rm -fr -- super-linter.log super-linter-output
+
+check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
+
 # The shape of the documentation sources is this repository's own rule, which
 # no linter in the container knows
 test/scripts/docs-shape-test.sh
-
-LINTER_CONTAINER_NAME="$(get_checkout_container_name "super-linter")"
-exit_if_container_is_running "${LINTER_CONTAINER_NAME}" "lint run or linter shell"
 
 SUPER_LINTER_COMMAND=(
   docker run

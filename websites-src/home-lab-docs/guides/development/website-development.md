@@ -96,11 +96,3 @@ files is not enough because the build script needs a Git repository.
     ```shell
     git worktree remove --force <worktree directory>
     ```
-
-    A build that failed does block it: the build script stops before it restores
-    the ownership of the files, and `docs/` stays root-owned. Delete that
-    directory, and nothing else, through a container first:
-
-    ```shell
-    docker run --rm --volume <worktree directory>:/wt alpine:3 rm -rf /wt/docs
-    ```
