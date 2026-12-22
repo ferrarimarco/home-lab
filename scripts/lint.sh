@@ -105,6 +105,8 @@ check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
 
 check_lint_ignore_file_entries "$(pwd)" || exit "${ERR_LINT_IGNORE_FILE_ENTRY}"
 
+check_nix_test_pipe_consumers "$(pwd)" || exit "${ERR_NIX_TEST_PIPE_CONSUMER}"
+
 # The shape of the documentation sources is this repository's own rule, which
 # no linter in the container knows
 test/scripts/docs-shape-test.sh

@@ -12,9 +12,11 @@ set -o pipefail
 # run names the new ones, staged or not, renamed ones included, and no changed
 # one. The entries of the files that leave findings out: a run stops on one
 # that names a missing file, unless Git ignores that file or the entry is a
-# pattern. No fixture run reaches the linter, so the functions that read what
-# ansible-lint wrote and that decide the exit status of a run are called here,
-# on outputs written with the lines of a real run.
+# pattern. The commands of the NixOS tests: a run stops on one that pipes into
+# a grep that exits at the first match, and on a test file it cannot read. No
+# fixture run reaches the linter, so the functions that read what ansible-lint
+# wrote and that decide the exit status of a run are called here, on outputs
+# written with the lines of a real run.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -205,6 +207,47 @@ echo "A run stops on a Checkov entry that names a missing file"
 write_lint_ignore_files "scripts/lint.sh" "scripts/missing-for-checkov.sh"
 run_lint "${ERR_LINT_IGNORE_FILE_ENTRY}" ""
 exit_unless_entry_is_reported "scripts/missing-for-checkov.sh"
+
+# Entries that name a file that exists, so that a run gets past them
+write_lint_ignore_files "scripts/lint.sh" "scripts/lint.sh"
+mkdir -p "${CHECKOUT_PATH}/config/nix/tests" "${CHECKOUT_PATH}/config/nix/hosts/example"
+
+echo "A run goes on when the test commands read the whole stream"
+# A comment may name the option, and a pattern may hold its letters
+printf '%s\n' "# no \`grep -q\`" "machine.succeed(\"journalctl | grep 'ready' > /dev/null\")" "machine.succeed(\"journalctl | grep --line-regexp 'almost-q ready' > /dev/null\")" >"${CHECKOUT_PATH}/config/nix/tests/make-test.nix"
+printf '%s\n' "machine.succeed(\"systemctl is-active example\")" >"${CHECKOUT_PATH}/config/nix/hosts/example/test-override.nix"
+run_lint 1 ""
+
+echo "A run stops on a test command that pipes into a quiet grep, however it is written"
+for QUIET_GREP in "grep -q 'ready'" "grep -E -q 'ready'" "grep 'ready' -q" "grep --silent 'ready'" "egrep -q 'ready'" "/run/current-system/sw/bin/grep -q 'ready'"; do
+  printf '%s\n' "machine.succeed(\"journalctl | ${QUIET_GREP}\")" >"${CHECKOUT_PATH}/config/nix/tests/make-test.nix"
+  run_lint "${ERR_NIX_TEST_PIPE_CONSUMER}" ""
+  if ! grep --fixed-strings -- "config/nix/tests/make-test.nix:1:" "${OUTPUT_FILE_PATH}" >/dev/null; then
+    echo "The run did not name the line of the command (${QUIET_GREP}):" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+done
+printf '%s\n' "machine.succeed(\"journalctl | grep 'ready' > /dev/null\")" >"${CHECKOUT_PATH}/config/nix/tests/make-test.nix"
+
+echo "A run stops on a test file that it cannot read"
+chmod a-r "${CHECKOUT_PATH}/config/nix/tests/make-test.nix"
+run_lint "${ERR_NIX_TEST_PIPE_CONSUMER}" ""
+chmod u+r "${CHECKOUT_PATH}/config/nix/tests/make-test.nix"
+if ! grep --fixed-strings -- "could not read the NixOS test files" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run did not report the test file that it could not read:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
+
+echo "A run stops on such a command in the test of a host"
+printf '%s\n' "machine.wait_until_succeeds(\"journalctl | grep --quiet 'ready'\")" >"${CHECKOUT_PATH}/config/nix/hosts/example/test-override.nix"
+run_lint "${ERR_NIX_TEST_PIPE_CONSUMER}" ""
+if ! grep --fixed-strings -- "config/nix/hosts/example/test-override.nix:1:" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run did not name the line of the command:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
 
 ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH="${TEST_DIRECTORY_PATH}/ansible-lint-output"
 ANSIBLE_LINT_PROJECT_ROOT_LINE="INFO     Identified /tmp/lint/config/ansible as project root due config file /tmp/lint/config/ansible/.ansible-lint.yml."

@@ -29,6 +29,8 @@ ERR_GIT_WORKTREE=13
 ERR_LINT_IGNORE_FILE_ENTRY=14
 # shellcheck disable=SC2034
 ERR_ANSIBLE_LINT_OUTPUT=15
+# shellcheck disable=SC2034
+ERR_NIX_TEST_PIPE_CONSUMER=16
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -232,6 +234,53 @@ get_lint_run_exit_status() {
   fi
 
   return "${LINTER_EXIT_STATUS}"
+}
+
+# The NixOS test driver runs every command under pipefail: a grep that exits
+# at the first match closes the pipe while the producer is still writing, and
+# the producer's write error fails an assertion that matched. The files
+# searched are those that hold test driver commands. The pattern reads one
+# line: a grep after a pipe, by any of its names and paths, with a quiet
+# option anywhere among its arguments.
+check_nix_test_pipe_consumers() {
+  local CHECKOUT_PATH="${1}"
+  local QUIET_GREP_PATTERN='\|[[:space:]]*([^[:space:]|]*/)?[ef]?grep[[:space:]]([^|]*[[:space:]])?(-[A-Za-z]*q[A-Za-z]*|--quiet|--silent)([^A-Za-z0-9-]|$)'
+  local -a TEST_DIRECTORY_PATHS=()
+  local TEST_DIRECTORY_PATH
+  local TEST_FILE_PATHS
+  local -a TEST_FILE_PATH_LIST
+  local MATCHES
+  local RETURN_CODE=0
+
+  # A checkout without the Nix configuration has no test to check
+  for TEST_DIRECTORY_PATH in config/nix/tests config/nix/hosts; do
+    if [[ -d "${CHECKOUT_PATH}/${TEST_DIRECTORY_PATH}" ]]; then
+      TEST_DIRECTORY_PATHS+=("${TEST_DIRECTORY_PATH}")
+    fi
+  done
+  if [[ "${#TEST_DIRECTORY_PATHS[@]}" -eq 0 ]]; then
+    return 0
+  fi
+
+  # The list first, on its own: find returns the same status when the command
+  # it runs selects no line and when it fails
+  TEST_FILE_PATHS="$(cd "${CHECKOUT_PATH}" && find "${TEST_DIRECTORY_PATHS[@]}" -type f \( -path 'config/nix/tests/*.nix' -o -name 'test-override.nix' \))" || return
+  if [[ -z "${TEST_FILE_PATHS}" ]]; then
+    return 0
+  fi
+  readarray -t TEST_FILE_PATH_LIST <<<"${TEST_FILE_PATHS}"
+
+  # grep returns 1 when it selects no line, and more when it fails
+  MATCHES="$(cd "${CHECKOUT_PATH}" && grep -nHE -- "${QUIET_GREP_PATTERN}" "${TEST_FILE_PATH_LIST[@]}")" || RETURN_CODE="${?}"
+  if [[ "${RETURN_CODE}" -gt 1 ]]; then
+    echo "Error: could not read the NixOS test files to look for a grep that exits at the first match."
+    return "${RETURN_CODE}"
+  fi
+  if [[ -n "${MATCHES}" ]]; then
+    echo "Error: a test command pipes into a grep that exits at the first match, which fails the producer under the pipefail of the test driver. Read the whole stream instead (grep <pattern> > /dev/null):"
+    echo "${MATCHES}"
+    return 1
+  fi
 }
 
 GITHUB_TOKEN_PATH="$(pwd)/.github-personal-access-token"

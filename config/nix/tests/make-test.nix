@@ -405,9 +405,9 @@ pkgs.testers.nixosTest {
 
         print("--- GitOps Phase 4: Forcing Immediate Comin Execution Sync ---")
         machine.succeed("systemctl restart comin.service")
-        machine.wait_until_succeeds("journalctl -u comin.service | grep -q 'scheduler: starting the period job'", timeout=30)
-        machine.wait_until_succeeds("journalctl -u comin.service | grep -q 'New commits have been fetched'", timeout=30)
-        machine.wait_until_succeeds("journalctl -u comin.service | grep -q 'a generation is evaluating'", timeout=30)
+        machine.wait_until_succeeds("journalctl -u comin.service | grep 'scheduler: starting the period job' > /dev/null", timeout=30)
+        machine.wait_until_succeeds("journalctl -u comin.service | grep 'New commits have been fetched' > /dev/null", timeout=30)
+        machine.wait_until_succeeds("journalctl -u comin.service | grep 'a generation is evaluating' > /dev/null", timeout=30)
 
         print("--- GitOps Phase 5: Verifying Prometheus Metrics Exporter ---")
 
@@ -421,7 +421,7 @@ pkgs.testers.nixosTest {
         # the metric name prefix rather than a specific metric: labeled
         # counters (e.g. comin_fetch_count) only appear after their first
         # increment, so asserting on one races comin's first fetch.
-        machine.succeed("curl -sSf http://localhost:4243/metrics | grep -q '^comin_'")
+        machine.succeed("curl -sSf http://localhost:4243/metrics | grep '^comin_' > /dev/null")
         print("Prometheus metrics endpoint verified successfully!")
       '';
     in

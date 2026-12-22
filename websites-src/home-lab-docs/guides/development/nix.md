@@ -19,11 +19,9 @@ Keep these points in mind:
 - Pass `--no-link` so the build does not clobber the repository's single
   `result` symlink, which the `220-proxmox-workloads` Terraform stack reads for
   staged image artifacts.
-- When writing test script assertions, remember that `machine.succeed` runs
-  commands under `pipefail`: an early-exiting pipe consumer such as `grep -q`
-  closes the pipe while the producer is still writing large output, failing the
-  pipeline with the producer's write error. Use a consumer that reads the full
-  stream (for example `grep <pattern> > /dev/null`).
+- The test driver runs each command under `pipefail`, so `scripts/lint.sh`
+  refuses a test command that pipes into a quiet grep on the same line: the
+  consumer of a pipe reads the full stream (`grep <pattern> > /dev/null`).
 
 ## Open a Python shell in a test virtual machine
 
