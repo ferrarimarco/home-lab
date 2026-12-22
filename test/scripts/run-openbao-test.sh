@@ -74,8 +74,14 @@ mkdir --parents \
   "${CHECKOUT_PATH}/scripts" \
   "${CHECKOUT_PATH}/config/nix/roles/openbao-server" \
   "${XDG_RUNTIME_DIR}"
+ROLE_DIRECTORY_PATH="${CHECKOUT_PATH}/config/nix/roles/openbao-server"
+APPLY_DECLARATION_FILE_PATH="${ROLE_DIRECTORY_PATH}/apply-declaration.sh"
 cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/first-start.nix" \
-  "${CHECKOUT_PATH}/config/nix/roles/openbao-server/"
+  "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/apply-declaration.sh" \
+  "${ROLE_DIRECTORY_PATH}/"
+# The declaration of the role, which the fixture declarations extend
+cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/declaration.nix" \
+  "${ROLE_DIRECTORY_PATH}/role-declaration.nix"
 cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/common.sh" \
   "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/backup-secrets.sh" \
   "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/run-openbao.sh" \
@@ -312,8 +318,9 @@ expect_mode 600 "${OPERATOR_KEY_FILE_PATH}"
 expect_unchanged_material
 
 # The temporary instance. A fixture server builds the store that the snapshots
-# come from: a mount, the canary, and an operator's login with the rights that
-# a rebuild uses once the snapshot is restored.
+# come from, as the server does: the first start of the role, and its
+# declaration, which the fixture extends with a host login, a password policy,
+# and secrets of each kind, applied by the program of the role.
 
 FIXTURE_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/fixture"
 SNAPSHOT_FILE_PATH="${RECOVERY_DIRECTORY_PATH}/store.snap"
@@ -325,6 +332,9 @@ NEWER_SEAL_KEY_IDENTIFIER="${SEAL_KEY_IDENTIFIER%-1}-10"
 OLDEST_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${OLDEST_SEAL_KEY_IDENTIFIER}.key"
 OLDER_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${OLDER_SEAL_KEY_IDENTIFIER}.key"
 NEWER_SEAL_KEY_FILE_PATH="${SEAL_KEYS_DIRECTORY_PATH}/${NEWER_SEAL_KEY_IDENTIFIER}.key"
+HOST_KEY_FILE_PATH="${FIXTURE_DIRECTORY_PATH}/host-key.pem"
+HOST_CERTIFICATE_FILE_PATH="${FIXTURE_DIRECTORY_PATH}/host.pem"
+SUPPLIED_SECRET_PATH="provisioning/ansible/all/supplied"
 
 is_port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/${1}") 2>/dev/null
@@ -342,26 +352,50 @@ if [ -z "${OPENBAO_TEMPORARY_INSTANCE_PORT:-}" ]; then
 fi
 INSTANCE_ADDRESS="https://127.0.0.1:${OPENBAO_TEMPORARY_INSTANCE_PORT}"
 
-# bao_as <login entry> <listener certificate> <argument>...: runs bao at the
-# instance's address, logged in with the operator's certificate
-bao_as() {
+# bao_with <login entry> <certificate> <key> <listener certificate>
+# <argument>...: runs bao at the instance's address, logged in under an entry
+bao_with() {
   local login_entry="${1}"
-  local listener_certificate_file_path="${2}"
-  shift 2
+  local certificate_file_path="${2}"
+  local key_file_path="${3}"
+  local listener_certificate_file_path="${4}"
+  shift 4
 
   local token
   token="$(BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${listener_certificate_file_path}" \
     bao login -no-store -token-only -method=cert \
-    -client-cert="${OPERATOR_CERTIFICATE_FILE_PATH}" -client-key="${OPERATOR_KEY_FILE_PATH}" \
+    -client-cert="${certificate_file_path}" -client-key="${key_file_path}" \
     name="${login_entry}")"
   BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${listener_certificate_file_path}" BAO_TOKEN="${token}" bao "$@"
 }
 
-# start_server <directory>: starts a server at the instance's address from the
-# configuration and the listener certificate of a directory, and waits until
-# it is active
+# bao_as <login entry> <listener certificate> <argument>...: the same, with
+# the operator's certificate
+bao_as() {
+  local login_entry="${1}"
+  shift
+  bao_with "${login_entry}" "${OPERATOR_CERTIFICATE_FILE_PATH}" "${OPERATOR_KEY_FILE_PATH}" "$@"
+}
+
+# apply_declaration <mode> <declaration file> <key of server-local> <listener
+# certificate>: runs the program of the role at the instance's address
+apply_declaration() {
+  BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${4}" "${APPLY_DECLARATION_FILE_PATH}" "${1}" "${2}" "${3}"
+}
+
+# expect_denied <command>...: the store refuses the command for lack of a right
+expect_denied() {
+  local answer
+  if answer="$("$@" 2>&1)" || [[ ${answer} != *"permission denied"* ]]; then
+    fail "expected a refusal for lack of a right, from: ${*}, got: ${answer}"
+  fi
+}
+
+# start_server <directory> [<second configuration file>]: starts a server at
+# the instance's address from the configuration and the listener certificate of
+# a directory, and waits until it is active
 start_server() {
-  bao server -config="${1}/config.json" >"${FIXTURE_DIRECTORY_PATH}/server.log" 2>&1 </dev/null &
+  bao server -config="${1}/config.json" ${2:+"-config=${2}"} >"${FIXTURE_DIRECTORY_PATH}/server.log" 2>&1 </dev/null &
   FIXTURE_SERVER_PID="${!}"
 
   local server_status
@@ -377,59 +411,209 @@ start_server() {
   exit 1
 }
 
+# write_fixture_declaration <host logins> <more secrets>: the declaration of
+# the checkout, as Nix expressions that extend the one of the role
+write_fixture_declaration() {
+  cat >"${ROLE_DIRECTORY_PATH}/declaration.nix" <<DECLARATION
+{ operatorCertificateFile, localCertificateFile }@arguments:
+let
+  role = import ./role-declaration.nix arguments;
+  hostLogins = ${1};
+in
+role
+// {
+  inherit hostLogins;
+  policies =
+    role.policies
+    // builtins.mapAttrs (name: _: ''
+      path "lab/data/hosts/\${builtins.substring 5 (-1) name}/*" {
+        capabilities = ["read"]
+      }
+    '') hostLogins;
+  passwordPolicies.fixture = ''
+    length = 24
+    rule "charset" {
+      charset = "abcdefghijklmnopqrstuvwxyz"
+    }
+    rule "charset" {
+      charset = "0123456789"
+      min-chars = 2
+    }
+  '';
+  secrets = [
+    {
+      path = "hosts/alpha/password";
+      kind = "password";
+      passwordPolicy = "fixture";
+    }
+    {
+      path = "hosts/alpha/key";
+      kind = "randomBytes";
+      bytes = 32;
+      encoding = "base64";
+    }
+    {
+      path = "shared/hex";
+      kind = "randomBytes";
+      bytes = 16;
+      encoding = "hex";
+    }
+    {
+      path = "${SUPPLIED_SECRET_PATH}";
+      kind = "supplied";
+    }
+  ]
+  ++ ${2};
+}
+DECLARATION
+}
+WITH_THE_HOST="{ host-alpha = { certificateFile = \"${HOST_CERTIFICATE_FILE_PATH}\"; tokenLifetime = \"1h\"; }; }"
+
+# evaluate_role_file <name> <local certificate> <output file>
+evaluate_role_file() {
+  nix-instantiate --eval --strict --json "${ROLE_DIRECTORY_PATH}/${1}.nix" \
+    --argstr operatorCertificateFile "${OPERATOR_CERTIFICATE_FILE_PATH}" \
+    --argstr localCertificateFile "${2}" >"${3}"
+}
+
 # The store that the snapshots come from, under the older of two seal keys
 mkdir "${FIXTURE_DIRECTORY_PATH}" "${FIXTURE_DIRECTORY_PATH}/storage"
 mv "${SEAL_KEY_FILE_PATH}" "${OLDER_SEAL_KEY_FILE_PATH}"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 2 \
   -subj "/CN=fixture" -addext "subjectAltName=IP:127.0.0.1" \
   -keyout "${FIXTURE_DIRECTORY_PATH}/listener-key.pem" -out "${FIXTURE_DIRECTORY_PATH}/listener.pem" 2>/dev/null
+for CLIENT_NAME in "local" "host"; do
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 2 \
+    -subj "/CN=fixture-${CLIENT_NAME}" -addext "extendedKeyUsage=clientAuth" \
+    -keyout "${FIXTURE_DIRECTORY_PATH}/${CLIENT_NAME}-key.pem" -out "${FIXTURE_DIRECTORY_PATH}/${CLIENT_NAME}.pem" 2>/dev/null
+done
+write_fixture_declaration "${WITH_THE_HOST}" "[ ]"
+evaluate_role_file first-start "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/first-start.json"
+evaluate_role_file declaration "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/declaration.json"
 jq --null-input \
   --arg directory "${FIXTURE_DIRECTORY_PATH}" \
   --arg port "${OPENBAO_TEMPORARY_INSTANCE_PORT}" \
   --arg cluster_port "$((OPENBAO_TEMPORARY_INSTANCE_PORT + 1))" \
   --arg seal_key_identifier "${OLDER_SEAL_KEY_IDENTIFIER}" \
-  --arg seal_key_file_path "${OLDER_SEAL_KEY_FILE_PATH}" \
-  --arg certificate_file_path "${OPERATOR_CERTIFICATE_FILE_PATH}" '
-  def login($name): {("login-" + $name): {operation: "update", path: ("auth/cert/certs/" + $name),
-    data: {certificate: {eval_type: "string", eval_source: "file", path: $certificate_file_path}, token_policies: [$name]}}};
-  def policy($name; $rules): {("policy-" + $name): {operation: "update", path: ("sys/policies/acl/" + $name),
-    data: {policy: $rules}}};
+  --arg seal_key_file_path "${OLDER_SEAL_KEY_FILE_PATH}" '
   {
     ui: false,
     api_addr: ("https://127.0.0.1:" + $port),
     cluster_addr: ("https://127.0.0.1:" + $cluster_port),
-    storage: {raft: {path: ($directory + "/storage"), node_id: "fixture"}},
+    storage: {raft: {path: ($directory + "/storage"), node_id: "fixture", performance_multiplier: 1}},
     listener: {tcp: {
       address: ("127.0.0.1:" + $port),
       cluster_address: ("127.0.0.1:" + $cluster_port),
       tls_cert_file: ($directory + "/listener.pem"),
       tls_key_file: ($directory + "/listener-key.pem")
     }},
-    seal: {static: {current_key_id: $seal_key_identifier, current_key: ("file://" + $seal_key_file_path)}},
-    initialize: [{logins: {request: [
-      {"enable-certificate-logins": {operation: "update", path: "sys/auth/cert", data: {type: "cert"}}},
-      policy("operator-admin"; "path \"lab/data/*\" { capabilities = [\"create\", \"read\", \"update\"] }\npath \"sys/storage/raft/snapshot\" { capabilities = [\"read\", \"update\"] }"),
-      login("operator-admin"),
-      policy("fixture-admin"; "path \"sys/mounts/lab\" { capabilities = [\"create\", \"update\"] }"),
-      login("fixture-admin")
-    ]}}]
+    seal: {static: {current_key_id: $seal_key_identifier, current_key: ("file://" + $seal_key_file_path)}}
   }' >"${FIXTURE_DIRECTORY_PATH}/config.json"
-start_server "${FIXTURE_DIRECTORY_PATH}"
-bao_as fixture-admin "${FIXTURE_DIRECTORY_PATH}/listener.pem" secrets enable -path=lab -version=2 kv >/dev/null
-bao_as operator-admin "${FIXTURE_DIRECTORY_PATH}/listener.pem" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" >/dev/null
-CANARY_IS_WRITTEN="false"
-for _ in {1..20}; do
-  if bao_as operator-admin "${FIXTURE_DIRECTORY_PATH}/listener.pem" kv put -mount=lab provisioning/canary value=fixture >/dev/null 2>&1; then
-    CANARY_IS_WRITTEN="true"
-    break
-  fi
-  sleep 0.5
-done
-if [ "${CANARY_IS_WRITTEN}" != "true" ]; then
-  echo "FAILED: the fixture store took no canary"
+start_server "${FIXTURE_DIRECTORY_PATH}" "${FIXTURE_DIRECTORY_PATH}/first-start.json"
+FIXTURE_LISTENER_CERTIFICATE_FILE_PATH="${FIXTURE_DIRECTORY_PATH}/listener.pem"
+
+# fixture_as_host <argument>...: runs bao on the fixture store as the host
+fixture_as_host() {
+  bao_with host-alpha "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" "$@"
+}
+
+echo "Case: without the canary, the program registers no host login and creates no secret"
+if ! PROGRAM_OUTPUT="$(apply_declaration apply "${FIXTURE_DIRECTORY_PATH}/declaration.json" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)"; then
+  echo "FAILED: the program does not apply the declaration to a new store: ${PROGRAM_OUTPUT}"
   exit 1
 fi
-bao_as operator-admin "${FIXTURE_DIRECTORY_PATH}/listener.pem" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/store.snap" >/dev/null
+EXPECTED_PROGRAM_OUTPUT="Mount lab: created
+provisioning/canary does not exist: no host login is registered, and no secret is created."
+if [ "${PROGRAM_OUTPUT}" != "${EXPECTED_PROGRAM_OUTPUT}" ]; then
+  echo "FAILED: the program reports: ${PROGRAM_OUTPUT}"
+  exit 1
+fi
+if HOST_ANSWER="$(fixture_as_host kv get -mount=lab hosts/alpha/password 2>&1)"; then
+  echo "FAILED: the host logs in to a store without the canary: ${HOST_ANSWER}"
+  exit 1
+fi
+if LISTING="$(bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv list -format=json -mount=lab 2>&1)" || [ "${LISTING}" != "{}" ]; then
+  echo "FAILED: a store without the canary holds: ${LISTING}"
+  exit 1
+fi
+bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" >/dev/null
+
+echo "Case: with the canary, the program registers the host and creates each generated secret once, and names the supplied one that is missing"
+bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab -cas=0 provisioning/canary value=fixture >/dev/null
+if ! PROGRAM_OUTPUT="$(apply_declaration apply "${FIXTURE_DIRECTORY_PATH}/declaration.json" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)"; then
+  echo "FAILED: the program does not apply the declaration once the canary exists: ${PROGRAM_OUTPUT}"
+  exit 1
+fi
+EXPECTED_PROGRAM_OUTPUT="Secret hosts/alpha/password: created
+Secret hosts/alpha/key: created
+Secret shared/hex: created"
+if [ "${PROGRAM_OUTPUT}" != "${EXPECTED_PROGRAM_OUTPUT}" ]; then
+  echo "FAILED: the program reports: ${PROGRAM_OUTPUT}"
+  exit 1
+fi
+FIXTURE_PASSWORD="$(fixture_as_host kv get -mount=lab -field=value hosts/alpha/password)"
+if [[ ! ${FIXTURE_PASSWORD} =~ ^[a-z0-9]{24}$ ]] || [[ ! ${FIXTURE_PASSWORD} =~ [0-9].*[0-9] ]]; then
+  echo "FAILED: the generated password does not follow its policy"
+  exit 1
+fi
+FIXTURE_KEY_SIZE="$(fixture_as_host kv get -mount=lab -field=value hosts/alpha/key | base64 --decode | wc --bytes)"
+if [ "${FIXTURE_KEY_SIZE}" -ne 32 ]; then
+  echo "FAILED: the generated key decodes to ${FIXTURE_KEY_SIZE} bytes"
+  exit 1
+fi
+FIXTURE_HEX="$(bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)"
+if [[ ! ${FIXTURE_HEX} =~ ^[0-9a-f]{32}$ ]]; then
+  echo "FAILED: the generated bytes are not 16 bytes in hexadecimal"
+  exit 1
+fi
+PROGRAM_OUTPUT="$(apply_declaration apply "${FIXTURE_DIRECTORY_PATH}/declaration.json" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" || true
+if [ -n "${PROGRAM_OUTPUT}" ] || [ "$(fixture_as_host kv get -mount=lab -field=value hosts/alpha/password)" != "${FIXTURE_PASSWORD}" ]; then
+  echo "FAILED: a second pass of the program changed the store: ${PROGRAM_OUTPUT}"
+  exit 1
+fi
+PROGRAM_STATUS=0
+PROGRAM_OUTPUT="$(apply_declaration missing-supplied "${FIXTURE_DIRECTORY_PATH}/declaration.json" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}")" || PROGRAM_STATUS="${?}"
+if [ "${PROGRAM_STATUS}" -ne 3 ] || [ "${PROGRAM_OUTPUT}" != "${SUPPLIED_SECRET_PATH}" ]; then
+  echo "FAILED: the program reports the missing supplied secrets with status ${PROGRAM_STATUS}: ${PROGRAM_OUTPUT}"
+  exit 1
+fi
+
+echo "Case: each login reads and writes what its policy grants, and nothing else"
+# fixture_as_local <argument>...: runs bao on the fixture store as the server
+fixture_as_local() {
+  bao_with server-local "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" "$@"
+}
+expect_denied fixture_as_host kv get -mount=lab provisioning/canary
+expect_denied fixture_as_host kv get -mount=lab shared/hex
+expect_denied fixture_as_host kv put -mount=lab hosts/alpha/password value=replaced
+expect_denied fixture_as_local kv get -mount=lab hosts/alpha/password
+expect_denied fixture_as_local kv put -mount=lab hosts/alpha/password value=replaced
+expect_denied fixture_as_local kv metadata delete -mount=lab hosts/alpha/password
+expect_denied fixture_as_local operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/refused.snap"
+expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab hosts/alpha/password
+expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab provisioning/written value=written
+expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" write -force sys/rotate/root
+expect_denied bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab hosts/alpha/password
+expect_denied bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab shared/hex
+expect_denied bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab provisioning/canary value=replaced
+expect_denied bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" write sys/policies/acl/operator-admin policy='path "*" { capabilities = ["read"] }'
+if [ "$(bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value provisioning/canary)" != "fixture" ] ||
+  [ "$(bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value provisioning/canary)" != "fixture" ]; then
+  echo "FAILED: the operator does not read the canary"
+  exit 1
+fi
+# login_lifetime <login entry> <certificate> <key>: the lifetime of a token
+login_lifetime() {
+  BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" \
+    bao login -no-store -format=json -method=cert -client-cert="${2}" -client-key="${3}" name="${1}" 2>/dev/null |
+    jq '.auth.lease_duration'
+}
+LOGIN_LIFETIMES="$(login_lifetime operator-admin "${OPERATOR_CERTIFICATE_FILE_PATH}" "${OPERATOR_KEY_FILE_PATH}") $(login_lifetime operator-provisioning "${OPERATOR_CERTIFICATE_FILE_PATH}" "${OPERATOR_KEY_FILE_PATH}") $(login_lifetime server-local "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/local-key.pem") $(login_lifetime host-alpha "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}")"
+if [ "${LOGIN_LIFETIMES}" != "900 28800 900 3600" ]; then
+  echo "FAILED: the tokens of the logins last: ${LOGIN_LIFETIMES}"
+  exit 1
+fi
+bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/store.snap" >/dev/null
 
 # The path of the scratch directory of the instance, while one exists
 instance_scratch_directory_path() {
@@ -450,19 +634,16 @@ launch_instance() {
   echo "yes" >&"${INSTANCE_INPUT_FD}"
 }
 
-# start_instance <mode> [<output path>]: launches the script, and waits until
-# the instance serves
-start_instance() {
-  launch_instance "$@"
-
+# wait_for_instance_output <text> [<count>]: waits until the output of the
+# script holds the text, that many times, and reads where the instance is
+wait_for_instance_output() {
+  local occurrences
   for _ in {1..120}; do
-    if grep --fixed-strings "Press Enter here to stop it" "${OUTPUT_FILE_PATH}" >/dev/null; then
+    occurrences="$(grep --count --fixed-strings -- "${1}" "${OUTPUT_FILE_PATH}" || true)"
+    if [ "${occurrences}" -ge "${2:-1}" ]; then
       INSTANCE_SCRATCH_DIRECTORY_PATH="$(instance_scratch_directory_path)"
       INSTANCE_SERVER_PID="$(<"${INSTANCE_SCRATCH_DIRECTORY_PATH}/server.pid")"
-      INSTANCE_LISTENER_CERTIFICATE_FILE_PATH="$(sed --quiet 's/^  export BAO_CACERT=//p' "${OUTPUT_FILE_PATH}")"
-      if [ "$(sed --quiet 's/^  export BAO_ADDR=//p' "${OUTPUT_FILE_PATH}")" != "${INSTANCE_ADDRESS}" ]; then
-        fail "the instance does not print its address"
-      fi
+      INSTANCE_LISTENER_CERTIFICATE_FILE_PATH="${INSTANCE_SCRATCH_DIRECTORY_PATH}/listener.pem"
       return 0
     fi
     if ! kill -0 "${INSTANCE_PID}" 2>/dev/null; then
@@ -470,7 +651,18 @@ start_instance() {
     fi
     sleep 0.5
   done
-  fail "the instance does not serve"
+  fail "the output of the instance does not hold, ${2:-1} times: ${1}"
+}
+
+# start_instance <mode> [<output path>]: launches the script, and waits until
+# the instance serves at the address and with the certificate that it prints
+start_instance() {
+  launch_instance "$@"
+  wait_for_instance_output "Press Enter here to stop it"
+  if [ "$(sed --quiet 's/^  export BAO_ADDR=//p' "${OUTPUT_FILE_PATH}")" != "${INSTANCE_ADDRESS}" ] ||
+    [ "$(sed --quiet 's/^  export BAO_CACERT=//p' "${OUTPUT_FILE_PATH}")" != "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" ]; then
+    fail "the instance does not print its address and its certificate"
+  fi
 }
 
 # start_instance_behind_a_reader <mode>: the same, with the output of the script
@@ -516,9 +708,9 @@ expect_no_scratch_directory() {
   fi
 }
 
-# instance_secret <name>: prints a secret of the instance, as the operator
+# instance_secret <name>: prints a secret of the instance, as a run reads it
 instance_secret() {
-  bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value "provisioning/${1}"
+  bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value "provisioning/${1}"
 }
 
 write_instance_secret() {
@@ -589,7 +781,7 @@ expect_output "Not confirmed: the instance was not started."
 echo "Case: a run that cannot write its messages keeps its exit status"
 expect_status_without_output 0 recovery-material
 expect_status_without_output "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"no"
-expect_status_without_output "${ERR_ARGUMENT_EVAL}" first-run
+expect_status_without_output "${ERR_ARGUMENT_EVAL}" unknown-mode
 
 echo "Case: a port in use fails the start, with the server's error"
 expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
@@ -627,8 +819,10 @@ done
 expect_instance_exit 0
 expect_no_scratch_directory
 
-echo "Case: a rebuild saves a snapshot that holds its last write"
+echo "Case: a rebuild applies the declaration under a login of its own, names the supplied secret that is missing, and saves a snapshot that holds its last write"
 start_instance rebuild
+expect_output "The store lacks these supplied secrets"
+expect_output "${SUPPLIED_SECRET_PATH}"
 expect_no_instance_secret written-in-an-outage
 write_instance_secret written-in-a-rebuild
 echo >&"${INSTANCE_INPUT_FD}"
@@ -986,8 +1180,100 @@ echo >&"${INSTANCE_INPUT_FD}"
 expect_instance_exit 0
 expect_no_scratch_directory
 
-echo "Case: a missing mode and an unknown mode are usage errors"
+echo "Case: a first run is refused beside a snapshot, and starts nothing without the operator's yes"
+expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" first-run <<<"yes"
+expect_output "A snapshot exists: ${SNAPSHOT_FILE_PATH}"
+rm "${SNAPSHOT_FILE_PATH}"
+expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" first-run </dev/null
+expect_output "A first run starts a new store"
+expect_output "Not confirmed: the instance was not started."
+
+echo "Case: a first run creates the canary and the generated secrets, and saves its first snapshot once the supplied secret is written"
+launch_instance first-run
+wait_for_instance_output "Press Enter here once they are written."
+expect_output "Mount lab: created"
+expect_output "provisioning/canary does not exist"
+expect_output "Secret hosts/alpha/password: created"
+expect_output "${SUPPLIED_SECRET_PATH}"
+if [ -e "${SNAPSHOT_FILE_PATH}" ]; then
+  fail "a first run saved a snapshot before the supplied secret was written"
+fi
+expect_instance_secret canary canary
+FIRST_RUN_HEX="$(bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)"
+echo >&"${INSTANCE_INPUT_FD}"
+wait_for_instance_output "Press Enter here once they are written." 2
+if [ -e "${SNAPSHOT_FILE_PATH}" ]; then
+  fail "a first run saved a snapshot while the supplied secret was missing"
+fi
+expect_output "bao kv put -mount=lab <path> value=-"
+bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab "${SUPPLIED_SECRET_PATH}" value=- <<<"supplied" >/dev/null
+echo >&"${INSTANCE_INPUT_FD}"
+wait_for_instance_output "Press Enter here to stop it"
+expect_output "Every declared secret exists, and a snapshot is saved: ${SNAPSHOT_FILE_PATH}"
+expect_mode 600 "${SNAPSHOT_FILE_PATH}"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+write_instance_secret written-in-a-first-run
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_output "its snapshot is saved: ${SNAPSHOT_FILE_PATH}"
+expect_no_scratch_directory
+if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
+  fail "a first run left its first snapshot as it was"
+fi
+
+echo "Case: a rebuild from the snapshot of a first run keeps the secrets, and removes the policy and the login that are no longer declared"
+write_fixture_declaration "{ }" '[ { path = "shared/added"; kind = "randomBytes"; bytes = 16; encoding = "hex"; } ]'
+start_instance rebuild
+expect_output "Policy host-alpha: removed"
+expect_output "Login host-alpha: removed"
+expect_output "Secret shared/added: created"
+if grep --fixed-strings "The store lacks these supplied secrets" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  fail "a rebuild reports a supplied secret that the store holds"
+fi
+expect_instance_secret written-in-a-first-run written-in-a-first-run
+expect_instance_secret ansible/all/supplied supplied
+if [ "$(bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)" != "${FIRST_RUN_HEX}" ]; then
+  fail "a rebuild replaced a generated secret"
+fi
+if HOST_ANSWER="$(bao_with host-alpha "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" token lookup 2>&1)"; then
+  fail "a host that is no longer declared logs in: ${HOST_ANSWER}"
+fi
+
+echo "Case: the program creates a generated secret again once the operator removed it with its versions, removes a password policy that is not declared, and never removes the operator's and the server's logins"
+bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv metadata delete -mount=lab shared/hex >/dev/null
+jq 'del(.policies["operator-admin"], .logins["operator-admin"], .policies["server-local"], .passwordPolicies["fixture"])' \
+  "${INSTANCE_SCRATCH_DIRECTORY_PATH}/declaration.json" >"${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json"
+PROGRAM_OUTPUT="$(apply_declaration apply "${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local-key.pem" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" ||
+  fail "the program fails on a declaration without the protected logins: ${PROGRAM_OUTPUT}"
+EXPECTED_PROGRAM_OUTPUT="Password policy fixture: removed
+Secret shared/hex: created"
+if [ "${PROGRAM_OUTPUT}" != "${EXPECTED_PROGRAM_OUTPUT}" ]; then
+  fail "the program reports: ${PROGRAM_OUTPUT}"
+fi
+SECOND_HEX="$(bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)"
+if [[ ! ${SECOND_HEX} =~ ^[0-9a-f]{32}$ ]] || [ "${SECOND_HEX}" = "${FIRST_RUN_HEX}" ]; then
+  fail "the program did not generate a new value for a secret that was removed"
+fi
+if [ "$(bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value provisioning/canary)" != "canary" ]; then
+  fail "the operator lost its login or its policy"
+fi
+PROGRAM_OUTPUT="$(apply_declaration apply "${INSTANCE_SCRATCH_DIRECTORY_PATH}/declaration.json" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local-key.pem" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" ||
+  fail "the server lost its login or its policy: ${PROGRAM_OUTPUT}"
+if [ -n "${PROGRAM_OUTPUT}" ]; then
+  fail "a pass of the program on a store that follows the declaration reports: ${PROGRAM_OUTPUT}"
+fi
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_no_scratch_directory
+write_fixture_declaration "${WITH_THE_HOST}" "[ ]"
+
+echo "Case: a missing mode and an unknown mode are usage errors, and the usage text names the modes"
 expect_status "${ERR_ARGUMENT_EVAL}"
-expect_status "${ERR_ARGUMENT_EVAL}" first-run
+expect_status "${ERR_ARGUMENT_EVAL}" unknown-mode
+expect_output "Usage: ${SCRIPT_TO_TEST_PATH} <mode>"
+expect_status 0 --help
+for MODE_NAME in recovery-material first-run rebuild outage; do
+  expect_output "  ${MODE_NAME}"
+done
 
 echo "All the cases passed"

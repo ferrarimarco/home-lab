@@ -16,8 +16,11 @@ shopt -s inherit_errexit
 # One file per seal key, named after the key's identifier
 OPENBAO_SEAL_KEYS_DIRECTORY_PATH="${OPENBAO_RECOVERY_DIRECTORY_PATH}/seal-keys"
 OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH="${NIX_CONFIG_DIR_PATH}/certificates/operator.pem"
-# The self-initialization that the server role declares
-OPENBAO_FIRST_START_FILE_PATH="${NIX_CONFIG_DIR_PATH}/roles/openbao-server/first-start.nix"
+# What the server role declares: the self-initialization and the access model,
+# as first-start.nix and declaration.nix, and the program that applies the
+# access model
+OPENBAO_SERVER_ROLE_DIRECTORY_PATH="${NIX_CONFIG_DIR_PATH}/roles/openbao-server"
+OPENBAO_APPLY_DECLARATION_FILE_PATH="${OPENBAO_SERVER_ROLE_DIRECTORY_PATH}/apply-declaration.sh"
 # The API port of the temporary instance; its cluster port is the next one
 OPENBAO_TEMPORARY_INSTANCE_PORT="${OPENBAO_TEMPORARY_INSTANCE_PORT:-8200}"
 
@@ -33,6 +36,7 @@ STOP_REQUESTED="false"
 CURRENT_SEAL_KEY_IDENTIFIER=
 PREVIOUS_SEAL_KEY_IDENTIFIER=
 OPERATOR_TOKEN=
+MISSING_SUPPLIED_SECRETS=
 
 # A message that cannot be written, to a terminal that is gone or to a closed
 # pipe, leaves the run and its exit status alone: the subshell takes the signal
@@ -235,6 +239,12 @@ select_seal_keys() {
 
 # A run renders what the snapshot holds, so the operator reads its age first
 confirm_start() {
+  if [ "${1}" = "first-run" ]; then
+    report "A first run starts a new store: it creates provisioning/canary and the generated secrets of the declaration, and saves a snapshot as ${OPENBAO_SNAPSHOT_FILE_PATH}."
+    confirm_with_yes
+    return 0
+  fi
+
   local snapshot_time
   snapshot_time="$(stat --format=%Y "${OPENBAO_SNAPSHOT_FILE_PATH}")"
   local current_time
@@ -249,6 +259,10 @@ confirm_start() {
   else
     report "What is written to the instance is lost when it stops: write secrets to the server alone."
   fi
+  confirm_with_yes
+}
+
+confirm_with_yes() {
   report "Type yes to start it:"
 
   local answer=
@@ -273,10 +287,21 @@ start_instance() {
     "${SCRATCH_DIRECTORY_PATH}/listener-key.pem" "${SCRATCH_DIRECTORY_PATH}/listener.pem" \
     "DNS:localhost,IP:127.0.0.1"
 
-  nix-instantiate --eval --strict --json "${OPENBAO_FIRST_START_FILE_PATH}" \
-    --argstr operatorCertificateFile "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" \
-    >"${SCRATCH_DIRECTORY_PATH}/first-start.json"
+  # The login of the server itself, which applies the declaration: the
+  # instance has a key pair of its own for it
+  generate_certificate "home-lab-temporary-instance-local" "clientAuth" \
+    "${SCRATCH_DIRECTORY_PATH}/local-key.pem" "${SCRATCH_DIRECTORY_PATH}/local.pem"
 
+  local role_file_name
+  for role_file_name in "first-start" "declaration"; do
+    nix-instantiate --eval --strict --json "${OPENBAO_SERVER_ROLE_DIRECTORY_PATH}/${role_file_name}.nix" \
+      --argstr operatorCertificateFile "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" \
+      --argstr localCertificateFile "${SCRATCH_DIRECTORY_PATH}/local.pem" \
+      >"${SCRATCH_DIRECTORY_PATH}/${role_file_name}.json"
+  done
+
+  # A single node on the loopback interface takes the shortest Raft timings,
+  # which a start and a restore wait for
   mkdir "${SCRATCH_DIRECTORY_PATH}/storage"
   jq --null-input \
     --arg directory "${SCRATCH_DIRECTORY_PATH}" \
@@ -290,7 +315,7 @@ start_instance() {
       pid_file: ($directory + "/server.pid"),
       api_addr: ("https://127.0.0.1:" + $port),
       cluster_addr: ("https://127.0.0.1:" + $cluster_port),
-      storage: {raft: {path: ($directory + "/storage"), node_id: "workstation"}},
+      storage: {raft: {path: ($directory + "/storage"), node_id: "workstation", performance_multiplier: 1}},
       listener: {tcp: {
         address: ("127.0.0.1:" + $port),
         cluster_address: ("127.0.0.1:" + $cluster_port),
@@ -381,26 +406,119 @@ restore_snapshot() {
   fail_temporary_instance "The operator's certificate does not log in to the restored snapshot: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
 }
 
-# Returns once the operator, the end of the input, or a signal asks for the
-# stop, and fails when the server exited by itself
-serve() {
-  report "The instance serves the snapshot. For the runs, and for bao, in another terminal:"
+# A restored snapshot holds the certificate of the server that saved it under
+# server-local, so the instance registers its own before it applies the
+# declaration under that login
+register_local_login() {
+  local token_lifetime
+  token_lifetime="$(jq --raw-output '.logins["server-local"].tokenLifetime' "${SCRATCH_DIRECTORY_PATH}/declaration.json")"
+  if ! log_in_as_operator_admin ||
+    ! BAO_TOKEN="${OPERATOR_TOKEN}" bao write auth/cert/certs/server-local \
+      "certificate=@${SCRATCH_DIRECTORY_PATH}/local.pem" \
+      token_policies=server-local \
+      "token_ttl=${token_lifetime}" \
+      "token_max_ttl=${token_lifetime}" >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+    fail_temporary_instance "The operator does not register the instance's certificate under server-local: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  fi
+}
+
+# Runs the program that the unit of the server runs
+apply_declaration() {
+  if ! "${OPENBAO_APPLY_DECLARATION_FILE_PATH}" apply \
+    "${SCRATCH_DIRECTORY_PATH}/declaration.json" "${SCRATCH_DIRECTORY_PATH}/local-key.pem" \
+    >"${SCRATCH_DIRECTORY_PATH}/declaration-output" 2>&1; then
+    fail_temporary_instance "The declaration was not applied: $(<"${SCRATCH_DIRECTORY_PATH}/declaration-output")"
+  fi
+  if [ -s "${SCRATCH_DIRECTORY_PATH}/declaration-output" ]; then
+    report "$(<"${SCRATCH_DIRECTORY_PATH}/declaration-output")"
+  fi
+}
+
+# Only the operator's tooling creates the canary, once: the check-and-set of 0
+# refuses a store that holds one
+create_canary() {
+  if ! log_in_as_operator_admin ||
+    ! BAO_TOKEN="${OPERATOR_TOKEN}" bao kv put -mount=lab -cas=0 provisioning/canary value=canary \
+      >/dev/null 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+    fail_temporary_instance "The operator does not create provisioning/canary: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  fi
+}
+
+# Sets MISSING_SUPPLIED_SECRETS to the paths of the supplied secrets that the
+# store does not hold, one per line
+find_missing_supplied_secrets() {
+  local program_status=0
+  MISSING_SUPPLIED_SECRETS="$("${OPENBAO_APPLY_DECLARATION_FILE_PATH}" missing-supplied \
+    "${SCRATCH_DIRECTORY_PATH}/declaration.json" "${SCRATCH_DIRECTORY_PATH}/local-key.pem" \
+    2>"${SCRATCH_DIRECTORY_PATH}/declaration-output")" || program_status="${?}"
+  # Status 3 is the program's answer that one is missing
+  if [ "${program_status}" -ne 0 ] && [ "${program_status}" -ne 3 ]; then
+    fail_temporary_instance "The supplied secrets were not checked: $(<"${SCRATCH_DIRECTORY_PATH}/declaration-output")"
+  fi
+}
+
+report_access() {
+  report "For the runs, and for bao, in another terminal:"
   report "  export BAO_ADDR=${BAO_ADDR}"
   report "  export BAO_CACERT=${BAO_CACERT}"
-  report "Press Enter here to stop it, once the runs ended."
+}
 
+# Returns once the operator presses Enter, and fails when the server exited by
+# itself. The end of the input and a signal ask for the stop.
+wait_for_enter() {
   local read_status
   while [ "${STOP_REQUESTED}" = "false" ]; do
     read_status=0
     read -r -t 2 || read_status="${?}"
+    if [ "${read_status}" -eq 0 ]; then
+      return 0
+    fi
     # Above 128, the wait timed out or a signal ended it
     if [ "${read_status}" -le 128 ]; then
+      STOP_REQUESTED="true"
       return 0
     fi
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
       return 1
     fi
   done
+}
+
+# A first run saves a snapshot once every supplied secret is written, before
+# any run reads from the instance
+wait_for_supplied_secrets() {
+  while [ "${STOP_REQUESTED}" = "false" ]; do
+    find_missing_supplied_secrets
+    if [ -z "${MISSING_SUPPLIED_SECRETS}" ]; then
+      if ! save_snapshot; then
+        fail_temporary_instance "The snapshot of the instance was not saved."
+      fi
+      report "Every declared secret exists, and a snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
+      return 0
+    fi
+    report "The store lacks these supplied secrets:"
+    report "${MISSING_SUPPLIED_SECRETS}"
+    report_access
+    report "Then write each one as operator-admin, its value on the standard input:"
+    report "  export BAO_TOKEN=\"\$(bao login -no-store -token-only -method=cert -client-cert=${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH} -client-key=${OPENBAO_OPERATOR_KEY_FILE_PATH} name=operator-admin)\""
+    report "  bao kv put -mount=lab <path> value=-"
+    report "Press Enter here once they are written."
+    if ! wait_for_enter; then
+      return 1
+    fi
+  done
+}
+
+# Returns once the operator asks for the stop, and fails when the server exited
+# by itself
+serve() {
+  if [ "${STOP_REQUESTED}" = "true" ]; then
+    return 0
+  fi
+  report "The instance serves the store."
+  report_access
+  report "Press Enter here to stop it, once the runs ended."
+  wait_for_enter
 }
 
 # The Raft index of the storage, once every entry of the log is applied
@@ -448,7 +566,12 @@ run_temporary_instance() {
   fi
 
   umask 077
-  if [ ! -f "${OPENBAO_SNAPSHOT_FILE_PATH}" ] || [ -L "${OPENBAO_SNAPSHOT_FILE_PATH}" ]; then
+  if [ "${mode}" = "first-run" ]; then
+    # A first run would replace the snapshot of a store that exists
+    if [ -e "${OPENBAO_SNAPSHOT_FILE_PATH}" ] || [ -L "${OPENBAO_SNAPSHOT_FILE_PATH}" ]; then
+      fail_temporary_instance "A snapshot exists: ${OPENBAO_SNAPSHOT_FILE_PATH}. A first run is for a lab without a store: run a rebuild."
+    fi
+  elif [ ! -f "${OPENBAO_SNAPSHOT_FILE_PATH}" ] || [ -L "${OPENBAO_SNAPSHOT_FILE_PATH}" ]; then
     fail_temporary_instance "No snapshot to start from: ${OPENBAO_SNAPSHOT_FILE_PATH} is not a regular file. Restore it from the secret files backup."
   fi
   check_seal_keys
@@ -459,25 +582,79 @@ run_temporary_instance() {
 
   trap 'STOP_REQUESTED="true"' INT TERM HUP
   start_instance
-  restore_snapshot
+  if [ "${mode}" != "first-run" ]; then
+    restore_snapshot
+  fi
 
-  if [ "${mode}" = "rebuild" ]; then
-    STORAGE_HOLDS_UNSAVED_WRITES="true"
+  if [ "${mode}" = "outage" ]; then
+    if ! serve; then
+      fail_temporary_instance "The server of the instance exited: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
+    fi
+    report "The instance stopped, and what was written to it is dropped."
+    return 0
+  fi
+
+  STORAGE_HOLDS_UNSAVED_WRITES="true"
+  if [ "${mode}" = "first-run" ]; then
+    # The first pass creates the mount that the canary goes to, and the second
+    # one what waits for the canary
+    apply_declaration
+    create_canary
+    apply_declaration
+    if ! wait_for_supplied_secrets; then
+      fail_temporary_instance "The server of the instance exited: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
+    fi
+  else
+    register_local_login
+    apply_declaration
+    find_missing_supplied_secrets
+    if [ -n "${MISSING_SUPPLIED_SECRETS}" ]; then
+      report "The store lacks these supplied secrets:"
+      report "${MISSING_SUPPLIED_SECRETS}"
+    fi
   fi
   if ! serve; then
     fail_temporary_instance "The server of the instance exited: $(tail --lines=5 "${SCRATCH_DIRECTORY_PATH}/server.log")"
   fi
 
-  if [ "${mode}" = "rebuild" ]; then
-    if ! save_snapshot; then
-      fail_temporary_instance "The snapshot of the instance was not saved."
-    fi
-    STORAGE_HOLDS_UNSAVED_WRITES="false"
-    report "The instance stopped, and its snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
-  else
-    report "The instance stopped, and what was written to it is dropped."
+  if ! save_snapshot; then
+    fail_temporary_instance "The snapshot of the instance was not saved."
   fi
+  STORAGE_HOLDS_UNSAVED_WRITES="false"
+  report "The instance stopped, and its snapshot is saved: ${OPENBAO_SNAPSHOT_FILE_PATH}"
 }
+
+USAGE="Usage: ${0} <mode>
+
+Operates the secrets store from the main checkout, inside the operations Nix
+shell.
+
+Modes:
+  recovery-material
+    Generates the first seal key and the operator's key pair where no part of
+    them exists, then checks what exists.
+  first-run
+    Runs the temporary instance for a lab without a store: it creates
+    provisioning/canary, applies the declaration, and saves a snapshot.
+  rebuild
+    Runs it from the snapshot, applies the declaration, and saves a snapshot
+    when it stops.
+  outage
+    Serves the snapshot, and drops what is written.
+
+The snapshot is ${OPENBAO_SNAPSHOT_FILE_PATH}.
+
+Environment:
+  OPENBAO_TEMPORARY_INSTANCE_PORT
+    The API port of the instance on 127.0.0.1 (8200); the next one is its
+    cluster port.
+
+Exit status:
+  ${ERR_ARGUMENT_EVAL}: a mode or a port that is not one.
+  ${ERR_MISSING_RUNTIME_DEPENDENCY}: a tool that is missing.
+  ${ERR_OPENBAO_RECOVERY_MATERIAL}: recovery material that is missing or not usable, or a Git worktree.
+  ${ERR_OPENBAO_TEMPORARY_INSTANCE}: an instance that was not confirmed, did not start, or did not take the
+    snapshot or the declaration, and a snapshot that was not saved."
 
 MODE="${1:-}"
 
@@ -491,11 +668,16 @@ case "${MODE}" in
   check_seal_keys
   check_operator_key_pair
   ;;
-"rebuild" | "outage")
+"first-run" | "rebuild" | "outage")
   run_temporary_instance "${MODE}"
   ;;
+"-h" | "--help")
+  # No mode ran, so the exit has no set to report
+  trap - EXIT
+  report "${USAGE}"
+  ;;
 *)
-  report "Usage: ${0} <recovery-material|rebuild|outage>"
+  report "${USAGE}"
   exit "${ERR_ARGUMENT_EVAL}"
   ;;
 esac

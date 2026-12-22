@@ -4,15 +4,51 @@
 {
   # The committed certificate of the operator's login
   operatorCertificateFile,
+  # The certificate that the server generated for its own login
+  localCertificateFile,
 }:
 let
-  # The restore alone: a restored snapshot brings the policy that applies after
-  # it
-  operatorAdminPolicy = ''
-    path "sys/storage/raft/snapshot" {
-      capabilities = ["update"]
-    }
-  '';
+  declaration = import ./declaration.nix {
+    inherit operatorCertificateFile localCertificateFile;
+  };
+
+  # The two logins without which nothing logs in: apply-declaration.sh, as the
+  # second one, brings the rest of the declaration
+  firstLogins = [
+    "operator-admin"
+    "server-local"
+  ];
+
+  requestsOf =
+    name:
+    let
+      login = declaration.logins.${name};
+    in
+    [
+      {
+        "policy-${name}" = {
+          operation = "update";
+          path = "sys/policies/acl/${name}";
+          data.policy = declaration.policies.${name};
+        };
+      }
+      {
+        "login-${name}" = {
+          operation = "update";
+          path = "auth/cert/certs/${name}";
+          data = {
+            certificate = {
+              eval_type = "string";
+              eval_source = "file";
+              path = login.certificateFile;
+            };
+            token_policies = [ name ];
+            token_ttl = login.tokenLifetime;
+            token_max_ttl = login.tokenLifetime;
+          };
+        };
+      }
+    ];
 in
 {
   initialize = [
@@ -25,28 +61,8 @@ in
             data.type = "cert";
           };
         }
-        {
-          policy-operator-admin = {
-            operation = "update";
-            path = "sys/policies/acl/operator-admin";
-            data.policy = operatorAdminPolicy;
-          };
-        }
-        {
-          login-operator-admin = {
-            operation = "update";
-            path = "auth/cert/certs/operator-admin";
-            data = {
-              certificate = {
-                eval_type = "string";
-                eval_source = "file";
-                path = operatorCertificateFile;
-              };
-              token_policies = [ "operator-admin" ];
-            };
-          };
-        }
-      ];
+      ]
+      ++ builtins.concatMap requestsOf firstLogins;
     }
   ];
 }
