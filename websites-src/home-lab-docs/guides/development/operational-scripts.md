@@ -30,14 +30,17 @@ into the container at the same absolute path, as the
 [super-linter local run documentation](https://github.com/super-linter/super-linter/blob/main/docs/run-linter-locally.md)
 describes.
 
-The run covers the committed tree only, by configuration:
+The linters read the files of the last commit, by configuration:
 `config/lint/super-linter.env` sets `VALIDATE_ALL_CODEBASE=true` and leaves
 `USE_FIND_ALGORITHM` at its default, so super-linter lists the files with
-`git ls-tree -r HEAD`, and staging or `git add --intent-to-add` changes nothing
-(a new file passed two lint runs untracked and failed its first run once
-committed, 2026-10-21). Commit a new file first, lint, and amend; the
-alternative is the find-based listing (`USE_FIND_ALGORITHM=true`), which walks
-the working tree.
+`git ls-tree -r HEAD`. A changed file is read as it stands and a new one is not,
+staged or not: the script names the new files before and after the run. Commit
+them, lint, and amend; the alternative is the find-based listing
+(`USE_FIND_ALGORITHM=true`), which walks the working tree. Trivy and Checkov are
+the exception: they scan the working tree, the files that Git ignores included,
+so a new kind of secret file in the checkout fails the local run until
+`config/lint/trivy.yaml` skips its path, and `config/lint/.checkov.yaml` skips
+the output of the lint run itself, which quotes what the scanners reported.
 
 The script supports the following environment variables:
 
@@ -154,19 +157,11 @@ fails when `config/lint/super-linter-fix-mode.env` enables a fixer that appears
 in neither list, forcing a deliberate decision for every new fixer: implement it
 in `scripts/format.sh`, or explicitly delegate it.
 
-Five details of a lint run are easy to miss. Prettier leaves YAML comments as
+Two details of a lint run are easy to miss. Prettier leaves YAML comments as
 written and no linter checks their width, so wrap them by hand at the 80 columns
 the prose uses. A deleted file may still be named in
 `config/lint/.trivyignore.yaml` and `config/lint/.checkov.baseline`: remove its
-entries with it. A lint run can unstage staged changes, so stage files after
-linting, right before committing. A new file is linted only once committed, so
-commit, lint, and amend before pushing; the commit message mode above validates
-only the last commit's message, while the `Lint` CI workflow validates every
-pushed commit. Trivy and Checkov are the exception: they scan the working tree,
-the files that Git ignores included, so a new kind of secret file in the
-checkout fails the local run until `config/lint/trivy.yaml` skips its path, and
-`config/lint/.checkov.yaml` skips the output of the lint run itself, which
-quotes what the scanners reported.
+entries with it.
 
 A lint run also runs the [pre-commit](https://pre-commit.com/) hooks of
 `config/lint/.pre-commit-config.yaml`, installed from the network at every run.

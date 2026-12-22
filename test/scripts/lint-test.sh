@@ -4,11 +4,13 @@ set -o errexit
 set -o nounset
 set -o pipefail
 
-# Checks what scripts/lint.sh does to the results of an earlier run, in a
-# fixture checkout where Docker is a stand-in: a run that stops before the
-# linter starts leaves none behind, even when only the container can remove
-# them, and a run that another run refuses, or a linter shell, leaves them
-# where they are.
+# Checks what scripts/lint.sh does before the linter starts, in a fixture
+# checkout where Docker is a stand-in. The results of an earlier run: a run
+# that stops before the linter starts leaves none behind, even when only the
+# container can remove them, and a run that another run refuses, or a linter
+# shell, leaves them where they are. The files that the linters do not read: a
+# run names the new ones, staged or not, renamed ones included, and no changed
+# one.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -33,6 +35,8 @@ mkdir --parents \
 cp "${REPOSITORY_ROOT_PATH}/.github/workflows/lint.yaml" "${CHECKOUT_PATH}/.github/workflows/"
 cp "${REPOSITORY_ROOT_PATH}/config/lint/"*.env "${CHECKOUT_PATH}/config/lint/"
 cp "${REPOSITORY_ROOT_PATH}/scripts/common.sh" "${REPOSITORY_ROOT_PATH}/scripts/lint.sh" "${CHECKOUT_PATH}/scripts/"
+# What the cases need Git to ignore: the results of a lint run
+printf '%s\n' "super-linter-output" "super-linter.log" >"${CHECKOUT_PATH}/.gitignore"
 git init --quiet "${CHECKOUT_PATH}"
 
 # The run stops here, before the linter container starts
@@ -121,5 +125,46 @@ exit_if_earlier_results_are_gone "The refused run"
 echo "A linter shell leaves the earlier results alone"
 run_lint 1 "" "true"
 exit_if_earlier_results_are_gone "The linter shell"
+
+commit_fixture_checkout() {
+  git -C "${CHECKOUT_PATH}" add --all
+  git -C "${CHECKOUT_PATH}" -c user.name="Test" -c user.email="test@example.com" -c commit.gpgsign=false commit --quiet --no-verify --message "Fixture"
+}
+
+NEW_FILES_NOTICE="they do not read these new files"
+
+echo "A run on a checkout without new files names none"
+commit_fixture_checkout
+echo "# A changed file" >>"${CHECKOUT_PATH}/.github/workflows/lint.yaml"
+run_lint 1 ""
+if grep --fixed-strings "${NEW_FILES_NOTICE}" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run named new files in a checkout that has none:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
+
+echo "A run names the new files, staged or not, and no changed one"
+echo "untracked" >"${CHECKOUT_PATH}/new-untracked.md"
+echo "staged" >"${CHECKOUT_PATH}/new-staged.md"
+git -C "${CHECKOUT_PATH}" add new-staged.md
+# A file that Git knows without its content, and a committed file under a new
+# name: the linters read neither
+echo "intent to add" >"${CHECKOUT_PATH}/new-intent-to-add.md"
+git -C "${CHECKOUT_PATH}" add --intent-to-add new-intent-to-add.md
+git -C "${CHECKOUT_PATH}" mv config/lint/super-linter.env config/lint/super-linter-renamed.env
+run_lint 1 ""
+git -C "${CHECKOUT_PATH}" mv config/lint/super-linter-renamed.env config/lint/super-linter.env
+for EXPECTED_LINE in "  new-staged.md" "  new-untracked.md" "  new-intent-to-add.md" "  config/lint/super-linter-renamed.env"; do
+  if ! grep --line-regexp --fixed-strings -- "${EXPECTED_LINE}" "${OUTPUT_FILE_PATH}" >/dev/null; then
+    echo "The run did not name a new file (${EXPECTED_LINE}):" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+done
+if grep --line-regexp --fixed-strings -- "  .github/workflows/lint.yaml" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run named a changed file, which the linters read:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
 
 echo "All the lint script cases passed"

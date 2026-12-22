@@ -71,6 +71,36 @@ if [ "${LINTER_CONTAINER_OPEN_SHELL:-}" != "true" ] && ! rm -fr -- super-linter.
     -fr -- /tmp/lint/super-linter.log /tmp/lint/super-linter-output
 fi
 
+# Super-linter lists the files of the last commit (VALIDATE_ALL_CODEBASE with
+# the default file listing, in config/lint/super-linter.env), so it reads a
+# changed file as it stands and never a new one: a passing run says nothing
+# about the files named here.
+report_files_the_linters_do_not_read() {
+  local COMMITTED_FILES=""
+  local NEW_FILES
+
+  # A checkout without a commit has no file that the linters read
+  if git rev-parse --verify --quiet HEAD >/dev/null; then
+    COMMITTED_FILES="$(git ls-tree -r --name-only HEAD)" || return
+  fi
+
+  # The untracked files and the files of the index, less the committed ones: a
+  # comparison of the index with the last commit would report a renamed file
+  # as a rename, and leave out a file that was added with its content unstaged
+  NEW_FILES="$(
+    {
+      git ls-files --others --exclude-standard
+      git ls-files
+    } | LC_ALL=C sort --unique | LC_ALL=C comm -23 - <(LC_ALL=C sort <<<"${COMMITTED_FILES}")
+  )" || return
+  if [ -n "${NEW_FILES}" ]; then
+    echo "The linters read the files of the last commit, so they do not read these new files. Commit them, run the lint again, and amend:"
+    # shellcheck disable=SC2001 # The indentation applies to every line
+    echo "${NEW_FILES}" | sed 's/^/  /'
+  fi
+}
+report_files_the_linters_do_not_read
+
 check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
 
 # The shape of the documentation sources is this repository's own rule, which
@@ -140,5 +170,8 @@ if [ "${#LINTER_OUTPUT_PATHS[@]}" -gt 0 ]; then
     "${LINTER_CONTAINER_IMAGE}" \
     --recursive "$(id -u):$(id -g)" "${LINTER_OUTPUT_PATHS[@]}"
 fi
+
+# Again, where the verdict is read
+report_files_the_linters_do_not_read
 
 exit "${SUPER_LINTER_EXIT_CODE}"
