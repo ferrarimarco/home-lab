@@ -7,6 +7,14 @@ set -o pipefail
 # shellcheck source=/dev/null
 . "./scripts/common.sh"
 
+# The state of each service and the secret variable files are in the main
+# checkout, and Git ignores them: a Git worktree, which has a .git file and not
+# a directory, has none, so a run there would start from an empty state.
+if [[ ! -d "${REPOSITORY_ROOT_PATH}/.git" ]]; then
+  echo "Run from the main checkout: ${REPOSITORY_ROOT_PATH} is a Git worktree, which holds neither the Terraform state nor the secret variable files." >&2
+  exit "${ERR_GIT_WORKTREE}"
+fi
+
 # An apply changes the state, which is one of the secret files. The output mode
 # changes nothing, and its callers read what it prints.
 if [[ "${1:-}" != "output" ]]; then

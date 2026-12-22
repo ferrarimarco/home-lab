@@ -550,15 +550,14 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   service's outputs as JSON instead. The script needs `terraform` from the
   `operations` Nix shell. An apply changes the state, which is one of the secret
   files: on exit, outside the output mode, the script warns when they have no
-  backup, as the `scripts/backup-secrets.sh` entry describes. Run it from the
-  main checkout only: the state of each service is a local backend under
+  backup, as the `scripts/backup-secrets.sh` entry describes. It refuses a Git
+  worktree: the state of each service is a local backend under
   `config/terraform/environments/backend/local` and the secret variable files
-  sit under `config/terraform/environments`, all gitignored, so a Git worktree
-  has none of them and a run there starts from an empty state. Reviewing and
-  applying in two passes: with stdin closed (`</dev/null`) the stacks without
-  changes complete and the first stack with changes prints its plan and aborts
-  at the approval prompt; after reviewing that plan, a run with a single
-  approval on stdin
+  sit under `config/terraform/environments`, all gitignored, so a worktree has
+  none of them. Reviewing and applying in two passes: with stdin closed
+  (`</dev/null`) the stacks without changes complete and the first stack with
+  changes prints its plan and aborts at the approval prompt; after reviewing
+  that plan, a run with a single approval on stdin
   (`printf 'yes\n' | nix develop ./config/nix#operations --command scripts/run-terraform.sh`)
   applies that stack and still aborts at the next stack with changes, so nothing
   later is applied unreviewed. The approved run plans again, so compare its plan
