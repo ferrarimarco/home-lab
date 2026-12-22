@@ -220,11 +220,10 @@ per drive after idle gaps (direct I/O) ran at 140, 210, and 539 MB/s with no
 link events and no new `UDMA_CRC_Error_Count`; a scrub only reads allocated
 blocks, so it becomes a meaningful test once the pools hold data. No multi-day
 soak is planned (decision 2026-11-13): the monthly scrub of
-`/etc/cron.d/zfsutils-linux` exercises the links whenever the host is on, and an
-alert on the CRC counters is a
-[Monitoring and alerting](../../architecture/README.md#monitoring-and-alerting)
-todo item. The counters read 153 (HD103SJ) and 51 (ST4000VN006) on 2026-11-16,
-the lifetime totals to compare a later reading against.
+`/etc/cron.d/zfsutils-linux` exercises the links whenever the host is on, and
+the `SmartLinkCrcErrors` alert of the
+[monitoring specification](../../architecture/monitoring-alerting.md#69-smart-disk-health)
+reports a CRC counter that grows.
 
 ### BIOS settings
 

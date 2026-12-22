@@ -753,15 +753,6 @@ reliability risks first, then security exposure, then automation):
   choice while it was off, until 2026-11-16: if pve2 goes back to being woken on
   demand, decide here as well whether a host that is off on purpose keeps them
   firing.
-- **Alert on SATA link CRC errors (2026-11-16)**: the SMART rules cover a drive
-  that reports itself unhealthy and growing pending or reallocated sectors, and
-  nothing watches the link between a drive and its controller. pve2's links run
-  under link power management since 2026-10-06, and the alert replaces a manual
-  read of the counters after days of uptime. First step: a rule on
-  `delta(smartmon_udma_crc_error_count_raw_value[24h]) > 0`, the shape of
-  `SmartSectorsDegrading`, with its firing and non-firing promtool cases; the
-  series exists for pve1 and for pve2's two hard disks (read on 2026-11-16). A
-  link reset that produces no CRC error stays visible in the kernel log only.
 - **Mail to root does not leave the Proxmox nodes (2026-11-30)**: the nodes hand
   root's mail to Proxmox's `mail-to-root` notification target, whose postfix
   delivers straight to the recipient's mail servers with no relay, and the

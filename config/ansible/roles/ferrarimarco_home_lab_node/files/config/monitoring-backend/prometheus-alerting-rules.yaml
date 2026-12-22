@@ -712,6 +712,18 @@ groups:
             {{ $labels.disk }} on {{ $labels.instance }} grew within the
             last day. The drive surface is degrading: plan a replacement
             before it fails.
+      - alert: SmartLinkCrcErrors
+        expr: delta(smartmon_udma_crc_error_count_raw_value[24h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.disk }} on {{ $labels.instance }} logs SATA link CRC errors"
+          description: >-
+            The interface CRC error count of the disk {{ $labels.disk }} on
+            {{ $labels.instance }} grew within the last day. The link
+            between the drive and its controller corrupts transfers: check
+            the cable and its connectors, and the link power management of
+            the port.
       - alert: SmartDiskUnmonitored
         # The disks the node exporter lists (device sda, nvme0n1) against the
         # ones the SMART collector reports (disk /dev/sda, /dev/nvme0), on

@@ -76,6 +76,44 @@ tests:
                 on pve1:9100 grew within the last day. The drive surface is
                 degrading: plan a replacement before it fails.
 
+  - name: SmartLinkCrcErrors fires while the CRC error count of a link grew within a day
+    interval: 1h
+    input_series:
+      # One error at the thirteenth hour, and a disk whose lifetime count
+      # stays where it is
+      - series: 'smartmon_udma_crc_error_count_raw_value{instance="pve1:9100", disk="/dev/sda", type="sat", smart_id="199"}'
+        values: "10x12 11x30"
+      - series: 'smartmon_udma_crc_error_count_raw_value{instance="pve1:9100", disk="/dev/sdb", type="sat", smart_id="199"}'
+        values: "153x43"
+    alert_rule_test:
+      - eval_time: 12h
+        alertname: SmartLinkCrcErrors
+        exp_alerts: []
+      - eval_time: 13h
+        alertname: SmartLinkCrcErrors
+        exp_alerts: &smart_link_crc_errors_alerts
+          - exp_labels:
+              severity: warning
+              instance: pve1:9100
+              disk: /dev/sda
+              type: sat
+              smart_id: "199"
+            exp_annotations:
+              summary: "Disk /dev/sda on pve1:9100 logs SATA link CRC errors"
+              description: >-
+                The interface CRC error count of the disk /dev/sda on
+                pve1:9100 grew within the last day. The link between the
+                drive and its controller corrupts transfers: check the cable
+                and its connectors, and the link power management of the
+                port.
+      # The last evaluation whose day still holds the sample before the error
+      - eval_time: 35h
+        alertname: SmartLinkCrcErrors
+        exp_alerts: *smart_link_crc_errors_alerts
+      - eval_time: 36h
+        alertname: SmartLinkCrcErrors
+        exp_alerts: []
+
   - name: SmartDiskUnmonitored fires for a disk the SMART collector has not reported for an hour
     interval: 1m
     input_series:

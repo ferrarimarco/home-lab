@@ -16,7 +16,7 @@
 1100 2 operations/dependency-updates.md
 800 2 operations/hardware.md
 2000 4 operations/home-assistant.md
-2900 43 operations/host-power.md
+2800 42 operations/host-power.md
 1800 2 operations/linux-administration.md
 3200 11 operations/monitoring.md
 2100 0 operations/network-boot.md
