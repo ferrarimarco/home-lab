@@ -460,10 +460,11 @@ reliability risks first, then security exposure, then automation):
   for this is not worth that cost.
 - **Assert the preconditions of a release upgrade (2026-12-21)**: step 1 of the
   [release upgrade procedure](../guides/operations/linux-administration.md#release-upgrade)
-  is read by hand: the held packages, the free space on the root filesystem, and
-  the out-of-tree kernel modules. First step: assertions that run when
-  `debian_release_force_upgrade` is set, each with a Molecule case where it must
-  fire, then the step cut down to what stays a judgment.
+  is read by hand: the held packages, the packages from backports or third-party
+  repositories, and the free space on the root filesystem. First step:
+  assertions that run when `debian_release_force_upgrade` is set, each with a
+  Molecule case where it must fire, then the step cut down to what stays a
+  judgment.
 - **Declare the BMC settings of pve2 (2026-12-21)**: the fan thresholds and the
   Operator account exist only in the BMC and in the
   [hardware guide](../guides/operations/hardware.md), and the thresholds may
@@ -944,10 +945,10 @@ reliability risks first, then security exposure, then automation):
 
 - **Restore a host's SSH identity by name (2026-12-21)**: the
   [backup operations guide](../guides/operations/backup.md#in-place-through-the-playbook)
-  passes `restore-workloads.yaml` a hand-written JSON list of seven paths and
-  the unit to restart. First step: a variable of the playbook that selects that
-  list, with a case in `verify-restore-workloads.yml`, then the guide's command
-  cut down to it.
+  passes `restore-workloads.yaml` a hand-written JSON list of paths and the unit
+  to restart. First step: a variable of the playbook that selects that list,
+  with a case in `verify-restore-workloads.yml`, then the guide's command cut
+  down to it.
 - **Restore to a scratch target through the playbook (2026-12-21)**: a restore
   for inspection is a `systemd-run` command typed on the host, as the
   [guide](../guides/operations/backup.md#for-inspection-through-the-script)
@@ -1098,8 +1099,9 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   test through the backdoor on the pinned nixpkgs, then rewrite
   [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
   from what worked.
-- **Give each script its usage text (2026-12-21)**: the scripts that
-  `grep -L -- '--help' scripts/*.sh` lists print no usage text, so the
+- **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`,
+  `copy-data.sh`, `format.sh`, `lint.sh`, `run-mkdocs.sh`, `run-pre-commit.sh`,
+  `run-renovate.sh`, and `run-terraform.sh` print no usage text, so the
   [operational scripts guide](../guides/development/operational-scripts.md) is
   their only description. First step: one script per change, the usage text
   first, then its guide entry cut down to the patterns and the reasons, and the
