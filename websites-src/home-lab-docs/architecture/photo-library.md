@@ -118,7 +118,7 @@ learning enabled and no acceleration device.
 
 The server is available while pve2 is on, by decision (2026-11-23): a phone
 whose backup finds no server keeps its photos and uploads them at the next
-opportunity. Whether pve2 runs around the clock stays the open question the
+opportunity. pve2 does not run around the clock, a decision the
 [host power guide](../guides/operations/host-power.md#pve2) records.
 
 The module needs no secret: with its default local database and cache, both

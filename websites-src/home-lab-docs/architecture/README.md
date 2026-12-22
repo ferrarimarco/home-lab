@@ -91,12 +91,12 @@ reliability risks first, then security exposure, then automation):
   through the usual scripts, and record every step that was not unattended.
 - **Network boot service follow-ups**, per the
   [Network Boot Service](./network-boot.md) spec:
-    - A second server instance on pve2, so that pve1 and hl02 are covered too,
-      under the constraint on two responders that
-      [Coverage](./network-boot.md#coverage) states. Depends on: the x86 PXE
-      path (deferred, see the spec) and pve2 running 24/7, a decision the
-      [host power guide](../guides/operations/host-power.md#pve2) records as
-      open.
+    - A second server instance, so that pve1 and hl02 are covered too, under the
+      constraint on two responders that [Coverage](./network-boot.md#coverage)
+      states. First step: choose its host, since pve2, where the spec places it,
+      does not run around the clock
+      ([host power guide](../guides/operations/host-power.md#pve2)). Depends on:
+      the x86 PXE path (deferred, see the spec).
     - Declared rescues beside the toggle command (deferred on 2026-11-05): the
       "Declared rescues" row of the spec's status table; then decide whether the
       command path stays beside the flag or the flag replaces it (the
@@ -281,7 +281,7 @@ reliability risks first, then security exposure, then automation):
       the [Drift Detection](./drift-detection.md#terraform) run makes by hand.
     - **Redesign the Terraform stacks for an unreachable node (2026-12-22)**:
       every stack configures a provider per node, so a single unreachable node
-      (whether pve2 runs around the clock is undecided, as the
+      (pve2 does not run around the clock, as the
       [host power guide](../guides/operations/host-power.md#pve2) records) fails
       the whole `run-terraform.sh` sequence, even for changes that only touch
       pve1 resources. First step: read the error of a review pass with a node
@@ -578,10 +578,9 @@ reliability risks first, then security exposure, then automation):
       ([placement](./network-stack.md#roles-and-placement)); the
       [status table](./network-stack.md#implementation-status) tracks their
       components, and the reservations of the third stage are the last step of
-      the static addresses item above. Depends on: pve2 running 24/7, for the
-      twin of the second stage, a decision the
-      [host power guide](../guides/operations/host-power.md#pve2) records as
-      open.
+      the static addresses item above. Before the second stage, choose the host
+      of the twin: pve2, where the spec places it, does not run around the clock
+      ([host power guide](../guides/operations/host-power.md#pve2)).
     - Configure network boot for the x86 Proxmox nodes: the proxy DHCP responder
       of the [Network Boot Service](./network-boot.md) spec runs on hl02 since
       2026-11-05; the x86 path needs its `pxe-service` entry, a boot file
@@ -1163,16 +1162,12 @@ first step; software alternatives go to
       [Securing Debian manual](https://www.debian.org/doc/manuals/securing-debian-manual/index.en.html).
     - [Securing Home Assistant](https://www.home-assistant.io/docs/configuration/securing/).
 - Host configuration:
-    - pve2: run it around the clock (about 46 W at the wall, 37 EUR per year
-      more than off and plugged in), wake it on demand, or power it on on a
-      schedule, for as long as the pulls of the
-      [ZFS replication](./zfs-replication.md) take? The second network boot
-      instance and the DNS twin need the first. The
+    - pve2: wake it on demand, or power it on on a schedule, for as long as the
+      pulls of the [ZFS replication](./zfs-replication.md) take? The
       [host power guide](../guides/operations/host-power.md#pve2) has the
       measurements and the decisions taken so far.
-    - pve2: replace the 2008-era PSU if the host moves to 24/7 duty; compare the
-      CPU governor, the energy performance bias, and the memory frequency under
-      a controlled load once its workload is defined.
+    - pve2: compare the CPU governor, the energy performance bias, and the
+      memory frequency under a controlled load once its workload is defined.
     - Proxmox nodes (pve1, pve2): configure certificates
       ([certificate management](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#sysadmin_certificate_management),
       [Let's Encrypt](https://www.derekseaman.com/2023/04/proxmox-lets-encrypt-ssl-the-easy-button.html)).

@@ -73,11 +73,11 @@ the host idles at about 46 W at the wall (read on its own plug on 2026-11-29; 44
 W by difference on 2026-10-22), the two scratch drives stay until they fail, and
 the PSU replacement is an option for later. The host was powered on again on
 2026-11-16, when its configuration was brought up to date, was off from
-2026-11-27 to 2026-11-29, and was powered on again that day. Whether its
-workloads warrant running it around the clock (about 37 EUR per year more than
-leaving it off and plugged in) or waking it on demand is undecided, a question
-parked in the [Ideas](../../architecture/README.md#ideas) of the specs todo
-list.
+2026-11-27 to 2026-11-29, and was powered on again that day. It does not run
+around the clock, by decision; running it so would cost about 37 EUR per year
+more than leaving it off and plugged in. Waking it on demand or powering it on
+on a schedule is parked in the [Ideas](../../architecture/README.md#ideas) of
+the specs todo list.
 
 The disks never spin down, by policy: the platters keep spinning to avoid the
 wear of start and stop cycles, so HDD standby timers (`hdparm -y`/`-S`,
