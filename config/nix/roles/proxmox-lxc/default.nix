@@ -35,5 +35,15 @@
   # systemd-logind fails to monitor when it runs inside unprivileged containers
   systemd.services.systemd-logind.serviceConfig.Restart = "on-failure";
 
+  # A container reads the kernel interfaces of its node, so these collectors of
+  # the node exporter would report the node's memory error counters, sensors,
+  # and ZFS pools under the guest's name, and the alert rules on them would
+  # fire twice. The node reports them itself.
+  services.prometheus.exporters.node.disabledCollectors = [
+    "edac"
+    "hwmon"
+    "zfs"
+  ];
+
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 }

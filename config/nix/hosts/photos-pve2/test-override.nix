@@ -27,5 +27,12 @@ _: {
     for user, expected in (("immich", "800:800"), ("postgres", "71:71")):
         actual = machine.succeed(f"echo $(id -u {user}):$(id -g {user})").strip()
         assert actual == expected, f"Expected the IDs {expected} for {user}, got: {actual}"
+    # The exporter names every collector it runs in its own success series:
+    # the ones that would report the Proxmox node's state must be off.
+    machine.wait_for_open_port(9100)
+    metrics = machine.succeed("curl -sSf http://localhost:9100/metrics")
+    assert 'collector="systemd"' in metrics, "Expected the systemd collector in the exporter's output"
+    for collector in ("edac", "hwmon", "zfs"):
+        assert f'collector="{collector}"' not in metrics, f"Expected the {collector} collector to be off"
   '';
 }
