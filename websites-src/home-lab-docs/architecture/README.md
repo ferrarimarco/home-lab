@@ -223,6 +223,15 @@ reliability risks first, then security exposure, then automation):
     - The login certificates: with the listener's out of the repository, decide
       whether the operator's and the hosts' stay committed, against the
       alternatives of that section.
+- **A message for a server of the temporary instance that does not exit
+  (2026-12-22)**: `scripts/run-openbao.sh` waits for its server without a
+  message, and only its
+  [guide entry](../guides/development/operational-scripts.md#provisioning-and-configuration)
+  holds the recovery step, which belongs in the
+  [tool's own message](../guides/development/documentation.md#code-before-prose).
+  First step: print the step when the wait begins, assert it in the case of
+  `test/scripts/run-openbao-test.sh` on a server that does not exit, and cut the
+  guide's paragraph.
 - **Seal key rotation without a root key rotation (2026-12-19)**: the rotation
   of the [Secrets Management](./secrets-management.md#seal) spec needs a root
   key rotation because of an
