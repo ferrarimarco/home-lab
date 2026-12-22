@@ -60,7 +60,8 @@ committing:
     verdict.
 
 4. Commit the sources. The proposal states the word change that
-   `test/scripts/docs-shape-test.sh word-count` prints for its files.
+   `test/scripts/docs-shape-test.sh word-count` prints for its files, and any
+   raised ceiling.
 
 New pages don't need navigation configuration: MkDocs generates the navigation
 from the directory tree.

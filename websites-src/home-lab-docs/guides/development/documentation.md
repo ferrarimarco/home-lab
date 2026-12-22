@@ -76,14 +76,20 @@ Reusable operational and development knowledge (commands, invocation patterns,
 troubleshooting workflows, verification recipes) belongs in the guides, the
 pages under `websites-src/home-lab-docs/guides/`, not in the agent instructions
 file, which carries rules and pointers only. When a task produces such
-knowledge, record the substance in the relevant guide, creating one if needed:
-an entry is the action, its command, and one reason clause. Each fact has one
-home: a new page links to where a fact already lives (the backups specification
-holds the verification matrix, the operations guide the recipes) instead of
-restating it, and overlap between pages is removed rather than reworded. The one
-summary a specification may keep of a guide's procedure is its workflow list
-(the step order, no commands): when the guide's steps or their order change,
-update that list in the same edit.
+knowledge, record what [code cannot hold](#code-before-prose) in the relevant
+guide, creating one if needed: an entry is the action, its command, and one
+reason clause. Each fact has one home: a new page links to where a fact already
+lives (the backups specification holds the verification matrix, the operations
+guide the recipes) instead of restating it, and overlap between pages is removed
+rather than reworded. The one summary a specification may keep of a guide's
+procedure is its workflow list (the step order, no commands): when the guide's
+steps or their order change, update that list in the same edit.
+
+A change that restructures pages (moves sections or rewrites a list of work
+items) gets, before its commit, a review by a reviewer without the session's
+context, who finds every item and passage of the old page in the new tree and
+compares work items step by step: a comparison of facts misses a decision that
+became a step.
 
 ## Code before prose
 
@@ -107,14 +113,8 @@ Each guide has a word ceiling and a recorded count of dated lines in
 `test/docs-shape/guide-limits.txt`, which `test/scripts/docs-shape-test.sh`
 checks. A change that exceeds a ceiling moves content to one of the first three
 forms or trims the guide; when neither fits, it raises the ceiling and its
-commit proposal states the raise. A trim lowers the ceiling and the count in the
-same change.
-
-A change that restructures pages (moves sections or rewrites a list of work
-items) gets, before its commit, a review by a reviewer without the session's
-context, who finds every item and passage of the old page in the new tree and
-compares work items step by step: a comparison of facts misses a decision that
-became a step.
+commit proposal states the raise. A trim lowers the count in the same change,
+and the ceiling once the check reports it as too far above the guide.
 
 ## Style
 

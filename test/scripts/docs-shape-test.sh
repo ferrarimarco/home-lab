@@ -40,6 +40,12 @@ usage() {
   echo "  word-count      names no check: alone, it prints the word change only"
 }
 
+# wc counts words by the locale, which differs between a workstation and a
+# runner: the fields of awk under the C locale are the same everywhere.
+count_words() {
+  LC_ALL=C awk '{ words += NF } END { print words + 0 }'
+}
+
 # A status table states what a component is and what is still pending: the
 # record of a verified rollout is in the Git history, not in the row.
 check_status_tables() {
@@ -179,7 +185,8 @@ check_focus_items() {
     in_focus && /^#/ { close_item(); in_focus = 0 }
     !in_focus { next }
     /^- / { close_item(); items++; start = FNR; title = $0; item = $0; next }
-    item != "" && NF { item = item " " $0 }
+    !NF { close_item(); next }
+    item != "" { item = item " " $0 }
     END {
       close_item()
       if (items < 1 || items > max) {
@@ -199,7 +206,7 @@ check_guide_limits() {
   echo "Checking each guide against its word ceiling and its recorded count of dated lines in ${GUIDE_LIMITS_PATH}"
   find "${GUIDES_PATH}" -name '*.md' -type f | while IFS= read -r GUIDE_PATH; do
     DATED_LINES="$(grep -c '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' "${GUIDE_PATH}" || true)"
-    echo "$(wc -w <"${GUIDE_PATH}" | tr -d ' ') ${DATED_LINES} ${GUIDE_PATH#"${GUIDES_PATH}/"}"
+    echo "$(count_words <"${GUIDE_PATH}") ${DATED_LINES} ${GUIDE_PATH#"${GUIDES_PATH}/"}"
   done | awk -v limits_path="${GUIDE_LIMITS_PATH}" -v headroom="${GUIDE_CEILING_MAX_HEADROOM}" '
     FILENAME == limits_path {
       if ($0 ~ /^#/ || NF == 0) next
@@ -249,7 +256,7 @@ check_shell_tool_table() {
   awk -v definition_path="${SHELL_DEFINITION_PATH}" -v heading="${SHELL_TOOLS_HEADING}" '
     FILENAME == definition_path {
       if (/packages = with pkgs; \[/) { in_list = 1; next }
-      if (in_list && /\]/) in_list = 0
+      if (in_list && $1 ~ /^\];?$/) in_list = 0
       if (in_list && NF && $1 !~ /^#/) packages[++package_count] = $1
       next
     }
@@ -300,10 +307,10 @@ print_word_count() {
       WORDS=0
       COMMITTED_WORDS=0
       if [ -f "${SOURCE_PATH}" ]; then
-        WORDS="$(wc -w <"${SOURCE_PATH}" | tr -d ' ')"
+        WORDS="$(count_words <"${SOURCE_PATH}")"
       fi
       if git cat-file -e "HEAD:${SOURCE_PATH}" 2>/dev/null; then
-        COMMITTED_WORDS="$(git show "HEAD:${SOURCE_PATH}" | wc -w | tr -d ' ')"
+        COMMITTED_WORDS="$(git show "HEAD:${SOURCE_PATH}" | count_words)"
       fi
       echo "$((WORDS - COMMITTED_WORDS)) ${SOURCE_PATH}"
     done
@@ -321,6 +328,22 @@ if [ "$#" -eq 0 ]; then
   set -- status-tables index-statuses todo-items focus-items guide-limits shell-tools
 fi
 
+# Every argument is read before a check runs, so that a request for the usage
+# text or a misspelled name runs none.
+for CHECK in "$@"; do
+  case "${CHECK}" in
+  status-tables | index-statuses | todo-items | focus-items | guide-limits | shell-tools | word-count) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+  esac
+done
+
 FAILURES=0
 for CHECK in "$@"; do
   case "${CHECK}" in
@@ -330,15 +353,6 @@ for CHECK in "$@"; do
   focus-items) check_focus_items || FAILURES=1 ;;
   guide-limits) check_guide_limits || FAILURES=1 ;;
   shell-tools) check_shell_tools || FAILURES=1 ;;
-  word-count) ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
   esac
 done
 

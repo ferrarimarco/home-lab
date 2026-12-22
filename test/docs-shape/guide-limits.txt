@@ -1,8 +1,8 @@
 # Limits of the guides, which test/scripts/docs-shape-test.sh checks.
 # Columns: word ceiling, count of the lines that carry a date, path under
 # websites-src/home-lab-docs/guides. A change raises a ceiling on purpose and
-# states the raise in its commit proposal; a trim lowers the ceiling and the
-# count.
+# states the raise in its commit proposal; a trim lowers the count, and the
+# ceiling once the check reports it as too far above the guide.
 9500 31 development/ansible.md
 1400 0 development/documentation.md
 500 14 development/github-actions.md
