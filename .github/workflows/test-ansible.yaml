@@ -92,8 +92,8 @@ jobs:
           tags: ${{ env.ANSIBLE_TEST_CONTAINER_IMAGE_ID }}
           target: molecule
       - name: Run molecule
-        # The playbook name comes from a file name: the environment hands it
-        # to the script as data, where the run block would expand it as code
+        # The playbook name comes from a file name: the environment keeps it
+        # out of the run block, whose template expansion would run it as code
         env:
           ANSIBLE_CONTAINER_IMAGE_ID: ${{ env.ANSIBLE_TEST_CONTAINER_IMAGE_ID }}
           ANSIBLE_CONTAINER_IMAGE_SKIP_BUILD: "true"
