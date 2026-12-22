@@ -70,10 +70,12 @@
   ansible.builtin.get_url:
     url: "{{ item.url }}"
     dest: "{{ item.dest }}"
-    # A declared checksum lets the module report an unchanged destination
-    # without a request, in check mode too; without one, check mode always
-    # predicts a change because its HEAD request carries no content to compare.
-    checksum: "{{ item.checksum | default(omit) }}"
+    # Required: with a checksum the module reports an unchanged destination
+    # without a request, in check mode too (without one, check mode always
+    # predicts a change because its HEAD request carries no content to
+    # compare), and a URL pin moved without a new hash fails the download
+    # instead of deploying unverified content.
+    checksum: "{{ item.checksum | mandatory('The download entry for ' ~ item.dest ~ ' declares no checksum') }}"
     mode: "{{ item.mode }}"
     owner: "{{ item.owner }}"
     group: "{{ item.group }}"

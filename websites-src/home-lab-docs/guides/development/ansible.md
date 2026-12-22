@@ -875,11 +875,6 @@ repository, and warns that it cannot decrypt them.
 - Always run `--check --diff` (capturing the full output to a log file) and
   review the predicted changes before applying. Watch specifically for
   unexpected `state: absent` predictions (see enablement flags above).
-- Every download entry declares a `checksum` (`sha256:<hash>`) next to its URL
-  pin. With it, `ansible.builtin.get_url` reports an unchanged destination
-  without a request, in check mode too; without it, check mode always predicts a
-  change, since its HEAD request carries no content to compare. A pin moved
-  without a new hash fails the download instead of deploying unverified content.
 - The apt module does not refresh the package lists in check mode (read in its
   source at ansible-core 2.21), so the OS packages playbook refreshes them in a
   task of its own that runs in both modes: a check run on a host that was off
