@@ -16,8 +16,12 @@ has_coral_pci_accelerator: true
 has_intel_igpu: true
 
 network_interfaces:
+  # The VM's network device, declared in Terraform with this MAC. The address
+  # is a DHCP reservation on the gateway, which gives the name a record when
+  # the gateway starts.
   - mac_address: "bc:24:11:d4:f6:64"
     interface_name: eth0
+    ipv4_address: "10.0.0.8"
 
 # Storage
 # Backups and media live on the NAS LXC container's shares; the former local

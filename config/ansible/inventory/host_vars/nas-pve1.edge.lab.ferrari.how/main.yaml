@@ -3,3 +3,10 @@
 # spec, section 6.8). The Syncthing service itself is NixOS-managed; this
 # flag only adds the host to the Prometheus scrape targets.
 monitoring_scrape_syncthing: true
+network_interfaces:
+  # The container's network device, declared in Terraform with this MAC. The
+  # address is a DHCP reservation on the gateway, which gives the clients of
+  # the shares a stable address and the name a record when the gateway starts.
+  - mac_address: "BC:24:11:0C:A3:DB"
+    interface_name: eth0
+    ipv4_address: "10.0.0.9"

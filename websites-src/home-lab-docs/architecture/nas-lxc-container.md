@@ -875,8 +875,10 @@ The NAS containers use DHCP, consistent with the current approach for
 Terraform `initialization.ip_config` block, which PVE renders into the
 container's systemd-networkd configuration (see the framework spec's
 [Terraform section](./proxmox-lxc.md#6-infrastructure-provisioning-terraform)).
-Static IPs or DHCP reservations should be configured in the router to ensure
-stable addressing for SMB clients.
+Each container holds a DHCP reservation on the gateway, declared with its MAC
+address in the Ansible inventory and applied by the
+[gateway role](../guides/development/ansible.md#the-gateway-role), which gives
+the SMB clients a stable address.
 
 ### 11.4 MAC Address Pinning
 
