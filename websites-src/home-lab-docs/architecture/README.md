@@ -185,7 +185,7 @@ reliability risks first, then security exposure, then automation):
 
 ### Security
 
-- **Secrets management rollout (2026-12-14)**: the rows of the
+- **Secrets management rollout (2026-12-22)**: the rows of the
   [Secrets Management status table](./secrets-management.md#implementation-status),
   in order. Before a row, prove what it rests on, on scratch instances and a
   scratch container, as the sub-items list. Blocks: the listener certificate

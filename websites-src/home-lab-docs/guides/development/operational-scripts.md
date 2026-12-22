@@ -263,10 +263,11 @@ different command inside that environment instead.
   on a store with and without the canary, what each login may do, and the three
   modes of the temporary instance with their stops and failures. A stand-in for
   `bao` on the `PATH` makes the failures that a real server does not. No case
-  covers a missing tool. It needs `openbao`, `openssl`, and `jq` from the
-  `operations` Nix shell, and `nix-instantiate`, and takes about seven minutes
-  on the workstation, where a suspension in the middle of a run fails it (a
-  token expires); the `Test shell scripts` CI workflow runs it in that shell.
+  covers a missing tool, or a call to OpenBao that fails in the program or
+  between the start of a first run and its wait. It needs `openbao`, `openssl`,
+  and `jq` from the `operations` Nix shell, and `nix-instantiate`, and takes
+  about seven minutes on the workstation; the `Test shell scripts` CI workflow
+  runs it in that shell.
 
 ## Provisioning and configuration
 
@@ -661,8 +662,8 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
       waits, before it serves, until the supplied secrets that it names are
       written.
     - A first run or a rebuild whose snapshot was not saved keeps its scratch
-      directory, which a logout may empty; its last message says how to save the
-      writes.
+      directory, which a logout may empty; its message gives the commands that
+      save the writes.
     - The script ignores an interrupt while it waits for its server to exit. If
       the server does not exit, kill the process that `server.pid` of the
       scratch directory names, from another terminal, and the script finishes

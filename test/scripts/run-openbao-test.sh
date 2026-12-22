@@ -517,7 +517,12 @@ fixture_as_host() {
   bao_with host-alpha "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" "$@"
 }
 
-echo "Case: without the canary, the program registers no host login and creates no secret"
+# fixture_as_local <argument>...: runs bao on the fixture store as the server
+fixture_as_local() {
+  bao_with server-local "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" "$@"
+}
+
+echo "Case: without the canary, the program registers no host login and creates no secret, and the server cannot create the canary"
 if ! PROGRAM_OUTPUT="$(apply_declaration apply "${FIXTURE_DIRECTORY_PATH}/declaration.json" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)"; then
   echo "FAILED: the program does not apply the declaration to a new store: ${PROGRAM_OUTPUT}"
   exit 1
@@ -536,6 +541,7 @@ if LISTING="$(bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" 
   echo "FAILED: a store without the canary holds: ${LISTING}"
   exit 1
 fi
+expect_denied fixture_as_local kv put -mount=lab -cas=0 provisioning/canary value=canary
 bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" >/dev/null
 
 echo "Case: with the canary, the program registers the host and creates each generated secret once, and names the supplied one that is missing"
@@ -579,17 +585,14 @@ if [ "${PROGRAM_STATUS}" -ne 3 ] || [ "${PROGRAM_OUTPUT}" != "${SUPPLIED_SECRET_
 fi
 
 echo "Case: each login reads and writes what its policy grants, and nothing else"
-# fixture_as_local <argument>...: runs bao on the fixture store as the server
-fixture_as_local() {
-  bao_with server-local "${FIXTURE_DIRECTORY_PATH}/local.pem" "${FIXTURE_DIRECTORY_PATH}/local-key.pem" "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" "$@"
-}
 expect_denied fixture_as_host kv get -mount=lab provisioning/canary
 expect_denied fixture_as_host kv get -mount=lab shared/hex
 expect_denied fixture_as_host kv put -mount=lab hosts/alpha/password value=replaced
 expect_denied fixture_as_local kv get -mount=lab hosts/alpha/password
 expect_denied fixture_as_local kv put -mount=lab hosts/alpha/password value=replaced
 expect_denied fixture_as_local kv metadata delete -mount=lab hosts/alpha/password
-expect_denied fixture_as_local operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/refused.snap"
+expect_denied fixture_as_local operator raft snapshot restore "${FIXTURE_DIRECTORY_PATH}/without-canary.snap"
+expect_denied fixture_as_local write -force sys/rotate/root
 expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab hosts/alpha/password
 expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" kv put -mount=lab provisioning/written value=written
 expect_denied bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" write -force sys/rotate/root
@@ -602,6 +605,13 @@ if [ "$(bao_as operator-provisioning "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}"
   echo "FAILED: the operator does not read the canary"
   exit 1
 fi
+fixture_as_local operator raft snapshot save "${FIXTURE_DIRECTORY_PATH}/local.snap" >/dev/null ||
+  fail "the server does not save a snapshot"
+if [ ! -s "${FIXTURE_DIRECTORY_PATH}/local.snap" ]; then
+  fail "the snapshot that the server saved is empty"
+fi
+bao_as operator-admin "${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" write -force sys/rotate/root >/dev/null ||
+  fail "the operator does not rotate the root key"
 # login_lifetime <login entry> <certificate> <key>: the lifetime of a token
 login_lifetime() {
   BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${FIXTURE_LISTENER_CERTIFICATE_FILE_PATH}" \
@@ -834,6 +844,26 @@ if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
   fail "a rebuild left the snapshot as it was"
 fi
 
+echo "Case: a login declared without a lifetime fails a rebuild, which applies nothing and keeps the storage and the snapshot"
+SNAPSHOT_DIGEST="$(snapshot_digest)"
+write_fixture_declaration "{ host-alpha = { certificateFile = \"${HOST_CERTIFICATE_FILE_PATH}\"; }; }" "[ ]"
+ACTUAL_STATUS=0
+"${SCRIPT_TO_TEST_PATH}" rebuild <<<"yes" >"${OUTPUT_FILE_PATH}" 2>&1 || ACTUAL_STATUS="${?}"
+write_fixture_declaration "${WITH_THE_HOST}" "[ ]"
+if [ "${ACTUAL_STATUS}" -ne "${ERR_OPENBAO_TEMPORARY_INSTANCE}" ]; then
+  fail "expected status ${ERR_OPENBAO_TEMPORARY_INSTANCE} from a rebuild whose declaration is refused, got ${ACTUAL_STATUS}"
+fi
+expect_output "The declaration was not applied: A login of the declaration lacks its certificateFile or its tokenLifetime."
+INSTANCE_SCRATCH_DIRECTORY_PATH="$(instance_scratch_directory_path)"
+expect_output "It stays in ${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+if [ -e "${INSTANCE_SCRATCH_DIRECTORY_PATH}/server.pid" ] && kill -0 "$(<"${INSTANCE_SCRATCH_DIRECTORY_PATH}/server.pid")" 2>/dev/null; then
+  fail "the server of the instance outlived a rebuild whose declaration is refused"
+fi
+if [ "$(snapshot_digest)" != "${SNAPSHOT_DIGEST}" ]; then
+  fail "a rebuild whose declaration is refused changed the snapshot"
+fi
+rm --recursive "${INSTANCE_SCRATCH_DIRECTORY_PATH}"
+
 echo "Case: an interrupt of the process group stops a rebuild as Enter does, the server last"
 SNAPSHOT_DIGEST="$(snapshot_digest)"
 start_instance rebuild
@@ -916,7 +946,11 @@ mkdir "${SNAPSHOT_FILE_PATH}.new"
 echo >&"${INSTANCE_INPUT_FD}"
 expect_instance_exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
 expect_output "The snapshot of the instance was not saved."
-expect_output "start it with 'bao server -config=${INSTANCE_SCRATCH_DIRECTORY_PATH}/config.json'"
+expect_output "  bao server -config=${INSTANCE_SCRATCH_DIRECTORY_PATH}/config.json"
+expect_output "  export BAO_ADDR=${INSTANCE_ADDRESS}"
+expect_output "  export BAO_CACERT=${INSTANCE_SCRATCH_DIRECTORY_PATH}/listener.pem"
+expect_output "-client-key=${OPERATOR_KEY_FILE_PATH} name=operator-admin)"
+expect_output "  bao operator raft snapshot save ${SNAPSHOT_FILE_PATH}"
 if [ "$(snapshot_digest)" != "${SNAPSHOT_DIGEST}" ]; then
   fail "a rebuild whose save failed changed the snapshot"
 fi
@@ -1188,6 +1222,26 @@ expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" first-run </dev/null
 expect_output "A first run starts a new store"
 expect_output "Not confirmed: the instance was not started."
 
+echo "Case: a first run that stops before the supplied secret is written saves a snapshot, from which a rebuild keeps the generated secrets and names the supplied one"
+launch_instance first-run
+wait_for_instance_output "Press Enter here once they are written."
+STOPPED_RUN_HEX="$(bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)"
+kill -TERM "${INSTANCE_PID}"
+expect_instance_exit 0
+expect_output "its snapshot is saved: ${SNAPSHOT_FILE_PATH}"
+expect_no_scratch_directory
+start_instance rebuild
+expect_output "The store lacks these supplied secrets"
+expect_output "${SUPPLIED_SECRET_PATH}"
+expect_instance_secret canary canary
+if [ "$(bao_as operator-provisioning "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv get -mount=lab -field=value shared/hex)" != "${STOPPED_RUN_HEX}" ]; then
+  fail "a rebuild replaced a generated secret of a first run that was stopped"
+fi
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_no_scratch_directory
+rm "${SNAPSHOT_FILE_PATH}"
+
 echo "Case: a first run creates the canary and the generated secrets, and saves its first snapshot once the supplied secret is written"
 launch_instance first-run
 wait_for_instance_output "Press Enter here once they are written."
@@ -1213,6 +1267,9 @@ expect_output "Every declared secret exists, and a snapshot is saved: ${SNAPSHOT
 expect_mode 600 "${SNAPSHOT_FILE_PATH}"
 SNAPSHOT_DIGEST="$(snapshot_digest)"
 write_instance_secret written-in-a-first-run
+TOKEN_OF_THE_FIRST_RUN="$(BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" \
+  bao login -no-store -token-only -method=cert \
+  -client-cert="${OPERATOR_CERTIFICATE_FILE_PATH}" -client-key="${OPERATOR_KEY_FILE_PATH}" name=operator-provisioning)"
 echo >&"${INSTANCE_INPUT_FD}"
 expect_instance_exit 0
 expect_output "its snapshot is saved: ${SNAPSHOT_FILE_PATH}"
@@ -1221,7 +1278,7 @@ if [ "$(snapshot_digest)" = "${SNAPSHOT_DIGEST}" ]; then
   fail "a first run left its first snapshot as it was"
 fi
 
-echo "Case: a rebuild from the snapshot of a first run keeps the secrets, and removes the policy and the login that are no longer declared"
+echo "Case: a rebuild from the snapshot of a first run keeps the secrets and a token issued before the save, and removes the policy and the login that are no longer declared"
 write_fixture_declaration "{ }" '[ { path = "shared/added"; kind = "randomBytes"; bytes = 16; encoding = "hex"; } ]'
 start_instance rebuild
 expect_output "Policy host-alpha: removed"
@@ -1238,13 +1295,17 @@ fi
 if HOST_ANSWER="$(bao_with host-alpha "${HOST_CERTIFICATE_FILE_PATH}" "${HOST_KEY_FILE_PATH}" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" token lookup 2>&1)"; then
   fail "a host that is no longer declared logs in: ${HOST_ANSWER}"
 fi
+if [ "$(BAO_ADDR="${INSTANCE_ADDRESS}" BAO_CACERT="${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" BAO_TOKEN="${TOKEN_OF_THE_FIRST_RUN}" \
+  bao kv get -mount=lab -field=value provisioning/canary 2>&1)" != "canary" ]; then
+  fail "a token issued before the save is not valid in the store that restored the snapshot"
+fi
 
-echo "Case: the program creates a generated secret again once the operator removed it with its versions, removes a password policy that is not declared, and never removes the operator's and the server's logins"
+echo "Case: the program creates a generated secret again once the operator removed it with its versions, removes a password policy that is not declared, and never removes the operator's login, nor the policies of the operator and of the server"
 bao_as operator-admin "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" kv metadata delete -mount=lab shared/hex >/dev/null
 jq 'del(.policies["operator-admin"], .logins["operator-admin"], .policies["server-local"], .passwordPolicies["fixture"])' \
   "${INSTANCE_SCRATCH_DIRECTORY_PATH}/declaration.json" >"${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json"
 PROGRAM_OUTPUT="$(apply_declaration apply "${TEST_DIRECTORY_PATH}/declaration-without-the-protected.json" "${INSTANCE_SCRATCH_DIRECTORY_PATH}/local-key.pem" "${INSTANCE_LISTENER_CERTIFICATE_FILE_PATH}" 2>&1)" ||
-  fail "the program fails on a declaration without the protected logins: ${PROGRAM_OUTPUT}"
+  fail "the program fails on a declaration without the protected names: ${PROGRAM_OUTPUT}"
 EXPECTED_PROGRAM_OUTPUT="Password policy fixture: removed
 Secret shared/hex: created"
 if [ "${PROGRAM_OUTPUT}" != "${EXPECTED_PROGRAM_OUTPUT}" ]; then

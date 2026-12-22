@@ -49,8 +49,10 @@ in
       }
     '';
 
-    # Administers the policies and the logins. On the secrets it lists the
-    # names and creates a value, and neither reads nor replaces one.
+    # Administers the policies and the logins, and saves snapshots. On the
+    # secrets it lists the names and creates a value, and neither reads nor
+    # replaces one. It cannot create the canary, which says that a storage is
+    # new: only the operator's tooling does.
     server-local = ''
       path "sys/mounts/${mount}" {
         capabilities = ["create", "update", "read"]
@@ -82,8 +84,14 @@ in
       path "${mount}/data/*" {
         capabilities = ["create"]
       }
+      path "${mount}/data/provisioning/canary" {
+        capabilities = ["deny"]
+      }
       path "${mount}/metadata/*" {
         capabilities = ["list"]
+      }
+      path "sys/storage/raft/snapshot" {
+        capabilities = ["read"]
       }
     '';
   };

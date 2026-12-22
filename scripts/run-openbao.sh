@@ -42,7 +42,14 @@ MISSING_SUPPLIED_SECRETS=
 # pipe, leaves the run and its exit status alone: the subshell takes the signal
 # of a closed pipe
 report() {
-  (echo "${1}") 2>/dev/null || true
+  (printf '%s\n' "${1}") 2>/dev/null || true
+}
+
+# The command that the operator pastes to log in as operator-admin
+operator_login_command() {
+  # shellcheck disable=SC2016 # The operator's shell runs the substitution
+  printf 'export BAO_TOKEN="$(bao login -no-store -token-only -method=cert -client-cert=%q -client-key=%q name=operator-admin)"' \
+    "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}" "${OPENBAO_OPERATOR_KEY_FILE_PATH}"
 }
 
 stop_server() {
@@ -61,7 +68,14 @@ clean_up_and_warn() {
   stop_server
   if [ -n "${SCRATCH_DIRECTORY_PATH}" ]; then
     if [ "${STORAGE_HOLDS_UNSAVED_WRITES}" = "true" ]; then
-      report "The storage of the instance holds writes that no snapshot holds. It stays in ${SCRATCH_DIRECTORY_PATH}, which a logout may empty: start it with 'bao server -config=${SCRATCH_DIRECTORY_PATH}/config.json', save a snapshot as operator-admin to ${OPENBAO_SNAPSHOT_FILE_PATH}, stop the server, and remove the directory." >&2 || true
+      report "The storage of the instance holds writes that no snapshot holds. It stays in ${SCRATCH_DIRECTORY_PATH}, which a logout may empty. To save them, start its server:
+  bao server -config=${SCRATCH_DIRECTORY_PATH}/config.json
+and save a snapshot from another terminal:
+  export BAO_ADDR=${BAO_ADDR:-}
+  export BAO_CACERT=${SCRATCH_DIRECTORY_PATH}/listener.pem
+  $(operator_login_command)
+  bao operator raft snapshot save ${OPENBAO_SNAPSHOT_FILE_PATH}
+Then stop the server and remove the directory." >&2 || true
     else
       rm -rf -- "${SCRATCH_DIRECTORY_PATH}"
     fi
@@ -500,7 +514,7 @@ wait_for_supplied_secrets() {
     report "${MISSING_SUPPLIED_SECRETS}"
     report_access
     report "Then write each one as operator-admin, its value on the standard input:"
-    report "  export BAO_TOKEN=\"\$(bao login -no-store -token-only -method=cert -client-cert=${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH} -client-key=${OPENBAO_OPERATOR_KEY_FILE_PATH} name=operator-admin)\""
+    report "  $(operator_login_command)"
     report "  bao kv put -mount=lab <path> value=-"
     report "Press Enter here once they are written."
     if ! wait_for_enter; then

@@ -11,15 +11,16 @@ shopt -s inherit_errexit
 #
 # apply-declaration.sh apply <declaration file> <key file of server-local>
 #   writes the mount, the policies, the password policies, and the logins, and
-#   removes those that are not declared. Once
-#   provisioning/canary exists, it registers the host logins and creates the
-#   generated secrets that are missing.
+#   removes those that are not declared. Once provisioning/canary exists, it
+#   registers the host logins and creates the generated secrets that are
+#   missing.
 # apply-declaration.sh missing-supplied <declaration file> <key file>
 #   prints the paths of the supplied secrets that are missing, and exits with
 #   status 3 when there is one.
 
 ERR_USAGE=2
 ERR_MISSING_SUPPLIED_SECRETS=3
+ERR_DECLARATION=4
 
 # Never removed, whatever the declaration says: without them nothing logs in
 PROTECTED_NAMES=("operator-admin" "server-local")
@@ -227,6 +228,12 @@ report_missing_supplied_secrets() {
     exit "${ERR_MISSING_SUPPLIED_SECRETS}"
   fi
 }
+
+# OpenBao gives a login without a lifetime tokens of its default one
+if ! declared --exit-status '[.logins[], .hostLogins[]] | all((.certificateFile | type == "string" and length > 0) and (.tokenLifetime | type == "string" and length > 0))' >/dev/null; then
+  echo "A login of the declaration lacks its certificateFile or its tokenLifetime." >&2
+  exit "${ERR_DECLARATION}"
+fi
 
 MOUNT="$(declared '.mount')"
 

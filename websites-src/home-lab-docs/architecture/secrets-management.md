@@ -183,7 +183,8 @@ can be registered under two. There is no password login and no long-lived token.
 
 - **`operator-admin`** supplies and removes secrets, reads the canary and no
   other value, registers a certificate, saves and restores a snapshot, and
-  rotates the root key.
+  rotates the root key. Its policy guards against a mistake, not against its
+  holder: a login that registers certificates can register one under any policy.
 - **`operator-provisioning`** is the same certificate with a read-only policy.
   The two scripts log in under it, for a token that lasts eight hours, well
   above the longest run.
@@ -192,7 +193,7 @@ can be registered under two. There is no password login and no long-lived token.
   the generated secrets, and takes the snapshots. It administers the policies
   and the logins, so its key is worth the operator's. Its rights on the secrets
   are narrower, as a guard against a fault of its unit: it lists their names,
-  creates one, and neither reads nor replaces a value.
+  creates one, the canary excepted, and neither reads nor replaces a value.
 
 A Debian host has no login: Ansible renders its secrets, as it does today.
 
