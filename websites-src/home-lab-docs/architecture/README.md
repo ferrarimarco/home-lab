@@ -279,15 +279,16 @@ reliability risks first, then security exposure, then automation):
       the Google Cloud environment item below is the first candidate, and move
       one stack to it; then a scheduled plan that reports a difference, which
       the [Drift Detection](./drift-detection.md#terraform) run makes by hand.
-    - **Tolerate powered-off Proxmox nodes**: every stack configures a provider
-      per node, so a single unreachable node (whether pve2 runs around the clock
-      is undecided, as the
+    - **Redesign the Terraform stacks for an unreachable node (2026-12-22)**:
+      every stack configures a provider per node, so a single unreachable node
+      (whether pve2 runs around the clock is undecided, as the
       [host power guide](../guides/operations/host-power.md#pve2) records) fails
       the whole `run-terraform.sh` sequence, even for changes that only touch
-      pve1 resources. Candidates: split the multi-node stacks into per-node
-      stacks and let `run-terraform.sh` select which to run; check whether the
-      `bpg/proxmox` provider can defer node connectivity until a resource needs
-      it.
+      pve1 resources. First step: read the error of a review pass with a node
+      off, which says whether the provider or the refresh of that node's
+      resources fails; then weigh the designs (stacks per node, one stack
+      applied per node with its own state, a provider that defers the
+      connection) together with the modules item below.
     - **Google Cloud environment (2026-11-20)**: add a numbered Terraform stack
       that creates the project and caps its quotas where the free tier allows
       ([capping usage](https://cloud.google.com/docs/quota#capping_usage),
