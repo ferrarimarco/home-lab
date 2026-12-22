@@ -157,11 +157,14 @@ fails when `config/lint/super-linter-fix-mode.env` enables a fixer that appears
 in neither list, forcing a deliberate decision for every new fixer: implement it
 in `scripts/format.sh`, or explicitly delegate it.
 
-Two details of a lint run are easy to miss. Prettier leaves YAML comments as
-written and no linter checks their width, so wrap them by hand at the 80 columns
-the prose uses. A deleted file may still be named in
-`config/lint/.trivyignore.yaml` and `config/lint/.checkov.baseline`: remove its
-entries with it.
+`scripts/lint.sh` also fails on an entry of `config/lint/.trivyignore.yaml` or
+`config/lint/.checkov.baseline` that names a file that is gone, unless the entry
+is a pattern or Git ignores the file, which then exists in the main checkout
+only. Checkov matches a baseline entry by its resource and its check, not by its
+file, so the entry of a finding that moved with its file keeps working and gets
+the new path, while removing it brings the finding back. Prettier leaves YAML
+comments as written and no linter checks their width, so wrap them by hand at
+the 80 columns the prose uses.
 
 A lint run also runs the [pre-commit](https://pre-commit.com/) hooks of
 `config/lint/.pre-commit-config.yaml`, installed from the network at every run.

@@ -10,7 +10,9 @@ set -o pipefail
 # container can remove them, and a run that another run refuses, or a linter
 # shell, leaves them where they are. The files that the linters do not read: a
 # run names the new ones, staged or not, renamed ones included, and no changed
-# one.
+# one. The entries of the files that leave findings out: a run stops on one
+# that names a missing file, unless Git ignores that file or the entry is a
+# pattern.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -35,8 +37,9 @@ mkdir --parents \
 cp "${REPOSITORY_ROOT_PATH}/.github/workflows/lint.yaml" "${CHECKOUT_PATH}/.github/workflows/"
 cp "${REPOSITORY_ROOT_PATH}/config/lint/"*.env "${CHECKOUT_PATH}/config/lint/"
 cp "${REPOSITORY_ROOT_PATH}/scripts/common.sh" "${REPOSITORY_ROOT_PATH}/scripts/lint.sh" "${CHECKOUT_PATH}/scripts/"
-# What the cases need Git to ignore: the results of a lint run
-printf '%s\n' "super-linter-output" "super-linter.log" >"${CHECKOUT_PATH}/.gitignore"
+# What the cases need Git to ignore: the results of a lint run, and a secret
+# file that exists in the main checkout only
+printf '%s\n' "super-linter-output" "super-linter.log" "secrets.y*ml" >"${CHECKOUT_PATH}/.gitignore"
 git init --quiet "${CHECKOUT_PATH}"
 
 # The run stops here, before the linter container starts
@@ -166,5 +169,39 @@ if grep --line-regexp --fixed-strings -- "  .github/workflows/lint.yaml" "${OUTP
   cat "${OUTPUT_FILE_PATH}" >&2
   exit 1
 fi
+
+# Arguments: the file that the Trivy entry names, and the file that the Checkov
+# entry names
+write_lint_ignore_files() {
+  printf 'misconfigurations:\n  - id: DS-0002\n    paths:\n      - %s\n' "${1}" >"${CHECKOUT_PATH}/config/lint/.trivyignore.yaml"
+  printf '{\n    "failed_checks": [\n        {\n            "file": "/%s",\n            "findings": []\n        }\n    ]\n}\n' "${2}" >"${CHECKOUT_PATH}/config/lint/.checkov.baseline"
+}
+
+# Argument: the entry that the run should have reported
+exit_unless_entry_is_reported() {
+  if ! grep --fixed-strings -- "names a file that does not exist: ${1}." "${OUTPUT_FILE_PATH}" >/dev/null; then
+    echo "The run did not report the entry ${1}:" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+}
+
+echo "A run goes on when the entries name files that exist, or that Git ignores"
+write_lint_ignore_files "scripts/lint.sh" "config/secrets.yaml"
+run_lint 1 ""
+
+echo "A run goes on when an entry that matches no file is a pattern"
+write_lint_ignore_files "scripts/missing-*.sh" "scripts/lint.sh"
+run_lint 1 ""
+
+echo "A run stops on a Trivy entry that names a missing file"
+write_lint_ignore_files "scripts/missing-for-trivy.sh" "scripts/lint.sh"
+run_lint "${ERR_LINT_IGNORE_FILE_ENTRY}" ""
+exit_unless_entry_is_reported "scripts/missing-for-trivy.sh"
+
+echo "A run stops on a Checkov entry that names a missing file"
+write_lint_ignore_files "scripts/lint.sh" "scripts/missing-for-checkov.sh"
+run_lint "${ERR_LINT_IGNORE_FILE_ENTRY}" ""
+exit_unless_entry_is_reported "scripts/missing-for-checkov.sh"
 
 echo "All the lint script cases passed"

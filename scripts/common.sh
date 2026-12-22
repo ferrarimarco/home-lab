@@ -25,6 +25,8 @@ ERR_OPENBAO_RECOVERY_MATERIAL=11
 ERR_OPENBAO_TEMPORARY_INSTANCE=12
 # shellcheck disable=SC2034
 ERR_GIT_WORKTREE=13
+# shellcheck disable=SC2034
+ERR_LINT_IGNORE_FILE_ENTRY=14
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -112,6 +114,50 @@ check_format_script_fixer_coverage() {
     echo "Either implement them in scripts/format.sh (FORMAT_SCRIPT_COVERED_FIXERS), or explicitly delegate them to super-linter fix mode (FORMAT_SCRIPT_DELEGATED_FIXERS). Both lists are in scripts/common.sh."
     return 1
   fi
+}
+
+# The files that tell Trivy and Checkov which findings to leave out name the
+# file of each finding. Checkov matches a baseline entry by its resource and
+# its check alone (read in its baseline.py at 3.3.19), so an entry whose file
+# is gone still leaves out the same finding wherever it moved, under a name
+# that no longer says where. Both scan the working tree, the files that Git
+# ignores included, and those exist in the main checkout only, so an entry for
+# one is left alone.
+check_lint_ignore_file_entries() {
+  local CHECKOUT_PATH="${1}"
+  local TRIVY_IGNORE_FILE_PATH="config/lint/.trivyignore.yaml"
+  local CHECKOV_BASELINE_FILE_PATH="config/lint/.checkov.baseline"
+  local ENTRIES=""
+  local IGNORE_FILE_PATH
+  local ENTRY
+  local RETURN_CODE=0
+
+  # The items of each paths list
+  if [[ -f "${CHECKOUT_PATH}/${TRIVY_IGNORE_FILE_PATH}" ]]; then
+    ENTRIES+="$(awk -v ignore_file_path="${TRIVY_IGNORE_FILE_PATH}" '
+      /^ *paths:/ { in_paths = 1; next }
+      in_paths && /^ *- [^:]*$/ { sub(/^ *- /, ""); gsub(/"/, ""); print ignore_file_path "\t" $0; next }
+      { in_paths = 0 }
+    ' "${CHECKOUT_PATH}/${TRIVY_IGNORE_FILE_PATH}")"$'\n' || return
+  fi
+
+  # The file of each finding, as an absolute path from the root of the checkout
+  if [[ -f "${CHECKOUT_PATH}/${CHECKOV_BASELINE_FILE_PATH}" ]]; then
+    ENTRIES+="$(sed -n 's|^ *"file": "/\(.*\)",*$|'"${CHECKOV_BASELINE_FILE_PATH}"'\t\1|p' "${CHECKOUT_PATH}/${CHECKOV_BASELINE_FILE_PATH}")"$'\n' || return
+  fi
+
+  while IFS=$'\t' read -r IGNORE_FILE_PATH ENTRY; do
+    if [[ -z "${ENTRY}" || "${ENTRY}" == *"*"* || -e "${CHECKOUT_PATH}/${ENTRY}" ]]; then
+      continue
+    fi
+    if git -C "${CHECKOUT_PATH}" check-ignore --quiet -- "${ENTRY}"; then
+      continue
+    fi
+    echo "Error: ${IGNORE_FILE_PATH} names a file that does not exist: ${ENTRY}. Name the file that holds the finding now, or remove the entry when the finding is gone."
+    RETURN_CODE=1
+  done <<<"${ENTRIES}"
+
+  return "${RETURN_CODE}"
 }
 
 GITHUB_TOKEN_PATH="$(pwd)/.github-personal-access-token"

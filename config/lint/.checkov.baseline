@@ -82,7 +82,7 @@
             ]
         },
         {
-            "file": "/config/terraform/200-proxmox/iam.tf",
+            "file": "/config/terraform/modules/proxmox-iam-automation/main.tf",
             "findings": [
                 {
                     "resource": "20ff3f624f7058301520d25a7cab2fca7e1eabb0",
