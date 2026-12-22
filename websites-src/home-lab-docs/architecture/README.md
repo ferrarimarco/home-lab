@@ -4,6 +4,13 @@ This section describes the architecture of the home lab: one design
 specification per subsystem, whose status table tells design from reality, the
 reference pages beside them, and the todo list for the whole lab.
 
+## Direction
+
+NixOS is the end state of every guest: a new workload is a NixOS module on a
+NixOS guest, and a workload on a Debian host moves when it next needs a
+substantial change. Ansible and Debian stay for the Proxmox nodes, and for the
+Raspberry Pis until [their item](#host-configuration) decides.
+
 ## Specifications Directory Index
 
 | Specification                                                               | Description                                                                                                                                                                                                                                                                       | Current Implementation Status |
@@ -202,8 +209,9 @@ reliability risks first, then security exposure, then automation):
   item below, until its Server container row; under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
   until its NixOS delivery row, and the copy age item, until its Backup row;
-  under [Backup](#backup), the photo library administrator item, until its NixOS
-  delivery row.
+  under [Backup](#backup), the photo library administrator item, and under
+  [Host configuration](#host-configuration), the hl01 workloads item, until its
+  NixOS delivery row.
     - Server container, what its row lacks, in order: the node directories and
       the seal key delivery, for which the Ansible container needs a mount of
       the recovery material, since it mounts `config/ansible` alone; the
@@ -496,6 +504,13 @@ reliability risks first, then security exposure, then automation):
   with a fake Download Master package, as the
   [gateway notes](../archive/asus-rt-ax86u-tim-gateway.md#script-launchers-and-firmware-update-signals)
   describe. No USB storage is attached to the router, so start with that stick.
+- **Move the workloads of hl01 to NixOS as each needs a substantial change
+  (2026-12-22)**: hl01 runs its workloads as Compose projects from the node
+  role, and NixOS is the end state of every guest ([direction](#direction)).
+  First step: list them and, for each, whether the pinned nixpkgs has a module,
+  since no NixOS host runs a container
+  ([software candidates](./software-candidates.md)). Depends on: the secrets
+  management rollout, its NixOS delivery row.
 - **Decide whether the Raspberry Pis move to NixOS (2026-12-22)**: raspberrypi2,
   the one Raspberry Pi in use, is configured by the node role's Raspberry Pi
   tasks (bootloader configuration, kernel command line, Argon case, hardware

@@ -27,12 +27,14 @@ recorded in the [stability notes](../archive/raspberrypi2-stability-issues.md),
 and it was the last stateless workload keeping that host in the smart home path
 besides Zigbee2MQTT, which stays where the Zigbee radio is.
 
-The containers of raspberrypi2 move to hl01 (decided 2026-10-08), but that
-decision covered Compose workloads: a native NixOS module is not one, and hl02
-is the lab's declarative always-on VM with no other role beyond monitoring and
-GitOps. Running the broker there keeps it off the hosts that run the consumers
-(hl01 for Home Assistant and Frigate, raspberrypi2 for Zigbee2MQTT), so a
-restart of either consumer host does not take the bus down for the other.
+The containers of raspberrypi2 were to move to hl01 (decided 2026-10-08,
+superseded by the [direction](./README.md#direction) for those that have not
+moved), but that decision covered Compose workloads: a native NixOS module is
+not one, and hl02 is the lab's declarative always-on VM with no other role
+beyond monitoring and GitOps. Running the broker there keeps it off the hosts
+that run the consumers (hl01 for Home Assistant and Frigate, raspberrypi2 for
+Zigbee2MQTT), so a restart of either consumer host does not take the bus down
+for the other.
 
 ## Design
 

@@ -107,6 +107,10 @@ never from the host.
   [LXC](./websites-src/home-lab-docs/architecture/proxmox-lxc.md) and
   [VM](./websites-src/home-lab-docs/architecture/proxmox-vm.md) framework specs
   explain.
+- **New workloads are NixOS modules on NixOS guests;** the Debian hosts get no
+  new stack, as the
+  [direction](./websites-src/home-lab-docs/architecture/README.md#direction) of
+  the specs index states.
 
 ## Secrets
 
