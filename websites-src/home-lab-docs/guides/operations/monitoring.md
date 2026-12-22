@@ -300,13 +300,10 @@ accepts both the classic JSON model and the v2 resource
 to `name` (the dashboard uid) and drop the instance fields the UI adds
 (`resourceVersion`, `generation`, timestamps, creator and updater annotations).
 
-A dashboard file reaches the hosts only once it is listed in
-`monitoring_backend_files_to_configure` in the node role's `vars/main.yaml`: a
-file in the directory alone is never copied, and the Nix comin dashboard sat
-unlisted, with a copy imported through the UI on both backends, until
-2026-10-23. The provisioner adopts a dashboard imported through the UI when the
-file carries its uid: the first pass after the file lands rewrites it as
-file-managed, so such a copy needs no cleanup before its file is listed.
+The node role copies every file of that directory. The provisioner adopts a
+dashboard imported through the UI when the file carries its uid: the first pass
+after the file lands rewrites it as file-managed, so such a copy needs no
+cleanup before its file is committed.
 
 Grafana 13 stores the dashboards in the unified storage `resource` table (group
 `dashboard.grafana.app`, `name` is the uid) and records the provisioning state
