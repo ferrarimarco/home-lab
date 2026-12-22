@@ -88,6 +88,15 @@
       become: true
       register: compose_definitions
 
+    - name: Check that a container host has definitions to read
+      ansible.builtin.assert:
+        that:
+          - compose_definitions.files | length > 0
+        fail_msg: >-
+          No Compose definition under /etc/ferrarimarco-home-lab: the check
+          on volumes would pass without reading one
+      when: configure_docker | default(false)
+
     - name: Read each definition as Compose resolves it
       ansible.builtin.command:
         argv:

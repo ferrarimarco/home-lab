@@ -319,6 +319,11 @@ reliability risks first, then security exposure, then automation):
       after creation (`ignore_changes` on `operating_system`) and whether a VM's
       installer ISO needs the same, then stage the current images once.
 - Tests to implement:
+    - **Render every Compose definition in the test (2026-12-22)**: the Molecule
+      inventory leaves the Frigate and Home Assistant stacks off, so the verify
+      playbook's check on volumes never reads their definitions. First step:
+      render the two templates without starting the stacks, or enable the stacks
+      once the runner has the space.
     - Samba config file validation: `testparm -s`.
     - Evaluate `dnsmasq --test` for testing the dnsmasq configuration.
     - Validate the Unbound configuration: `unbound-checkconf unbound.conf`.
