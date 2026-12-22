@@ -46,25 +46,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: true
 
-  pre_commit:
-    concurrency:
-      # Ref: https://docs.github.com/en/actions/learn-github-actions/contexts#github-context
-      # github.head_ref: head_ref or source branch of the pull request
-      # github.ref: ref of the branch that triggered the workflow
-      group: ${{ github.workflow }}-pre-commit-${{ github.head_ref || github.ref }}-${{ github.event_name }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: "Run pre-commit"
-        run: |
-          set -o errexit
-          set -o nounset
-
-          scripts/run-pre-commit.sh
-
   fix-lint-issues:
     concurrency:
       # Ref: https://docs.github.com/en/actions/learn-github-actions/contexts#github-context

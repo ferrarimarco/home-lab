@@ -41,7 +41,6 @@ updates:
     commit-message:
       prefix: "deps"
     directories:
-      - /config/pre-commit
       # /docker/ansible also covers the requirements file in its molecule
       # subdirectory: the branches of this directory's update job
       # (dependabot/pip/docker/ansible/...) change both files. Listing the

@@ -28,7 +28,7 @@
       "matchFileNames": [
         "/^.devcontainer/devcontainer.json$/",
         "/^.devcontainer.json$/",
-        "config/pre-commit/**",
+        "config/lint/.pre-commit-config.yaml",
         ".github/**",
         "scripts/run-renovate.sh"
       ],

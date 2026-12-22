@@ -167,11 +167,9 @@ checkout fails the local run until `config/lint/trivy.yaml` skips its path, and
 `config/lint/.checkov.yaml` skips the output of the lint run itself, which
 quotes what the scanners reported.
 
-`scripts/run-pre-commit.sh` runs the configured
-[pre-commit](https://pre-commit.com/) hooks
-(`config/pre-commit/.pre-commit-config.yaml`) against all files, creating a
-dedicated Python virtual environment on first run. Pass an argument to run a
-different command inside that environment instead.
+A lint run also runs the [pre-commit](https://pre-commit.com/) hooks of
+`config/lint/.pre-commit-config.yaml`, installed from the network at every run;
+a hook that fixes a file rewrites it and fails that run.
 
 ## Testing
 
