@@ -72,3 +72,53 @@
       loop: "{{ unattended_upgrades_origins }}"
       loop_control:
         label: "{{ item.line }}"
+
+# The weekly Docker prune removes every volume, so a workload keeps its state
+# in bind-mounted directories, which the backups cover. Compose resolves each
+# definition here, so a mount in the short syntax is read as its type too.
+- name: Check that the Compose definitions keep no state in a volume
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Find the Compose definitions that the role rendered
+      ansible.builtin.find:
+        paths: /etc/ferrarimarco-home-lab
+        patterns: compose.yaml
+        recurse: true
+      become: true
+      register: compose_definitions
+
+    - name: Read each definition as Compose resolves it
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --file
+          - "{{ item.path }}"
+          - config
+          - --format
+          - json
+      become: true
+      changed_when: false
+      loop: "{{ compose_definitions.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: compose_configurations
+
+    - name: Check that no definition declares or mounts a volume
+      ansible.builtin.assert:
+        that:
+          - compose_configuration.volumes | default({}, true) | length == 0
+          - compose_mounts | rejectattr('type', 'in', ['bind', 'tmpfs']) | list | length == 0
+        fail_msg: >-
+          {{ item.item.path }} declares the volumes
+          {{ compose_configuration.volumes | default({}, true) | list | join(', ') | default('(none)', true) }}
+          and mounts
+          {{ compose_mounts | rejectattr('type', 'in', ['bind', 'tmpfs']) | map(attribute='target') | join(', ') | default('(none)', true) }}
+          from a volume: mount a directory of the host instead
+      vars:
+        compose_configuration: "{{ item.stdout | from_json }}"
+        compose_mounts: "{{ compose_configuration.services | dict2items | map(attribute='value.volumes', default=[]) | flatten }}"
+      loop: "{{ compose_configurations.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"

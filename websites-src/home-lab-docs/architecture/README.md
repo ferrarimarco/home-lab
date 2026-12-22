@@ -324,16 +324,6 @@ reliability risks first, then security exposure, then automation):
     - Validate the Unbound configuration: `unbound-checkconf unbound.conf`.
     - [Home Assistant config check](https://www.home-assistant.io/common-tasks/container/#configuration-check).
     - [Docker config validation](https://github.com/moby/moby/pull/42393).
-    - **Guard the workload state convention (2026-10-12)**: the weekly Docker
-      prune runs with `--all --volumes`, which is safe only while every stack
-      keeps its state in bind-mounted directories under the backed-up trees and
-      never in named or anonymous volumes. Add a check that fails when a compose
-      definition declares a volume or mounts one: render the compose files and
-      inspect `docker compose config --format json` (top-level `volumes` empty,
-      every mount of type `bind`), inside the Molecule run or as a standalone
-      step, independent of Ansible where possible since the long-term direction
-      is Nix. Volumes declared by an image stay out of reach without a pull and
-      hold no state by the same convention.
     - Declare one rsync module in the Molecule inventory (2026-10-18): the test
       host enables the rsync daemon without `rsync_daemon_modules`, so the loop
       that builds the daemon's templates list never runs in CI, and a defect in

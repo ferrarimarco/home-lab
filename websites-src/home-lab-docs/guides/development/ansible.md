@@ -50,7 +50,8 @@ Conventions the stacks rely on:
   Containers and images are disposable, so the weekly
   `docker system prune --all --force --volumes` can remove them without losing
   anything; the backups are the recovery path, and a volume that ever held state
-  would be unbacked.
+  would be unbacked. The verify playbook of the node role fails on a Compose
+  definition that declares or mounts a volume.
 - **A changed file restarts, or reloads, the services that read it.** An entry
   in a stack's file or template list carries `os_services_to_restart`,
   `docker_compose_services_to_restart` (the whole Compose project, after the
