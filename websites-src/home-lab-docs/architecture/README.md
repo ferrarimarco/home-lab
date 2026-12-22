@@ -142,6 +142,15 @@ reliability risks first, then security exposure, then automation):
       deliberate kernel crash (`echo c > /proc/sysrq-trigger`): the host should
       self-reboot within the 15 second timeout. Schedule it consciously, since
       it has the usual unclean-shutdown cost.
+    - **Runtime watchdog drop-in order (2026-12-22)**: the OS file
+      `40-rpi-enable-watchdog.conf` sorts after the role's
+      `10-runtime-watchdog.conf`, so the timeout in effect is 1 minute, not the
+      declared `systemd_runtime_watchdog_seconds`
+      (`systemctl show --property RuntimeWatchdogUSec`). Render the role's
+      drop-in under a name that sorts last, remove the old file, and check that
+      the arming task of `tasks/systemd-watchdog.yaml` no longer re-executes
+      systemd on every run. Do it before the recovery proof above, whose timeout
+      it changes.
     - Prune the unreferenced `vault_raspberrypi2_monitoring_nut_*` variables
       from the raspberrypi2 Ansible vault (NUT moved to pve1; the host_vars
       references were removed on 2026-09-14).
