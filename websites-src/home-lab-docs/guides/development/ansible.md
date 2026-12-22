@@ -560,10 +560,10 @@ tests cover and why they have this shape.
 ### What the workflow runs
 
 The `Test Ansible collections, roles, playbooks` workflow runs `molecule test`
-for each playbook of its matrix, in a job of its own, on pull requests and on
-pushes to the default branch, as the
-[GitHub Actions guide](./github-actions.md#triggers) describes for every
-workflow.
+for each playbook under `config/ansible/playbooks`, which a job of the workflow
+lists, in a job of its own, on pull requests and on pushes to the default
+branch, as the [GitHub Actions guide](./github-actions.md#triggers) describes
+for every workflow.
 
 Every playbook has a job although `main.yaml` imports most of them, because a
 production run applies the narrowest playbook for a change. A play of `main`

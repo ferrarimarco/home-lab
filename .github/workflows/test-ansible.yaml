@@ -40,7 +40,29 @@ permissions:
   contents: read
 
 jobs:
+  list-playbooks:
+    name: List the playbooks to test
+    runs-on: ubuntu-latest
+    outputs:
+      playbooks: ${{ steps.list-playbooks.outputs.playbooks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every playbook gets a job, so that a new one cannot go untested
+      - name: List the playbooks
+        id: list-playbooks
+        run: |
+          set -o errexit
+          set -o nounset
+          set -o pipefail
+
+          PLAYBOOKS="$(find config/ansible/playbooks -maxdepth 1 -name '*.yaml' -type f -exec basename {} .yaml \; | LC_ALL=C sort | jq --raw-input --null-input --compact-output '[inputs]')"
+          echo "Playbooks to test: ${PLAYBOOKS}"
+          echo "playbooks=${PLAYBOOKS}" >>"${GITHUB_OUTPUT}"
+
   test-ansible:
+    needs: list-playbooks
     concurrency:
       # Ref: https://docs.github.com/en/actions/learn-github-actions/contexts#github-context
       # github.head_ref: head_ref or source branch of the pull request
@@ -70,18 +92,16 @@ jobs:
           tags: ${{ env.ANSIBLE_TEST_CONTAINER_IMAGE_ID }}
           target: molecule
       - name: Run molecule
+        # The playbook name comes from a file name: the environment hands it
+        # to the script as data, where the run block would expand it as code
         env:
           ANSIBLE_CONTAINER_IMAGE_ID: ${{ env.ANSIBLE_TEST_CONTAINER_IMAGE_ID }}
           ANSIBLE_CONTAINER_IMAGE_SKIP_BUILD: "true"
+          ANSIBLE_TEST_DISTRO: ${{ matrix.test_container_image_id }}
+          ANSIBLE_TEST_PLAYBOOK_NAME: ${{ matrix.test_playbook_name }}
         run: |
           set -o errexit
           set -o nounset
-
-          ANSIBLE_TEST_DISTRO=${{ matrix.test_container_image_id }}
-          export ANSIBLE_TEST_DISTRO
-
-          ANSIBLE_TEST_PLAYBOOK_NAME=${{ matrix.test_playbook_name }}
-          export ANSIBLE_TEST_PLAYBOOK_NAME
 
           scripts/run-ansible.sh "molecule test"
     runs-on: ubuntu-latest
@@ -91,18 +111,4 @@ jobs:
       matrix:
         test_container_image_id:
           - "geerlingguy/docker-debian13-ansible:latest"
-        test_playbook_name:
-          - backup
-          - boot-bare-metal
-          - bootstrap
-          - container-engine
-          - coral
-          - gateway-dnsmasq
-          - home-lab-node
-          - monitoring
-          - update-os-packages
-          - proxmox-node
-          - restore-workloads
-          - setup-disks
-          - zfs-replication
-          - main
+        test_playbook_name: ${{ fromJson(needs.list-playbooks.outputs.playbooks) }}
