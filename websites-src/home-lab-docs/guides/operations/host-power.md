@@ -30,10 +30,9 @@ Query it over SSH on raspberrypi2 (the Prometheus port is host-local). The
 median over a window is the figure to compare; the quartiles show the noise:
 
 ```shell
-P='homeassistant_sensor_power_w{entity="sensor.presa_pve2_power"}'
 ssh pi@raspberrypi2.edge.lab.ferrari.how \
-  curl -sf --get http://localhost:9090/api/v1/query \
-  --data-urlencode "query=quantile_over_time(0.5, ${P}[15m])"
+  'curl -sf --get http://localhost:9090/api/v1/query \
+    --data-urlencode "query=quantile_over_time(0.5, homeassistant_sensor_power_w{entity=\"sensor.presa_pve2_power\"}[15m])"'
 ```
 
 For a window in the past, append the `@ <unix timestamp>` modifier to the range
