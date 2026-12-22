@@ -168,8 +168,9 @@ checkout fails the local run until `config/lint/trivy.yaml` skips its path, and
 quotes what the scanners reported.
 
 A lint run also runs the [pre-commit](https://pre-commit.com/) hooks of
-`config/lint/.pre-commit-config.yaml`, installed from the network at every run;
-a hook that fixes a file rewrites it and fails that run.
+`config/lint/.pre-commit-config.yaml`, installed from the network at every run.
+They only check: a hook that rewrites files would do so in the checkout of every
+check-mode run.
 
 ## Testing
 
