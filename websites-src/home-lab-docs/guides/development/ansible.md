@@ -846,19 +846,14 @@ includes ansible-lint. Super-linter starts it in `config/ansible`, the
   (ansible-lint 26.8.0, 2026-11-26).
 
 ansible-lint does not fail on a playbook it cannot load: it logs
-`Failed to load <playbook> playbook due to failing syntax check` and goes on, so
-a passing run can have linted less than it seems. Until 2026-11-26 the directory
-setting named a path that no longer existed and the linter ran on nothing; then,
-with its configuration in `config/lint`, it ran without the collections and
-skipped seven playbooks that way. After a change to these settings, check that
-the lint summary has the `ANSIBLE` row, and read the linter's own output for
-those lines and for the one that names `config/ansible` as the project root:
-when super-linter does not find the configuration file it takes its own default
-without a word, and ansible-lint then names another directory. Two are expected,
-both for `../../playbooks/restore-workloads.yaml`: ansible-lint checks a
-playbook that another imports without the configured extra variables, and that
-playbook, which the two Molecule wrappers import, has no default for its hosts;
-it is linted under its own name. To run the linter alone, as super-linter does:
+`Failed to load <playbook> playbook due to failing syntax check` and goes on.
+When super-linter does not find the configuration file, it takes its own default
+without a word, and ansible-lint then names another directory as the project
+root. A passing run can therefore have linted less than it seems, so the lint
+script and the `Lint` workflow fail unless the linter's output names
+`config/ansible` as the project root and no load failure beyond the expected
+ones, which `scripts/common.sh` lists with their reason. To run the linter
+alone, as super-linter does:
 
 ```shell
 docker run --rm --entrypoint /bin/bash \

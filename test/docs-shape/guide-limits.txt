@@ -3,7 +3,7 @@
 # websites-src/home-lab-docs/guides. A change raises a ceiling on purpose and
 # states the raise in its commit proposal; a trim lowers the count, and the
 # ceiling once the check reports it as too far above the guide.
-9500 31 development/ansible.md
+9500 30 development/ansible.md
 1400 0 development/documentation.md
 500 14 development/github-actions.md
 1200 0 development/nix-dev-shells.md

@@ -176,4 +176,6 @@ fi
 # Again, where the verdict is read
 report_files_the_linters_do_not_read
 
-exit "${SUPER_LINTER_EXIT_CODE}"
+LINT_RUN_EXIT_STATUS=0
+get_lint_run_exit_status "${SUPER_LINTER_EXIT_CODE}" "${LINTER_CONTAINER_OPEN_SHELL:-}" "${ANSIBLE_LINT_OUTPUT_FILE_PATH}" || LINT_RUN_EXIT_STATUS="${?}"
+exit "${LINT_RUN_EXIT_STATUS}"

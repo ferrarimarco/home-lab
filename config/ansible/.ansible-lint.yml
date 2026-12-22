@@ -13,4 +13,6 @@ skip_list:
   # ferrarimarco_home_lab_ part, and the inventory uses those names
   - var-naming[no-role-prefix]
 use_default_rules: true
+# The level at which ansible-lint names the project root, which the lint run
+# reads to tell that it linted this directory
 verbosity: 1

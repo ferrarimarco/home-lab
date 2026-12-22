@@ -12,7 +12,9 @@ set -o pipefail
 # run names the new ones, staged or not, renamed ones included, and no changed
 # one. The entries of the files that leave findings out: a run stops on one
 # that names a missing file, unless Git ignores that file or the entry is a
-# pattern.
+# pattern. No fixture run reaches the linter, so the functions that read what
+# ansible-lint wrote and that decide the exit status of a run are called here,
+# on outputs written with the lines of a real run.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -203,5 +205,78 @@ echo "A run stops on a Checkov entry that names a missing file"
 write_lint_ignore_files "scripts/lint.sh" "scripts/missing-for-checkov.sh"
 run_lint "${ERR_LINT_IGNORE_FILE_ENTRY}" ""
 exit_unless_entry_is_reported "scripts/missing-for-checkov.sh"
+
+ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH="${TEST_DIRECTORY_PATH}/ansible-lint-output"
+ANSIBLE_LINT_PROJECT_ROOT_LINE="INFO     Identified /tmp/lint/config/ansible as project root due config file /tmp/lint/config/ansible/.ansible-lint.yml."
+ANSIBLE_LINT_EXPECTED_FAILURE_LINE="ERROR    Failed to load ${ANSIBLE_LINT_EXPECTED_LOAD_FAILURES[0]} playbook due to failing syntax check."
+
+# Arguments: the expected return code, a text that the report has to hold (or
+# an empty one), then the lines of the output, or none for a missing file
+check_ansible_lint_output_case() {
+  local EXPECTED_RETURN_CODE="${1}"
+  local EXPECTED_TEXT="${2}"
+  shift 2
+  local RETURN_CODE=0
+
+  rm -f "${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}"
+  if [ "${#}" -gt 0 ]; then
+    printf '%s\n' "$@" >"${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}"
+  fi
+  check_ansible_lint_output "${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}" >"${OUTPUT_FILE_PATH}" 2>&1 || RETURN_CODE="${?}"
+  if [ "${RETURN_CODE}" -ne "${EXPECTED_RETURN_CODE}" ] || { [ -n "${EXPECTED_TEXT}" ] && ! grep --fixed-strings -- "${EXPECTED_TEXT}" "${OUTPUT_FILE_PATH}" >/dev/null; }; then
+    echo "Expected the return code ${EXPECTED_RETURN_CODE} and the text \"${EXPECTED_TEXT}\", got ${RETURN_CODE}:" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+}
+
+echo "An ansible-lint output with the project and the expected load failure passes"
+check_ansible_lint_output_case 0 "" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}" "${ANSIBLE_LINT_EXPECTED_FAILURE_LINE}" "${ANSIBLE_LINT_EXPECTED_FAILURE_LINE}"
+
+echo "An ansible-lint output with another load failure is reported"
+check_ansible_lint_output_case 1 "could not load playbooks/main.yaml" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}" "${ANSIBLE_LINT_EXPECTED_FAILURE_LINE}" "ERROR    Failed to load playbooks/main.yaml playbook due to failing syntax check."
+
+echo "An ansible-lint output with another project root is reported"
+check_ansible_lint_output_case 1 "did not take config/ansible as the project root" "INFO     Identified /tmp/lint as project root due .git directory."
+
+echo "A missing ansible-lint output is reported"
+check_ansible_lint_output_case 1 "it did not run"
+
+# Arguments: the expected status, the exit status of the linters, whether the
+# run opened a linter shell, then the lines of the output, or none for a
+# missing file
+get_lint_run_exit_status_case() {
+  local EXPECTED_EXIT_STATUS="${1}"
+  local LINTER_EXIT_STATUS="${2}"
+  local IS_LINTER_SHELL="${3}"
+  shift 3
+  local EXIT_STATUS=0
+
+  rm -f "${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}"
+  if [ "${#}" -gt 0 ]; then
+    printf '%s\n' "$@" >"${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}"
+  fi
+  get_lint_run_exit_status "${LINTER_EXIT_STATUS}" "${IS_LINTER_SHELL}" "${ANSIBLE_LINT_TEST_OUTPUT_FILE_PATH}" >"${OUTPUT_FILE_PATH}" 2>&1 || EXIT_STATUS="${?}"
+  if [ "${EXIT_STATUS}" -ne "${EXPECTED_EXIT_STATUS}" ]; then
+    echo "Expected the exit status ${EXPECTED_EXIT_STATUS}, got ${EXIT_STATUS}:" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+}
+ANSIBLE_LINT_OTHER_FAILURE_LINE="ERROR    Failed to load playbooks/main.yaml playbook due to failing syntax check."
+
+echo "A run that passes with the expected ansible-lint output passes"
+get_lint_run_exit_status_case 0 0 "false" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}" "${ANSIBLE_LINT_EXPECTED_FAILURE_LINE}"
+
+echo "A run that passes while ansible-lint read less fails"
+get_lint_run_exit_status_case "${ERR_ANSIBLE_LINT_OUTPUT}" 0 "false" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}" "${ANSIBLE_LINT_OTHER_FAILURE_LINE}"
+
+echo "A run that the linters fail keeps their status"
+get_lint_run_exit_status_case 2 2 "false" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}" "${ANSIBLE_LINT_OTHER_FAILURE_LINE}"
+get_lint_run_exit_status_case 2 2 "false" "${ANSIBLE_LINT_PROJECT_ROOT_LINE}"
+
+echo "A linter shell, which leaves no ansible-lint output, keeps its status"
+get_lint_run_exit_status_case 0 0 "true"
+get_lint_run_exit_status_case 130 130 "true"
 
 echo "All the lint script cases passed"

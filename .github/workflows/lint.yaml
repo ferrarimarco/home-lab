@@ -45,6 +45,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: true
+      # ansible-lint passes when it could not load a playbook, or took another
+      # directory as the project
+      - name: Check what ansible-lint read
+        run: |
+          . scripts/common.sh
+          check_ansible_lint_output "${ANSIBLE_LINT_OUTPUT_FILE_PATH}"
 
   fix-lint-issues:
     concurrency:

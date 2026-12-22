@@ -27,6 +27,8 @@ ERR_OPENBAO_TEMPORARY_INSTANCE=12
 ERR_GIT_WORKTREE=13
 # shellcheck disable=SC2034
 ERR_LINT_IGNORE_FILE_ENTRY=14
+# shellcheck disable=SC2034
+ERR_ANSIBLE_LINT_OUTPUT=15
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -158,6 +160,78 @@ check_lint_ignore_file_entries() {
   done <<<"${ENTRIES}"
 
   return "${RETURN_CODE}"
+}
+
+# Where super-linter saves what ansible-lint wrote to its standard error
+# shellcheck disable=SC2034
+ANSIBLE_LINT_OUTPUT_FILE_PATH="super-linter-output/super-linter/super-linter-parallel-stderr-ANSIBLE"
+
+# The playbooks that ansible-lint cannot load, by design: it checks a playbook
+# that another imports without the configured extra variables, and the restore
+# playbook, which two Molecule playbooks import, has no default for its hosts.
+# It is linted under its own name.
+ANSIBLE_LINT_EXPECTED_LOAD_FAILURES=(
+  "../../playbooks/restore-workloads.yaml"
+)
+
+# ansible-lint passes when it cannot load a playbook, and when it takes another
+# directory as the project because its configuration file was not found: a
+# passing run can have linted less than it seems, so its output has to name
+# the project and no playbook beyond the expected ones.
+check_ansible_lint_output() {
+  local OUTPUT_FILE_PATH="${1}"
+  local PLAYBOOKS
+  local PLAYBOOK
+  local EXPECTED_PLAYBOOK
+  local IS_EXPECTED
+  local RETURN_CODE=0
+
+  if [[ ! -f "${OUTPUT_FILE_PATH}" ]]; then
+    echo "Error: ansible-lint left no output in ${OUTPUT_FILE_PATH}: it did not run."
+    return 1
+  fi
+
+  if ! grep -E 'Identified .*/config/ansible as project root' "${OUTPUT_FILE_PATH}" >/dev/null; then
+    echo "Error: ansible-lint did not take config/ansible as the project root (${OUTPUT_FILE_PATH}): check ANSIBLE_DIRECTORY and ANSIBLE_CONFIG_FILE in config/lint/super-linter.env."
+    RETURN_CODE=1
+  fi
+
+  PLAYBOOKS="$(sed -n 's/.*Failed to load \(.*\) playbook due to failing syntax check.*/\1/p' "${OUTPUT_FILE_PATH}" | LC_ALL=C sort --unique)" || return
+  while IFS= read -r PLAYBOOK; do
+    if [[ -z "${PLAYBOOK}" ]]; then
+      continue
+    fi
+    IS_EXPECTED="false"
+    for EXPECTED_PLAYBOOK in "${ANSIBLE_LINT_EXPECTED_LOAD_FAILURES[@]}"; do
+      if [[ "${PLAYBOOK}" == "${EXPECTED_PLAYBOOK}" ]]; then
+        IS_EXPECTED="true"
+        break
+      fi
+    done
+    if [[ "${IS_EXPECTED}" == "false" ]]; then
+      echo "Error: ansible-lint could not load ${PLAYBOOK} and did not lint it (${OUTPUT_FILE_PATH}). Fix its syntax check, or add it to ANSIBLE_LINT_EXPECTED_LOAD_FAILURES in scripts/common.sh with the reason."
+      RETURN_CODE=1
+    fi
+  done <<<"${PLAYBOOKS}"
+
+  return "${RETURN_CODE}"
+}
+
+# What a lint run exits with: the status of the linters when they failed, and
+# otherwise a failure when ansible-lint read less than a passing run seems to
+# say. A linter shell runs no linter. Arguments: the exit status of the linter
+# container, whether the run opened a linter shell, and the output of
+# ansible-lint.
+get_lint_run_exit_status() {
+  local LINTER_EXIT_STATUS="${1}"
+  local IS_LINTER_SHELL="${2}"
+  local OUTPUT_FILE_PATH="${3}"
+
+  if [[ "${IS_LINTER_SHELL}" != "true" ]] && ! check_ansible_lint_output "${OUTPUT_FILE_PATH}" && [[ "${LINTER_EXIT_STATUS}" -eq 0 ]]; then
+    return "${ERR_ANSIBLE_LINT_OUTPUT}"
+  fi
+
+  return "${LINTER_EXIT_STATUS}"
 }
 
 GITHUB_TOKEN_PATH="$(pwd)/.github-personal-access-token"
