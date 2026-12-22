@@ -394,6 +394,26 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
+- **Check that a workflow filters the same paths on both events (2026-12-22)**:
+  the [GitHub Actions guide](../guides/development/github-actions.md) states
+  that the push and the pull request triggers of a workflow carry the same path
+  filters, and nothing compares them. First step: a check in `scripts/lint.sh`
+  that reads both lists of each workflow, with a case where it must fire in
+  `test/scripts/lint-test.sh`, then the guide's passage cut down to the reason.
+- **Print the hash to set when the exporter pin fails (2026-12-22)**: a bump of
+  the restic exporter's tag fails the Python requirements test at
+  `sha256sum --check`, and the
+  [dependency updates guide](../guides/operations/dependency-updates.md) tells
+  how to work the new hash out by hand. First step: have the step print the hash
+  of the tarball it downloaded and the variable to set, then cut the guide's
+  steps down to reading the release notes.
+- **Keep the lint run from rewriting the Git index as root (2026-12-22)**: the
+  linter container leaves `.git/index` owned by `root` and can unstage staged
+  changes, so the
+  [operational scripts guide](../guides/development/operational-scripts.md) says
+  to stage after linting. First step: find what in the container writes the
+  index, then decide between a read-only mount of `.git` and a container that
+  runs as the invoking user.
 - **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
   all dependency updates. Renovate is configured (`.github/renovate.json`)
   behind Dependency Dashboard approval and covers sources Dependabot does not
@@ -401,7 +421,9 @@ reliability risks first, then security exposure, then automation):
   Dockerfiles and scripts). First step: approve one update in the dashboard and
   check that the workflows run on its pull request, since Renovate runs with the
   workflow's token. Then decide the approval flow (what merges on a green CI,
-  what waits), port the grouping, and remove `.github/dependabot.yaml`.
+  what waits), port the grouping, and remove `.github/dependabot.yaml` and the
+  Dependabot sections of the
+  [dependency updates guide](../guides/operations/dependency-updates.md).
 - **Move the monitoring stack from the node role to the monitoring role**: the
   node role deploys the containerized exporters and textfile collectors on
   Docker hosts while the monitoring role installs the Debian packages on the
@@ -487,7 +509,7 @@ reliability risks first, then security exposure, then automation):
   repositories, and the free space on the root filesystem. First step:
   assertions that run when `debian_release_force_upgrade` is set, each with a
   Molecule case where it must fire, then the step cut down to what stays a
-  judgment.
+  judgment. The reads after the reboot (the release, `dkms status`) follow.
 - **Declare the BMC settings of pve2 (2026-12-21)**: the fan thresholds and the
   Operator account exist only in the BMC and in the
   [hardware guide](../guides/operations/hardware.md), and the thresholds may
@@ -554,6 +576,14 @@ reliability risks first, then security exposure, then automation):
 
 ### Networking
 
+- **Read the running SSH service after the gateway role changes it
+  (2026-12-22)**: the role reads the written variables back, which shows nothing
+  about the running service, and the
+  [Ansible development guide](../guides/development/ansible.md) says to read the
+  `dropbear` process on the router by hand. First step: a task after the write
+  of the SSH variable that reads the flags of the process and fails when they
+  differ from the declared policy, with a case on the stand-in of the Molecule
+  test.
 - **Static addresses for the servers and the address plan (decided
   2026-10-24)**: the "Infrastructure address range and static addresses" row of
   the [Network Stack status table](./network-stack.md#implementation-status), in
@@ -766,12 +796,27 @@ reliability risks first, then security exposure, then automation):
   with checksum errors on its device showed none on its root (ZFS 2.4). First
   step: fix the docstring in the next change to the collector, since a change to
   it needs an apply on both Proxmox nodes.
+- **Key the SMART link error alert on the drive (2026-12-22)**:
+  `SmartLinkCrcErrors` compares a counter with its value of a day before by the
+  `disk` label, the device name, which the kernel can give to another drive at a
+  boot: the rule then compares the counters of two drives. First step: read
+  which series of the collector identifies a drive across boots, and join the
+  rule on it. Its firing case in `test/prometheus-rules/smart.yaml` also passes
+  with a threshold of 1: add a case that tells the two thresholds apart.
+- **Remove a dashboard that left the repository (2026-12-22)**: the node role
+  copies the dashboards directory to the monitoring backends, so a file deleted
+  from the repository stays on the hosts, where Grafana keeps serving it. First
+  step, at the first deletion: make the copy remove what the source lacks, with
+  a file that the Molecule prepare playbook creates and the verify playbook
+  expects gone.
 - **Silence a planned downtime through a playbook (2026-12-21)**: a planned
   shutdown takes `amtool` silences sized and matched by hand, as the
   [monitoring operations guide](../guides/operations/monitoring.md) explains,
   while the OS packages role adds the silences of a reboot by itself
   (`tasks/reboot.yaml`). First step: move those tasks to a file that a downtime
-  playbook includes with a duration, and read its silences on a replica.
+  playbook includes with a duration, and read its silences on a replica. The
+  playbook also expires, by their author, the silences of a run that ended
+  early.
 - **Declarative Grafana admin credentials**: vault-backed
   `GF_SECURITY_ADMIN_USER` and `GF_SECURITY_ADMIN_PASSWORD` environment
   variables in the monitoring backend compose template, so a fresh replica
@@ -881,7 +926,9 @@ reliability risks first, then security exposure, then automation):
   written by hand through the MQTT API, and a device can change them. First
   step: decide where the declaration lives (the configuration that the node role
   renders, or a list that a task publishes and reads back), from what
-  Zigbee2MQTT persists for that device.
+  Zigbee2MQTT persists for that device. The power-on behavior of the plug that
+  feeds pve2 ([host power guide](../guides/operations/host-power.md)) is another
+  such setting.
 - Exclude the kitchen presence sensor's illuminance entity from the Home
   Assistant recorder: the device reports it every few seconds by design, which
   fills the database and buries the occupancy history the
@@ -1038,6 +1085,14 @@ reliability risks first, then security exposure, then automation):
 
 Related specification: [NAS LXC Container](./nas-lxc-container.md).
 
+- **Name the repair when a pull leaves no base (2026-12-22)**: the pull script
+  ends with "the next pull has no base" when the source has neither a snapshot
+  nor a bookmark of the replica's newest snapshot, and the
+  [ZFS replication guide](../guides/operations/zfs-replication.md#repair-a-broken-chain)
+  tells how to find the snapshot to roll back to by comparing GUIDs by hand.
+  First step: have the script print that snapshot, the newest of the replica's
+  whose GUID the source still lists, from the two listings it already holds,
+  with a case in the Molecule test, then cut the guide's comparison step.
 - **The NAS containers compete as NetBIOS master browser (2026-11-26)**: the
   `nas` Nix role runs `nmbd` on both containers with the same workgroup and no
   browser settings, and each logs the other's answer as an error
@@ -1164,7 +1219,10 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   [operational scripts guide](../guides/development/operational-scripts.md) is
   their only description. First step: one script per change, the usage text
   first, then its guide entry cut down to the patterns and the reasons, and the
-  guide's row of `test/docs-shape/guide-limits.txt` lowered.
+  guide's row of `test/docs-shape/guide-limits.txt` lowered. `copy-data.sh` also
+  gets the capacity check that the
+  [container migration guide](../guides/operations/container-migration.md) does
+  by hand.
 - **Move the dated history out of the guides (2026-12-21)**:
   `test/docs-shape/guide-limits.txt` records how many lines of each guide carry
   a date, against the rule of the
