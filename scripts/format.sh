@@ -40,7 +40,7 @@ for PATH_TO_FORMAT in "${PATHS_TO_FORMAT[@]}"; do
     # The formatter of the flake refuses a path outside the flake, so a
     # directory that holds the flake stands for the flake, and a directory
     # elsewhere has no Nix file to format.
-    DIRECTORY_TO_FORMAT="$(readlink -f "${PATH_TO_FORMAT}")"
+    DIRECTORY_TO_FORMAT="$(realpath "${PATH_TO_FORMAT}")"
     if [[ "${DIRECTORY_TO_FORMAT}/" == "${NIX_CONFIG_DIR_PATH}/"* ]]; then
       NIX_TARGETS+=("${DIRECTORY_TO_FORMAT}")
     elif [[ "${NIX_CONFIG_DIR_PATH}/" == "${DIRECTORY_TO_FORMAT}/"* ]]; then
@@ -64,7 +64,7 @@ for PATH_TO_FORMAT in "${PATHS_TO_FORMAT[@]}"; do
       TERRAFORM_TARGETS+=("${PATH_TO_FORMAT}")
       ;;
     *.nix)
-      NIX_TARGETS+=("$(readlink -f "${PATH_TO_FORMAT}")")
+      NIX_TARGETS+=("$(realpath "${PATH_TO_FORMAT}")")
       ;;
     *.json | *.js | *.mjs | *.cjs | *.yaml | *.yml | *.html | *.css)
       PRETTIER_TARGETS+=("${PATH_TO_FORMAT}")
