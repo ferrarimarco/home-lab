@@ -11,7 +11,9 @@ Usage: scripts/run-ansible.sh [<command>]
 Runs Ansible in a container that mounts config/ansible at /etc/ansible. Run it
 from the root of the checkout.
 
-Without a command, runs a playbook against the inventory:
+Without a command, runs a playbook against the inventory, after listing on the
+standard error the uncommitted changes under config/ansible and docker/ansible,
+which the run reads:
   ANSIBLE_PLAYBOOK_FILE_NAME
     Playbook under config/ansible/playbooks (default: main.yaml)
   ADDITIONAL_ANSIBLE_FLAGS
@@ -77,6 +79,17 @@ fi
 if [[ "${1:-}" == molecule* || -n "${ANSIBLE_TEST_DISTRO:-}" ]] && [[ -z "${ANSIBLE_TEST_DISTRO:-}" || -z "${ANSIBLE_TEST_PLAYBOOK_NAME:-}" ]]; then
   echo "A Molecule command needs ANSIBLE_TEST_DISTRO and ANSIBLE_TEST_PLAYBOOK_NAME: ${SCRIPT_BASENAME} --help describes them" >&2
   exit "${ERR_ARGUMENT_EVAL}"
+fi
+
+# A playbook run reads the working tree, the uncommitted changes of every
+# session included: name them, so that an apply does not carry them unnoticed.
+# The check is a notice, since the script cannot tell whose changes they are.
+if [ -z "${1:-}" ] && [ -z "${ANSIBLE_TEST_DISTRO:-}" ] && [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" != "true" ]; then
+  ANSIBLE_UNCOMMITTED_CHANGES="$(git status --porcelain -- config/ansible docker/ansible)" || ANSIBLE_UNCOMMITTED_CHANGES=""
+  if [ -n "${ANSIBLE_UNCOMMITTED_CHANGES}" ]; then
+    echo "This run reads uncommitted changes. If another session made them, run from a worktree at the reviewed commit instead:" >&2
+    echo "${ANSIBLE_UNCOMMITTED_CHANGES}" >&2
+  fi
 fi
 
 # A vault edit changes the secret files

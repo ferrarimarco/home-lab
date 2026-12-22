@@ -349,17 +349,18 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
 
     The script mounts `config/ansible` of the current directory, so a run reads
     the working tree, including other sessions' uncommitted changes under that
-    path. Before an apply, check `git status` for such changes and, when there
-    are any, run from a temporary worktree checked out at the reviewed commit,
-    created as the [site development guide](./website-development.md) describes,
-    by changing into it. The vault password file and the `vault.yaml` files are
-    gitignored, so the worktree lacks them: hard-link them (`ln`) into the same
-    paths under the worktree's `config/ansible` first, which keeps a single copy
-    of the secret material. A hard link needs the worktree on the checkout's
-    filesystem (a session scratchpad on the same mount qualifies); copy the
-    files when `ln` fails with a cross-device error. Remove them together with
-    the worktree. A session that works in a worktree of its own
-    (`claude --worktree`) needs the same links for its playbook runs.
+    path, which the script lists before a playbook run. When the list holds
+    another session's changes, run from a temporary worktree checked out at the
+    reviewed commit, created as the
+    [site development guide](./website-development.md) describes, by changing
+    into it. The vault password file and the `vault.yaml` files are gitignored,
+    so the worktree lacks them: hard-link them (`ln`) into the same paths under
+    the worktree's `config/ansible` first, which keeps a single copy of the
+    secret material. A hard link needs the worktree on the checkout's filesystem
+    (a session scratchpad on the same mount qualifies); copy the files when `ln`
+    fails with a cross-device error. Remove them together with the worktree. A
+    session that works in a worktree of its own (`claude --worktree`) needs the
+    same links for its playbook runs.
 
     Playbook runs and custom commands require a running SSH agent
     (`SSH_AUTH_SOCK`) holding the keys to connect to the nodes; the script
