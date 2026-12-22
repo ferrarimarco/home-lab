@@ -148,7 +148,7 @@ never from the host.
 - **Where a service runs and how to read it is in the operations guides:** the
   [Home Assistant](./websites-src/home-lab-docs/guides/operations/home-assistant.md),
   [monitoring](./websites-src/home-lab-docs/guides/operations/monitoring.md)
-  (the backends on raspberrypi2, the silences for planned downtime),
+  (the backends on hl01 and raspberrypi2, the silences for planned downtime),
   [network boot](./websites-src/home-lab-docs/guides/operations/network-boot.md)
   (the rescue toggle on hl02 decides what a host boots),
   [host power](./websites-src/home-lab-docs/guides/operations/host-power.md)
