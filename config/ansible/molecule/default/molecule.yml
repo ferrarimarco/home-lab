@@ -256,6 +256,24 @@ provisioner:
             usb_id: "0x1234:0x5678"
             device_type: sat
         security_unattended_upgrades_enabled: true
+        # A seal key of the secrets store for the disks role: the fixture of
+        # the scenario, delivered to a directory that the role creates with
+        # the owner an unprivileged guest's root has on its node
+        directories_to_create:
+          - path: /var/lib/openbao-state
+            mode: "0700"
+          - path: /var/lib/openbao-state/test-guest
+            mode: "0700"
+          - path: /var/lib/openbao-state/test-guest/seal
+            owner: "100000"
+            group: "100000"
+            mode: "0700"
+        secrets_store_seal_keys:
+          - identifier: "20000101-1"
+            directory_path: /var/lib/openbao-state/test-guest/seal
+            owner: "100000"
+            group: "100000"
+        setup_disks_seal_keys_source_directory_path: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/files/setup-disks/seal-keys"
         # Two datasets for the disks role, in the pool of the ZFS stand-in
         # that the prepare playbooks of the jobs running the role install: one
         # that is mounted, and one that is not, with the properties of a

@@ -1,2 +1,6 @@
 ---
 disks_to_mount: []
+# Where the control machine holds the seal keys of the secrets store, one file
+# per key, named after its identifier: scripts/run-ansible.sh mounts the ones
+# of the recovery material there
+setup_disks_seal_keys_source_directory_path: /etc/openbao-seal-keys

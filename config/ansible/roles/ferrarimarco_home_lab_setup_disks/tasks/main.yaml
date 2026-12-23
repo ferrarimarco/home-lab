@@ -30,6 +30,11 @@
   become: true
   with_items: "{{ directories_to_create | default([]) }}"
 
+- name: Deliver the seal keys of the secrets store
+  ansible.builtin.include_tasks:
+    file: secrets-store-seal-keys.yaml
+  when: secrets_store_seal_keys | default([]) | length > 0
+
 # An entry with protect_mount_point: true gets an immutable mount point
 # (chattr +i), so that while its mount is absent nothing can create entries in
 # the bare directory. This task does not set it through the module's

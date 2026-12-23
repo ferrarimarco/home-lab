@@ -130,3 +130,62 @@
       ansible.builtin.assert:
         that:
           - setup_disks_test_datasets_after.stdout_lines == setup_disks_test_datasets.stdout_lines
+
+# What the passes before this one cannot show: that the key on the node is the
+# fixture, under the owner and the mode that a guest reads it with, and that
+# the role stops, before it copies anything, on a key that the control machine
+# does not hold.
+- name: Check the seal keys of the disks role
+  hosts: proxmox
+  gather_facts: false
+  tags:
+    - always
+  tasks:
+    - name: Leave the checks to the runs that include the disks role
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'untagged' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Read the delivered seal key
+      ansible.builtin.stat:
+        path: /var/lib/openbao-state/test-guest/seal/20000101-1.key
+      register: setup_disks_test_seal_key
+      become: true
+
+    - name: Check the seal key against the fixture
+      ansible.builtin.assert:
+        that:
+          - setup_disks_test_seal_key.stat.checksum == 'f2d412fdaaf6ed7512fa6c182fd26d2ae4c15d1b'
+          - setup_disks_test_seal_key.stat.uid == 100000
+          - setup_disks_test_seal_key.stat.gid == 100000
+          - setup_disks_test_seal_key.stat.mode == '0600'
+
+    - name: Run the seal key tasks of the disks role on a key that the control machine lacks
+      block:
+        - name: Include the seal key tasks of the disks role
+          ansible.builtin.include_role:
+            name: ferrarimarco_home_lab_setup_disks
+            tasks_from: secrets-store-seal-keys.yaml
+          vars:
+            secrets_store_seal_keys:
+              - identifier: "20000101-2"
+                directory_path: /var/lib/openbao-state/test-guest/seal
+                owner: "100000"
+                group: "100000"
+      rescue:
+        - name: Record the task that failed
+          ansible.builtin.set_fact:
+            setup_disks_test_seal_key_failed_task: "{{ ansible_failed_task.name }}"
+
+    - name: Look for the key that the control machine lacks
+      ansible.builtin.stat:
+        path: /var/lib/openbao-state/test-guest/seal/20000101-2.key
+      register: setup_disks_test_missing_seal_key
+      become: true
+
+    - name: Check that the role stopped before the copy
+      ansible.builtin.assert:
+        that:
+          - setup_disks_test_seal_key_failed_task | default('') == 'Assert that the control machine holds the seal keys'
+          - not setup_disks_test_missing_seal_key.stat.exists

@@ -13,7 +13,9 @@ from the root of the checkout.
 
 Without a command, runs a playbook against the inventory, after listing on the
 standard error the uncommitted changes under config/ansible and docker/ansible,
-which the run reads:
+which the run reads. The run mounts config/openbao/seal-keys of the main
+checkout read-only, for the playbook that delivers the seal keys of the secrets
+store to their node:
   ANSIBLE_PLAYBOOK_FILE_NAME
     Playbook under config/ansible/playbooks (default: main.yaml)
   ADDITIONAL_ANSIBLE_FLAGS
@@ -274,6 +276,21 @@ else
     fi
 
     COMMAND_TO_RUN="${COMMAND_TO_RUN} -v ${SSH_AUTH_SOCK}:${SSH_AUTH_SOCKET_DESTINATION_PATH}"
+
+    # The disks playbook delivers the seal keys of the secrets store to the
+    # node that holds them. The recovery material is in the main checkout
+    # alone, where a run from a Git worktree reads it too, and the container
+    # gets its seal keys and no other part. A checkout without them mounts
+    # nothing, and the playbook fails on a node that declares a key.
+    if [ -z "${1:-}" ]; then
+      ANSIBLE_MAIN_CHECKOUT_PATH="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+      ANSIBLE_SEAL_KEYS_DIRECTORY_PATH="${ANSIBLE_MAIN_CHECKOUT_PATH}${OPENBAO_RECOVERY_DIRECTORY_PATH#"${REPOSITORY_ROOT_PATH}"}/seal-keys"
+      echo "ANSIBLE_SEAL_KEYS_DIRECTORY_PATH: ${ANSIBLE_SEAL_KEYS_DIRECTORY_PATH}"
+      if [ -d "${ANSIBLE_SEAL_KEYS_DIRECTORY_PATH}" ]; then
+        # The default of setup_disks_seal_keys_source_directory_path
+        COMMAND_TO_RUN="${COMMAND_TO_RUN} -v ${ANSIBLE_SEAL_KEYS_DIRECTORY_PATH}:/etc/openbao-seal-keys:ro"
+      fi
+    fi
   fi
 
   if [ ! -f "${ANSIBLE_VAULT_PASSWORD_FILE_PATH}" ]; then
