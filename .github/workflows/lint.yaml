@@ -40,12 +40,13 @@ jobs:
           fetch-depth: 0
       # The checks of scripts/lint.sh that read any file of the repository,
       # which the workflow that runs that script starts for a few paths only
-      - name: Check the ignore entries and the NixOS test commands
+      - name: Check the ignore entries, the NixOS test commands, and the triggers
         run: |
           . scripts/common.sh
           RETURN_CODE=0
           check_lint_ignore_file_entries "$(pwd)" || RETURN_CODE=1
           check_nix_test_pipe_consumers "$(pwd)" || RETURN_CODE=1
+          check_workflow_triggers "$(pwd)" || RETURN_CODE=1
           exit "${RETURN_CODE}"
       - name: Load super-linter configuration
         run: cat config/lint/super-linter.env >> "$GITHUB_ENV"

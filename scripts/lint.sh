@@ -52,6 +52,10 @@ Exit status, in the order of the checks, the first failure ending the run:
     pattern
   ${ERR_NIX_TEST_PIPE_CONSUMER}: a command of a NixOS test pipes into a grep that exits at the first
     match (-q, --quiet, --silent), or a test file cannot be read
+  ${ERR_WORKFLOW_TRIGGERS}: a workflow starts on pushes to another branch than the default one,
+    filters other paths on pushes than on pull requests, or writes its
+    triggers in a style that the check does not read, or a workflow cannot
+    be read
   1: test/scripts/docs-shape-test.sh fails
   ${ERR_ANSIBLE_LINT_OUTPUT}: the linters pass, and ansible-lint took another directory as the
     project or did not load a playbook
@@ -166,6 +170,8 @@ check_format_script_fixer_coverage || exit "${ERR_FORMAT_SCRIPT_FIXER_COVERAGE}"
 check_lint_ignore_file_entries "$(pwd)" || exit "${ERR_LINT_IGNORE_FILE_ENTRY}"
 
 check_nix_test_pipe_consumers "$(pwd)" || exit "${ERR_NIX_TEST_PIPE_CONSUMER}"
+
+check_workflow_triggers "$(pwd)" || exit "${ERR_WORKFLOW_TRIGGERS}"
 
 # The shape of the documentation sources is this repository's own rule, which
 # no linter in the container knows

@@ -394,12 +394,6 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
-- **Check that a workflow filters the same paths on both events (2026-12-22)**:
-  the [GitHub Actions guide](../guides/development/github-actions.md) states
-  that the push and the pull request triggers of a workflow carry the same path
-  filters, and nothing compares them. First step: a check in `scripts/lint.sh`
-  that reads both lists of each workflow, with a case where it must fire in
-  `test/scripts/lint-test.sh`, then the guide's passage cut down to the reason.
 - **Print the hash to set when the exporter pin fails (2026-12-22)**: a bump of
   the restic exporter's tag fails the Python requirements test at
   `sha256sum --check`, and the

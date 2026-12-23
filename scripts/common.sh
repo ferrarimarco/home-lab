@@ -31,6 +31,8 @@ ERR_LINT_IGNORE_FILE_ENTRY=14
 ERR_ANSIBLE_LINT_OUTPUT=15
 # shellcheck disable=SC2034
 ERR_NIX_TEST_PIPE_CONSUMER=16
+# shellcheck disable=SC2034
+ERR_WORKFLOW_TRIGGERS=17
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -281,6 +283,128 @@ check_nix_test_pipe_consumers() {
     echo "${MATCHES}"
     return 1
   fi
+}
+
+# A workflow tests a branch through its pull request and the default branch
+# through a push: a push trigger that starts for another branch repeats the
+# pull request run for the same commit, and a path that only the push trigger
+# lists gets no run before the merge. A push trigger that names tags and no
+# branch starts for no branch. The order of the paths counts, since a later
+# pattern overrides an earlier one. The program reads the block style, and
+# refuses the other ways to write the triggers and their filters (a value that
+# is no list with an item on each line, an anchor, a merge key) instead of
+# passing them unread.
+check_workflow_triggers() {
+  local CHECKOUT_PATH="${1}"
+  local DEFAULT_BRANCH="master"
+  local WORKFLOWS_DIRECTORY_PATH=".github/workflows"
+  local WORKFLOW_FILE_PATHS
+  local -a WORKFLOW_FILE_PATH_LIST
+  local RETURN_CODE=0
+
+  # A checkout without workflows has no trigger to check
+  if [[ ! -d "${CHECKOUT_PATH}/${WORKFLOWS_DIRECTORY_PATH}" ]]; then
+    return 0
+  fi
+  WORKFLOW_FILE_PATHS="$(cd "${CHECKOUT_PATH}" && find "${WORKFLOWS_DIRECTORY_PATH}" -type f \( -name '*.yaml' -o -name '*.yml' \) | LC_ALL=C sort)" || return
+  if [[ -z "${WORKFLOW_FILE_PATHS}" ]]; then
+    return 0
+  fi
+  readarray -t WORKFLOW_FILE_PATH_LIST <<<"${WORKFLOW_FILE_PATHS}"
+
+  # awk returns 1 when a workflow breaks a rule, and more when it cannot read
+  # a file
+  # shellcheck disable=SC2016 # The awk program is not a shell expansion
+  (cd "${CHECKOUT_PATH}" && awk -v default_branch="${DEFAULT_BRANCH}" '
+    function refuse() {
+      printf "Error: %s:%d: the check of the triggers reads the block style only. Write each event as a key of on, and each branches and paths filter as a list with an item on each line.\n", FILENAME, FNR
+      is_refused = 1
+      failures++
+    }
+    # The key that a line starts with, without its quotes
+    function key_name(text) {
+      sub(/[ \t]*:.*$/, "", text)
+      gsub(/["\047]/, "", text)
+      return text
+    }
+    function check_triggers() {
+      # A push trigger that names tags and no branch starts for no branch
+      if (!is_refused && ("push" in events) && (!has_tag_filter || has_branch_filter)) {
+        if (branches["push"] != " " default_branch) {
+          printf "Error: %s starts on pushes to other branches than %s (branches:%s). The pull request run tests a branch, and a push run there repeats it for the same commit. Give the push trigger a branches filter with %s alone.\n", workflow, default_branch, (branches["push"] == "" ? " none" : branches["push"]), default_branch
+          failures++
+        }
+        if (("pull_request" in events) && paths["push"] != paths["pull_request"]) {
+          printf "Error: %s filters other paths on pushes than on pull requests. The pull request run is the only test of a branch, so a path that only the push trigger lists gets no run before the merge. Give both events the same items in the same order:\n", workflow
+          printf "  push:%s\n", (paths["push"] == "" ? " no path filter" : paths["push"])
+          printf "  pull_request:%s\n", (paths["pull_request"] == "" ? " no path filter" : paths["pull_request"])
+          failures++
+        }
+      }
+      split("", events)
+      split("", branches)
+      split("", paths)
+      has_branch_filter = 0
+      has_tag_filter = 0
+      is_refused = 0
+    }
+    FNR == 1 { check_triggers(); workflow = FILENAME; in_triggers = 0 }
+    /^[ \t]*(#|$)/ { next }
+    /^[^ \t]/ {
+      # A list of events at the indentation of on
+      if (in_triggers && $0 ~ /^-/) {
+        refuse()
+        next
+      }
+      in_triggers = ($0 ~ /:/ && key_name($0) == "on")
+      event = ""
+      event_indent = -1
+      key = ""
+      if (in_triggers && $0 !~ /^[^:]*:[ \t]*(#|$)/) refuse()
+      next
+    }
+    !in_triggers { next }
+    {
+      indent = match($0, /[^ ]/) - 1
+      line = substr($0, indent + 1)
+      sub(/[ \t]+#.*$/, "", line)
+      if (event_indent < 0) event_indent = indent
+      if (indent == event_indent) {
+        key = ""
+        event = key_name(line)
+        events[event] = 1
+        # An event that is no key, or one of the two with a value on its line
+        if (line !~ /^[^ \t:-][^ \t:]*[ \t]*:/ || ((event == "push" || event == "pull_request") && line !~ /:[ \t]*(null|~)?$/)) refuse()
+      } else if (event != "push" && event != "pull_request") {
+        next
+      } else if (key != "" && line ~ /^-[ \t]/) {
+        sub(/^-[ \t]+/, "", line)
+        gsub(/^["\047]|["\047]$/, "", line)
+        if (key == "branches") branches[event] = branches[event] " " line
+        else paths[event] = paths[event] "\n    " key ": " line
+      } else if (line ~ /^[^ \t:{[*&-][^:]*:/) {
+        key = ""
+        name = key_name(line)
+        if (name == "branches" || name == "paths" || name == "paths-ignore") {
+          key = name
+          if (line !~ /:$/) refuse()
+        }
+        # A merge key brings filters that the program does not see
+        if (name == "<<") refuse()
+        if (event == "push" && (name == "branches" || name == "branches-ignore")) has_branch_filter = 1
+        if (event == "push" && (name == "tags" || name == "tags-ignore")) has_tag_filter = 1
+      } else if (key != "" || line ~ /^[{[*&]/) {
+        # A value of a filter that is no item on a line of its own, or a value
+        # of the event that is no key
+        refuse()
+      }
+    }
+    END { check_triggers(); if (failures > 0) exit 1 }
+  ' "${WORKFLOW_FILE_PATH_LIST[@]}") || RETURN_CODE="${?}"
+  if [[ "${RETURN_CODE}" -gt 1 ]]; then
+    echo "Error: could not read the workflows to check their triggers."
+  fi
+  return "${RETURN_CODE}"
 }
 
 GITHUB_TOKEN_PATH="$(pwd)/.github-personal-access-token"

@@ -14,10 +14,13 @@ set -o pipefail
 # one. The entries of the files that leave findings out: a run stops on one
 # that names a missing file, unless Git ignores that file or the entry is a
 # pattern. The commands of the NixOS tests: a run stops on one that pipes into
-# a grep that exits at the first match, and on a test file it cannot read. No
-# fixture run reaches the linter, so the functions that read what ansible-lint
-# wrote and that decide the exit status of a run are called here, on outputs
-# written with the lines of a real run.
+# a grep that exits at the first match, and on a test file it cannot read. The
+# triggers of the workflows: a run stops on a push trigger that starts for
+# another branch than the default one, on path filters that differ between
+# pushes and pull requests, on a style that the check does not read, and on a
+# workflow it cannot read. No fixture run reaches the linter, so the functions
+# that read what ansible-lint wrote and that decide the exit status of a run
+# are called here, on outputs written with the lines of a real run.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -256,6 +259,118 @@ printf '%s\n' "machine.wait_until_succeeds(\"journalctl | grep --quiet 'ready'\"
 run_lint "${ERR_NIX_TEST_PIPE_CONSUMER}" ""
 if ! grep --fixed-strings -- "config/nix/hosts/example/test-override.nix:1:" "${OUTPUT_FILE_PATH}" >/dev/null; then
   echo "The run did not name the line of the command:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
+
+# A host test that reads the whole stream, so that a run gets past it
+printf '%s\n' "machine.succeed(\"systemctl is-active example\")" >"${CHECKOUT_PATH}/config/nix/hosts/example/test-override.nix"
+
+WORKFLOW_FIXTURE_FILE_PATH="${CHECKOUT_PATH}/.github/workflows/example.yaml"
+# The push trigger of a workflow that passes, up to its path filter
+WORKFLOW_PUSH_TRIGGER_LINES=("on:" "  push:" "    branches:" "      - master")
+
+# Arguments: the text that the report has to hold, then the lines of the
+# workflow
+exit_unless_workflow_is_reported() {
+  local EXPECTED_TEXT="${1}"
+  shift
+
+  printf '%s\n' "$@" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+  run_lint "${ERR_WORKFLOW_TRIGGERS}" ""
+  if ! grep --fixed-strings -- "${EXPECTED_TEXT}" "${OUTPUT_FILE_PATH}" >/dev/null; then
+    echo "The run did not report the workflow (${EXPECTED_TEXT}):" >&2
+    cat "${OUTPUT_FILE_PATH}" >&2
+    exit 1
+  fi
+}
+
+echo "A run goes on when both events filter the same paths, however they are quoted"
+# The values of the other events and of the jobs are not read
+printf '%s\n' "name: Example" "on: # A comment" "  push:" "    # A comment" "    branches:" "      - master" "    paths:" "      - \"scripts/**\"" "      # A comment" "      - \"!scripts/skip.sh\"" "  pull_request:" "    types: [opened, synchronize]" "    paths:" "      - scripts/** # A comment" "      - '!scripts/skip.sh'" "  workflow_dispatch: {}" "  schedule:" "    - cron: \"0 2 * * *\"" "  workflow_call:" "    inputs:" "      paths:" "        type: string" "jobs:" "  example:" "    steps:" "      - with:" "          paths: [other]" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+
+echo "A run goes on when the keys are quoted and a list follows the path filter"
+# The items of the types are no paths, and an item may follow a tab
+printf '%s\n' "'on':" "  \"push\":" "    \"branches\":" "      - master" "    'paths' :" $'      -\t"scripts/**"' "  pull_request:" "    \"paths\":" "      - \"scripts/**\"" "    types:" "      - opened" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+
+echo "A run goes on when an event has no value"
+printf '%s\n' "\"on\":" "  push:" "    branches:" "      - master" "  pull_request: ~" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+
+echo "A run goes on when a push trigger names tags and no branch"
+# A push of a tag is no test of a branch, whose paths it need not filter
+printf '%s\n' "on:" "  push:" "    tags:" "      - \"v*\"" "  pull_request:" "    paths:" "      - \"scripts/**\"" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+
+echo "A run goes on when a workflow starts on one of the two events"
+printf '%s\n' "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      - \"scripts/**\"" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+printf '%s\n' "on:" "  pull_request:" "    paths:" "      - \"scripts/**\"" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint 1 ""
+
+WORKFLOW_PATHS_REPORT=".github/workflows/example.yaml filters other paths on pushes than on pull requests"
+
+echo "A run stops on a pull request trigger that filters fewer paths"
+exit_unless_workflow_is_reported "${WORKFLOW_PATHS_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      - \"scripts/**\"" "      - \"test/scripts/**\"" "  pull_request:" "    paths:" "      - \"scripts/**\""
+
+echo "A run stops on a path filter that one event alone carries"
+exit_unless_workflow_is_reported "pull_request: no path filter" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      - \"scripts/**\"" "  pull_request: null"
+exit_unless_workflow_is_reported "push: no path filter" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "  pull_request:" "    paths:" "      - \"scripts/**\""
+
+echo "A run stops on the same paths in another order, or left out instead of filtered"
+exit_unless_workflow_is_reported "${WORKFLOW_PATHS_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      - \"scripts/**\"" "      - \"!scripts/skip.sh\"" "  pull_request:" "    paths:" "      - \"!scripts/skip.sh\"" "      - \"scripts/**\""
+exit_unless_workflow_is_reported "${WORKFLOW_PATHS_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      - \"scripts/**\"" "  pull_request:" "    paths-ignore:" "      - \"scripts/**\""
+
+echo "A run stops on a push trigger that names another branch, or none"
+exit_unless_workflow_is_reported "(branches: master example)" "on:" "  push:" "    branches:" "      - master" "      - example" "  pull_request: null"
+exit_unless_workflow_is_reported "(branches: none)" "on:" "  push:" "    paths:" "      - \"scripts/**\"" "  pull_request:" "    paths:" "      - \"scripts/**\""
+exit_unless_workflow_is_reported "(branches: none)" "on:" "  push: null"
+exit_unless_workflow_is_reported "(branches: none)" "on:" "  push:" "    branches-ignore:" "      - example" "    tags:" "      - \"v*\""
+
+echo "A run stops on quoted keys as on plain ones"
+exit_unless_workflow_is_reported "(branches: none)" "'on':" "  push:" "    paths:" "      - \"scripts/**\""
+exit_unless_workflow_is_reported "${WORKFLOW_PATHS_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    \"paths\":" "      - \"scripts/**\"" "  pull_request:" "    'paths':" "      - \"test/scripts/**\""
+
+echo "A run stops on the workflow that it reads last"
+printf '%s\n' "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+LAST_WORKFLOW_FIXTURE_FILE_PATH="${CHECKOUT_PATH}/.github/workflows/workflow-read-last.yaml"
+printf '%s\n' "on:" "  push: null" >"${LAST_WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint "${ERR_WORKFLOW_TRIGGERS}" ""
+rm "${LAST_WORKFLOW_FIXTURE_FILE_PATH}"
+if ! grep --fixed-strings -- ".github/workflows/workflow-read-last.yaml starts on pushes to other branches" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run did not report the workflow that it reads last:" >&2
+  cat "${OUTPUT_FILE_PATH}" >&2
+  exit 1
+fi
+
+echo "A run stops on triggers in a style that the check does not read"
+WORKFLOW_STYLE_REPORT=".github/workflows/example.yaml:1: the check of the triggers reads the block style only"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on: push"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on: [push, pull_request]"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on: { push: { branches: [master] } }"
+WORKFLOW_STYLE_REPORT=".github/workflows/example.yaml:2: the check of the triggers reads the block style only"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  - push" "  - pull_request"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "- push" "- pull_request"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  push: { branches: [master] }"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  push: &push" "    branches:" "      - master" "  pull_request: *push"
+WORKFLOW_STYLE_REPORT=".github/workflows/example.yaml:3: the check of the triggers reads the block style only"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  push:" "    branches: [master]"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  push:" "    paths: &paths" "      - \"scripts/**\"" "  pull_request:" "    paths: *paths"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "on:" "  push:" "    <<: *filters" "  pull_request:" "    <<: *filters"
+WORKFLOW_STYLE_REPORT=".github/workflows/example.yaml:6: the check of the triggers reads the block style only"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "    paths:" "      [\"scripts/**\"]"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "  pull_request:" "    { paths: [\"scripts/**\"] }"
+exit_unless_workflow_is_reported "${WORKFLOW_STYLE_REPORT}" "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" "  pull_request:" "    *filters"
+
+echo "A run stops on a workflow that it cannot read"
+printf '%s\n' "${WORKFLOW_PUSH_TRIGGER_LINES[@]}" >"${WORKFLOW_FIXTURE_FILE_PATH}"
+chmod a-r "${WORKFLOW_FIXTURE_FILE_PATH}"
+run_lint "${ERR_WORKFLOW_TRIGGERS}" ""
+chmod u+r "${WORKFLOW_FIXTURE_FILE_PATH}"
+if ! grep --fixed-strings -- "could not read the workflows" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  echo "The run did not report the workflow that it could not read:" >&2
   cat "${OUTPUT_FILE_PATH}" >&2
   exit 1
 fi
