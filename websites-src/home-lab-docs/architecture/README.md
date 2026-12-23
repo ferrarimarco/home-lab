@@ -1204,8 +1204,8 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   test through the backdoor on the pinned nixpkgs, then rewrite
   [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
   from what worked.
-- **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`,
-  `copy-data.sh`, and `run-renovate.sh` print no usage text, so the
+- **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`
+  and `copy-data.sh` print no usage text, so the
   [operational scripts guide](../guides/development/operational-scripts.md) is
   their only description. First step: one script per change, the usage text
   first, then its guide entry cut down to the patterns and the reasons, and the

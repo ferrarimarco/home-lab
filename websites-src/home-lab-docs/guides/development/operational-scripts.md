@@ -582,7 +582,9 @@ exit statuses. See
 
 ## CI/CD tooling
 
-- `scripts/run-renovate.sh`: runs Renovate locally.
+- `scripts/run-renovate.sh`: runs Renovate locally, as a dry run. Its usage text
+  (`--help`) describes what a run reads and writes, the variable, and the exit
+  statuses.
 
 ## Miscellaneous
 
