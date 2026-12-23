@@ -567,6 +567,16 @@ reliability risks first, then security exposure, then automation):
   describes, and read whether the export holds each setting of the file in a
   form that a command can compare. Then decide between a check of the node's
   test file and a step of the run.
+- **Have pve2 on at the hour of the photo library's database dump
+  (2026-12-23)**: Immich writes the dump on a schedule only
+  ([Storage](./photo-library.md#storage)), and no period that pve2 spent on from
+  2026-11-16 to 2026-12-22 included that hour (the `up` series of its node
+  exporter on the monitoring backends). First step: choose between running pve2
+  around the clock and powering it on on a schedule with the
+  [boot playbook](../guides/development/ansible.md#the-boot-role), which would
+  also serve the pulls of the [ZFS replication](./zfs-replication.md), and
+  record the decision in the
+  [host power guide](../guides/operations/host-power.md#pve2).
 
 ### Networking
 
@@ -959,7 +969,7 @@ reliability risks first, then security exposure, then automation):
   own, both of which live in the Google Cloud project, then have the two scripts
   run the backup where they warn. Depends on: the Google Cloud environment item
   ([CI/CD](#cicd-infrastructure-as-code-and-gitops)).
-- **Photo library rollout (2026-12-19)**: the rows of the
+- **Photo library rollout (2026-12-23)**: the rows of the
   [Photo Library status table](./photo-library.md#implementation-status) that
   are not `Fully Implemented`, in the table's order and under its
   [assumptions](./photo-library.md#assumptions-the-rollout-verifies), up to the
@@ -1273,10 +1283,6 @@ first step; software alternatives go to
       [Securing Debian manual](https://www.debian.org/doc/manuals/securing-debian-manual/index.en.html).
     - [Securing Home Assistant](https://www.home-assistant.io/docs/configuration/securing/).
 - Host configuration:
-    - pve2: wake it on demand, or power it on on a schedule, for as long as the
-      pulls of the [ZFS replication](./zfs-replication.md) take? The
-      [host power guide](../guides/operations/host-power.md#pve2) has the
-      measurements and the decisions taken so far.
     - pve2: compare the CPU governor, the energy performance bias, and the
       memory frequency under a controlled load once its workload is defined.
     - Proxmox nodes (pve1, pve2): configure certificates

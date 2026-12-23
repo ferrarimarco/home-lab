@@ -75,9 +75,9 @@ the PSU replacement is an option for later. The host was powered on again on
 2026-11-16, when its configuration was brought up to date, was off from
 2026-11-27 to 2026-11-29, and was powered on again that day. It does not run
 around the clock, by decision; running it so would cost about 37 EUR per year
-more than leaving it off and plugged in. Waking it on demand or powering it on
-on a schedule is parked in the [Ideas](../../architecture/README.md#ideas) of
-the specs todo list.
+more than leaving it off and plugged in. Running it around the clock or powering
+it on on a schedule is an item of the
+[todo list](../../architecture/README.md#host-configuration).
 
 The disks never spin down, by policy: the platters keep spinning to avoid the
 wear of start and stop cycles, so HDD standby timers (`hdparm -y`/`-S`,

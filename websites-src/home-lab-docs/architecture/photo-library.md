@@ -6,7 +6,7 @@
 | :---------------------------------------------- | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Staging and records datasets, staging share** | **Fully Implemented**     | Both datasets exist on pve2, readable by their owner alone; nas-pve2 binds the staging one and exports it as `photos-import`. Not yet mounted from a client.                                                                                                                                                     |
 | **Photo guest (`photos-pve2`)**                 | **Fully Implemented**     | The `photos` role, the host, its container, its dataset, and its state directory ([Placement](#placement)).                                                                                                                                                                                                      |
-| **Database dump**                               | **Missing**               | Immich's own dump job, which runs with the database role the NixOS module creates ([Storage](#storage)); the guest has written no dump yet.                                                                                                                                                                      |
+| **Database dump**                               | **Fully Implemented**     | Immich's own dump job, which runs with the database role the NixOS module creates ([Storage](#storage)); the guest has written no dump on the schedule yet.                                                                                                                                                      |
 | **Library backup job**                          | **Missing**               | Defined in the [Backups specification](./backups.md); the backup role has neither the exclusion nor the dump age metric yet.                                                                                                                                                                                     |
 | **Probe export**                                | **Missing**               | A small album, exported before the first schedule is set up ([assumptions](#assumptions-the-rollout-verifies)).                                                                                                                                                                                                  |
 | **Google Photos exports**                       | **Missing**               | One schedule per account, whose archives arrive through the pull of the [Google Account Backup](./google-account-backup.md); none set up yet. The archive checks run on the pve2 node as UID 1000, which has no account there: this step chooses between an account created through Ansible and the numeric UID. |
@@ -187,9 +187,9 @@ Decisions:
   point that Immich writes before one sit in the same directory under a prefix
   (`uploaded-`, `restore-point-`). A night that pve2 spends off writes no dump,
   since Immich writes it on a schedule only (read in its source on the main
-  branch), and the next snapshot then carries an older one. When the alert of
-  [Monitoring](#monitoring) reports that, the dump moves to an hour at which
-  pve2 is on.
+  branch), and the next snapshot then carries an older one. The dump keeps its
+  hour: having pve2 on at that hour is an item of the
+  [todo list](./README.md#host-configuration).
 - The node declares the library dataset with the mode that the guest sets on
   it, 0700. The module's tmpfiles rule sets it at boot and when a configuration
   switch applies the rules again, and the `photos` role gives the server's unit
