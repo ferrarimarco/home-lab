@@ -398,13 +398,22 @@ reliability risks first, then security exposure, then automation):
 - **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
   all dependency updates. Renovate is configured (`.github/renovate.json`)
   behind Dependency Dashboard approval and covers sources Dependabot does not
-  (Ansible Galaxy requirements, pre-commit hooks, the `_VERSION` variables in
-  Dockerfiles and scripts). First step: approve one update in the dashboard and
-  check that the workflows run on its pull request, since Renovate runs with the
-  workflow's token. Then decide the approval flow (what merges on a green CI,
-  what waits), port the grouping, and remove `.github/dependabot.yaml` and the
-  Dependabot sections of the
+  (Ansible Galaxy requirements, pre-commit hooks). First step: approve one
+  update in the dashboard and check that the workflows run on its pull request,
+  since Renovate runs with the workflow's token. Then decide the approval flow
+  (what merges on a green CI, what waits), port the grouping, and remove
+  `.github/dependabot.yaml` and the Dependabot sections of the
   [dependency updates guide](../guides/operations/dependency-updates.md).
+- **Make Renovate read the `_VERSION` variables (2026-12-23)**: the custom
+  manager of `.github/renovate.json` matches no file (the workflow logs no
+  `Matched` line for the `regex` manager), since its `managerFilePatterns` are
+  regular expressions without the slashes that mark one, as are the two of the
+  `ansible` manager. Nothing bumps the image pins of `scripts/run-mkdocs.sh` and
+  `scripts/run-renovate.sh`, and the Renovate pin is older than that option.
+  First step: fix the patterns and read the matched files in the workflow's dry
+  run on the pull request. Then approve the Renovate bump in the dashboard and
+  run the script once, or let it read the version from the workflow, as
+  `scripts/lint.sh` does.
 - **Move the monitoring stack from the node role to the monitoring role**: the
   node role deploys the containerized exporters and textfile collectors on
   Docker hosts while the monitoring role installs the Debian packages on the
