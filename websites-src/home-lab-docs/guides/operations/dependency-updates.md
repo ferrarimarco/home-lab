@@ -42,27 +42,31 @@ and every push to the default branch in the lint workflow, and locally with
 The schema check only validates the syntax. Dependabot reads the configuration
 file when you push it to the default branch, and starts a job for each entry.
 
-## The pinned restic exporter release
+## Archives pinned by hash
 
-The backup role installs one artifact outside any package manager: the restic
-exporter's source tarball, which no distribution or index packages. Its version
-is the tag of the `restic-exporter` stage of the dependency updates helper
-Dockerfile, which Dependabot bumps, and its content is pinned by hash in the
-role's `vars/main.yaml` (`restic_exporter_release_sha256`). A tag bump without
-the matching hash fails the Molecule run of the backup playbook and the Python
-requirements test, so a Dependabot pull request for that stage (its own
-`backup-exporter` group, so that the other image bumps are not held back) needs
-one more commit: download the tarball
-(`https://github.com/ngosang/restic-exporter/archive/refs/tags/<tag>.tar.gz`),
-read the release notes, and set the variable to its `sha256sum`. Only those two
-tests catch such a pin: on a host that already holds a tarball, the role finds
-that it still matches the pinned hash, downloads nothing, and leaves the
-exporter on its release. The project signs nothing, so the pin records what
-GitHub served at verification time, and protects the hosts from a later change
-of the artifact rather than from a compromised release. restic itself comes from
-the hosts' Debian packages, with the apt release override the
-[Ansible development guide](../development/ansible.md) describes for a host
-whose release ships a package too old for the job script.
+An archive that a role installs outside any package manager is pinned twice: by
+its version, which a dependency update bumps, and by the hash of its content in
+the role's variables, which nothing bumps. The pull request of the bump then
+fails the CI check of the archive, where `test/scripts/pinned-archive-test.sh`
+prints the hash of the new archive and the variable to set, and needs one more
+commit: read the release notes, then set the variable to that hash.
+
+The backup role installs the one such archive: the restic exporter's source
+tarball, which no distribution or index packages. Its version is the tag of the
+`restic-exporter` stage of the dependency updates helper Dockerfile, which
+Dependabot bumps in a pull request of its own (the `backup-exporter` group), so
+that the other image bumps are not held back, and its hash is
+`restic_exporter_release_sha256` in the role's `vars/main.yaml`. The check is a
+step of the Python requirements test. The Molecule run of the backup playbook
+fails on such a pin as well, but the Ansible test workflow does not start for
+that Dockerfile alone, and nothing else catches it: on a host that already holds
+a tarball, the role finds that it still matches the pinned hash, downloads
+nothing, and leaves the exporter on its release. The project signs nothing, so
+the pin records what GitHub served at verification time, and protects the hosts
+from a later change of the artifact rather than from a compromised release.
+restic itself comes from the hosts' Debian packages, with the apt release
+override the [Ansible development guide](../development/ansible.md) describes
+for a host whose release ships a package too old for the job script.
 
 ## How Dependabot runs
 

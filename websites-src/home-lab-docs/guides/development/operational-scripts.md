@@ -204,6 +204,10 @@ check-mode run.
   that it builds a virtual environment from a requirements file, skips an
   up-to-date one, and writes no pip cache; the `Test shell scripts` and
   `Test Python requirements files` CI workflows run it.
+- `test/scripts/pinned-archive-test.sh`: checks a downloaded archive against the
+  hash that pins it, as the
+  [dependency updates guide](../operations/dependency-updates.md#archives-pinned-by-hash)
+  describes; `--help` lists its arguments.
 - `test/scripts/backup-secrets-test.sh`: runs a copy of
   `scripts/backup-secrets.sh` inside a fixture checkout, against local restic
   repositories, with cases that make its guards fire: a repository that was not

@@ -394,13 +394,6 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
-- **Print the hash to set when the exporter pin fails (2026-12-22)**: a bump of
-  the restic exporter's tag fails the Python requirements test at
-  `sha256sum --check`, and the
-  [dependency updates guide](../guides/operations/dependency-updates.md) tells
-  how to work the new hash out by hand. First step: have the step print the hash
-  of the tarball it downloaded and the variable to set, then cut the guide's
-  steps down to reading the release notes.
 - **Keep the lint run from rewriting the Git index as root (2026-12-22)**: the
   linter container leaves `.git/index` owned by `root` and can unstage staged
   changes, so the

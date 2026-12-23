@@ -17,6 +17,7 @@ on: # yamllint disable-line rule:truthy
       - "config/ansible/roles/ferrarimarco_home_lab_backup/templates/restic-exporter-requirements.txt.jinja"
       - "config/ansible/roles/ferrarimarco_home_lab_backup/vars/main.yaml"
       - "test/scripts/build-python-venv-test.sh"
+      - "test/scripts/pinned-archive-test.sh"
   pull_request:
     paths:
       - ".github/workflows/test-python-requirements.yaml"
@@ -28,6 +29,7 @@ on: # yamllint disable-line rule:truthy
       - "config/ansible/roles/ferrarimarco_home_lab_backup/templates/restic-exporter-requirements.txt.jinja"
       - "config/ansible/roles/ferrarimarco_home_lab_backup/vars/main.yaml"
       - "test/scripts/build-python-venv-test.sh"
+      - "test/scripts/pinned-archive-test.sh"
 
 permissions:
   contents: read
@@ -88,7 +90,12 @@ jobs:
           echo "restic-exporter version: ${RESTIC_EXPORTER_VERSION}, pinned sha256: ${RESTIC_EXPORTER_SHA256}"
           ARCHIVE_PATH="$(mktemp -d)/restic-exporter.tar.gz"
           python3 -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' "https://github.com/ngosang/restic-exporter/archive/refs/tags/${RESTIC_EXPORTER_VERSION}.tar.gz" "${ARCHIVE_PATH}"
-          echo "${RESTIC_EXPORTER_SHA256}  ${ARCHIVE_PATH}" | sha256sum --check
+          test/scripts/pinned-archive-test.sh \
+            "${ARCHIVE_PATH}" \
+            "${RESTIC_EXPORTER_SHA256}" \
+            restic_exporter_release_sha256 \
+            config/ansible/roles/ferrarimarco_home_lab_backup/vars/main.yaml \
+            "https://github.com/ngosang/restic-exporter/releases/tag/${RESTIC_EXPORTER_VERSION}"
           REQUIREMENTS_FILE_PATH="$(mktemp)"
           sed \
             -e "s|{{ restic_exporter_release_archive_path }}|${ARCHIVE_PATH}|" \
