@@ -54,7 +54,6 @@ for PATH_TO_FORMAT in "${PATHS_TO_FORMAT[@]}"; do
       TEXTLINT_TARGETS+=("${PATH_TO_FORMAT}")
       ;;
     *.txt)
-      PRETTIER_TARGETS+=("${PATH_TO_FORMAT}")
       TEXTLINT_TARGETS+=("${PATH_TO_FORMAT}")
       ;;
     *.sh | *.bash)
