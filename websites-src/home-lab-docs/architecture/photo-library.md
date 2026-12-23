@@ -205,9 +205,9 @@ Decisions:
   settings only on an administrator's request (read in its source).
 - The container's root disk is 32 GB: the system took 3.0 GB with two
   generations on 2026-12-20, before any model was downloaded.
-- The storage template is enabled before the first import, with Immich's default
-  layout (`Year/Year-Month-Day/Filename.Extension` under a directory per user),
-  so the originals stay readable without Immich and its database.
+- The storage template is enabled, with the `Year/Month/Day/Filename.Extension`
+  layout under a directory per user, so the originals stay readable without
+  Immich and its database.
 - The staging dataset and its share follow the three coupled declarations of a
   [per-host share](./nas-lxc-container.md#51-adding-per-host-shares). The photo
   guest has no mount of it: the import tool and the check script run on the pve2
@@ -404,7 +404,9 @@ sampled files, so a mismatch is known before a full archive is requested.
 
 The rest of check 4 is read from the library after the phone's first backup: the
 assets of the account that the phone uploaded and that were captured before the
-export was requested. Each one goes into the record with what explains it (a
+export was requested. An asset record names no device (Immich 3.4.2), so they
+are selected by time: added to the library after the import ended, and captured
+before that request. Each one goes into the record with what explains it (a
 folder that Google Photos did not back up, an item that reached Google Photos
 after the export was requested), and one that nothing explains fails the check.
 
@@ -452,6 +454,14 @@ repository: root alone reads its password
 therefore rests on a listing of the newest snapshot, with its paths and the dump
 it holds, that a step run as root writes for the check.
 
+The check reads the library through Immich's API (Immich 3.4.2). The `checksum`
+filter of the metadata search finds an asset by its SHA-1 hash, given in
+hexadecimal or in base64; the search fields outside its `filter` object are
+deprecated since 3.2.0. The asset record carries its owner, its path, its trash
+and favorite status, its last update, and its capture time, location, and
+description. An edit of the description moves the last update and writes an XMP
+file beside the original, whose content does not change.
+
 An item that fails a condition stays in Google Photos until its cause is found,
 and the result of every run goes into the records dataset, with the files of the
 set's archive that step 7 of [Exports and imports](#exports-and-imports) keeps:
@@ -474,10 +484,9 @@ Limits:
   Photos (one sidecar file or two, one media file or two) is unverified, and it
   decides how step 3 counts them. An item edited in Google Photos stays out of
   the deletion sets until the rollout has read that from an archive.
-- The operations the check needs from Immich (the lookup of an asset by its
-  SHA-1 hash, the asset record with its path, its last update, and its metadata)
-  were read in the API specification of Immich's main branch, which is newer
-  than version 3.
+- The last update was observed to move for an edit of the description made in
+  the web interface. A write of the capture time or of the location goes through
+  the same code (read in the source of Immich 3.4.2, not from a run).
 
 Decision:
 
@@ -693,8 +702,6 @@ assumption is verified before the row that depends on it:
   first and returns to it when the restored database fails its checks (read in
   the source of Immich 3.4.2). The command line restore of Immich's backup
   documentation asks for a server that has never run.
-- The operations that the checks and the metadata step need from Immich's API
-  exist on the deployed version ([Deletion check](#deletion-check)).
 - immich-go treats an item that the library already holds as its source says
   ([Exports and imports](#exports-and-imports)), observed on the first later
   archive, together with whether an edit of the metadata alone put an item into
