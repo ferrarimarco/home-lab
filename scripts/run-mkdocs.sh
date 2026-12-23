@@ -11,6 +11,74 @@ set -o pipefail
 MKDOCS_CONTAINER_IMAGE_VERSION="9.6.14"
 MKDOCS_CONTAINER_IMAGE="squidfunk/mkdocs-material:${MKDOCS_CONTAINER_IMAGE_VERSION}"
 
+usage() {
+  cat <<EOF_USAGE
+Usage: scripts/run-mkdocs.sh <subcommand> <site> <source directory>
+  <destination directory>
+
+Runs Material for MkDocs in a container (${MKDOCS_CONTAINER_IMAGE}).
+Run it from the root of the checkout. Every subcommand takes the four
+arguments.
+
+Subcommands:
+  build
+    Write the site to the destination directory, in strict mode
+  serve
+    Serve a preview on port 8000 of the machine, in strict mode, until it
+    is interrupted
+
+Arguments:
+  <site>
+    A directory of config/mkdocs, whose mkdocs.yaml is the configuration
+  <source directory>
+    The pages
+  <destination directory>
+    The built site. It must lie in a Git repository
+
+When the container exits, whatever its status, sudo gives the files of the
+current directory back to the current user, unless that user is root: the
+container writes as root.
+
+After a container that succeeds:
+  - When every tracked file with changes in the repository of the
+    destination is one of the files below, git checkout restores the
+    destination, so that the build publishes nothing:
+$(printf '      %s\n' "${MKDOCS_IGNORE_IF_ONLY_CHANGED_FILES[@]}")
+  - The last 50 commits of that repository print as a graph
+
+Exit status:
+  ${ERR_ARGUMENT_EVAL}: not four arguments, an unknown subcommand, or a site without its
+    mkdocs.yaml
+  ${ERR_CONTAINER_ALREADY_RUNNING}: a build or a preview is in progress in this checkout, or, for serve,
+    a container publishes port 8000
+  Any other: the exit status of the first command that fails, the
+    container included, which ends the run, or 0
+EOF_USAGE
+}
+
+# The arguments are checked before the first Docker command
+case "${1:-}" in
+-h | --help)
+  usage
+  exit 0
+  ;;
+esac
+
+if [[ "$#" -ne 4 ]]; then
+  echo "Expected four arguments (a subcommand, a site, a source directory, and a destination directory), got $#" >&2
+  usage >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+fi
+
+case "${1}" in
+build | serve) ;;
+*)
+  echo "Not a subcommand: ${1}" >&2
+  usage >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+  ;;
+esac
+
 SCRIPT_DIRECTORY_PATH=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 echo "Script directory path: ${SCRIPT_DIRECTORY_PATH}"
 
@@ -95,20 +163,12 @@ if [[ "${SUBCOMMAND}" == "serve" ]]; then
     "--strict"
     "${DEFAULT_MKDOCS_ARGS[@]}"
   )
-elif [[ "${SUBCOMMAND}" == "build" ]]; then
+else
   RUN_CONTAINER_COMMAND+=(
     "build"
     "--strict"
     "${DEFAULT_MKDOCS_ARGS[@]}"
   )
-elif [[ "${SUBCOMMAND}" == "create" ]]; then
-  RUN_CONTAINER_COMMAND+=(
-    "new"
-    .
-  )
-else
-  echo "Set a mkdocs subcommand using the first argument"
-  exit "${ERR_ARGUMENT_EVAL}"
 fi
 
 # The container writes the site as root. A failed build ends the script, so

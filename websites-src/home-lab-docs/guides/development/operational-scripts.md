@@ -59,13 +59,11 @@ another session started it, wait for its run to finish instead of removing the
 container, which would end that run; a linter shell opened with
 `LINTER_CONTAINER_OPEN_SHELL` holds the name until it is closed. The same holds
 for `scripts/run-mkdocs.sh` and its container, which a `serve` preview holds
-until it is stopped. Only the preview publishes port 8000: one preview fits on a
-machine, a second one is refused whatever its checkout, and a preview blocks the
-builds of its own checkout only. The check runs before the container starts, so
-two runs that start together still get Docker's name conflict error, whose
-advice to remove the container does not apply either. A lint run also overwrites
-the `super-linter-output/` directory of its checkout, so read the results of a
-run before another session starts its own there.
+until it is stopped; its usage text states what a preview blocks. The check runs
+before the container starts, so two runs that start together still get Docker's
+name conflict error, whose advice to remove the container does not apply either.
+A lint run also overwrites the `super-linter-output/` directory of its checkout,
+so read the results of a run before another session starts its own there.
 
 `scripts/format.sh` formats the given paths, or the whole repository, with the
 formatters that super-linter validates in check mode, from the same pinned
@@ -577,7 +575,10 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
 ## Documentation site
 
 `scripts/run-mkdocs.sh` builds or serves the documentation sites with Material
-for MkDocs. See [Develop and build the Home Lab site](./website-development.md).
+for MkDocs. Its usage text (`scripts/run-mkdocs.sh --help`) describes the
+subcommands, the arguments, what a run does after the container exits, and the
+exit statuses. See
+[Develop and build the Home Lab site](./website-development.md).
 
 ## CI/CD tooling
 
