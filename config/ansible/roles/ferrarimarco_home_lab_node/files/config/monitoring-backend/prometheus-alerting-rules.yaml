@@ -471,6 +471,22 @@ groups:
             The restic repository integrity check reported failure for
             {{ $labels.instance }}. Backups in this repository may not be
             restorable.
+      - alert: ResticWatchedFileStale
+        # A job that watches a file writes, at every run, the modification
+        # time of the newest file that matches its pattern, and 0 when none
+        # does, so a job that finds no file fires as well.
+        expr: time() - restic_watched_file_mtime_seconds > 3 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "The file that the restic job {{ $labels.backup_job }} watches on {{ $labels.instance }} is stale"
+          description: >-
+            The newest file that the restic job {{ $labels.backup_job }} on
+            {{ $labels.instance }} found for its watched pattern, at its last
+            completed run, is older than three days, or none matched: what
+            writes that file stopped, or runs at an hour when the host is off,
+            or the job completes no run. The snapshots carry an old copy of
+            the file.
       - alert: MediaManifestShrunk
         # The manifest is written whatever it lists, an empty share included,
         # so the judgment on a drop is left to the reader of this alert. It

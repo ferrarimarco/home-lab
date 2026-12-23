@@ -20,3 +20,108 @@
         + restic_backup_jobs | default([]) | selectattr('restic_exporter_enabled', 'defined') | selectattr('restic_exporter_enabled') | list }}
       loop_control:
         label: "{{ item.job_name }}"
+
+# The job script takes a snapshot of the test job's set as the units run it,
+# with the job's environment file: the snapshot tells what the exclusion left
+# out, and the job's metrics what the watched file reports.
+- name: Check the exclusion and the watched file of a restic job
+  hosts: all
+  gather_facts: false
+  vars:
+    restic_test_set_path: /var/lib/restic-test-set
+    restic_test_environment_file_path: "{{ home_lab_configuration_directory_path }}/restic/restic-backup-test.env"
+  tasks:
+    - name: Leave the checks to the unscoped runs
+      ansible.builtin.meta: end_play
+      when: lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+
+    # The instance that has the shape of the Proxmox nodes declares no job
+    - name: Leave out a host that does not declare the test job
+      ansible.builtin.meta: end_host
+      when: restic_backup_jobs | default([]) | selectattr('job_name', 'equalto', 'restic-backup-test') | list | length == 0
+
+    - name: Create the directories of the test set
+      become: true
+      ansible.builtin.file:
+        path: "{{ restic_test_set_path }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - excluded
+        # The name of the excluded directory, elsewhere in the set
+        - kept/excluded
+        - dumps
+        - dumps/nested
+        # A directory that matches the pattern of the watched file
+        - dumps/dump-4.gz
+
+    # A file per directory, and in the watched directory two files that
+    # match the pattern, and three newer entries that the job must not read:
+    # a file that does not match, a matching file one level down, and the
+    # matching directory
+    - name: Write the files of the test set
+      become: true
+      ansible.builtin.command:
+        argv:
+          - touch
+          - "--date=@{{ item.modification_time }}"
+          - "{{ restic_test_set_path }}/{{ item.path }}"
+      changed_when: true
+      loop:
+        - path: excluded/file
+          modification_time: 1500000000
+        - path: kept/excluded/file
+          modification_time: 1500000000
+        - path: dumps/dump-0.gz
+          modification_time: 1600000000
+        - path: dumps/dump-1.gz
+          modification_time: 1700000000
+        - path: dumps/dump-2.gz.tmp
+          modification_time: 1800000000
+        - path: dumps/nested/dump-3.gz
+          modification_time: 1800000000
+        - path: dumps/dump-4.gz
+          modification_time: 1800000000
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Back up the test set
+      become: true
+      ansible.builtin.command: >-
+        systemd-run --wait --pipe --collect --quiet
+        --unit restic-backup-test-verify-backup
+        --property "EnvironmentFile={{ restic_test_environment_file_path }}"
+        --property "CacheDirectory=restic"
+        --setenv RESTIC_ENABLE_BACKUP=true
+        {{ home_lab_configuration_directory_path }}/restic/entrypoint.sh
+      changed_when: true
+
+    - name: List the test set in the snapshot
+      become: true
+      ansible.builtin.command: >-
+        systemd-run --wait --pipe --collect --quiet
+        --unit restic-backup-test-verify-listing
+        --property "EnvironmentFile={{ restic_test_environment_file_path }}"
+        --property "CacheDirectory=restic"
+        restic ls --no-lock --recursive latest {{ restic_test_set_path }}
+      changed_when: false
+      register: restic_test_snapshot_listing
+
+    - name: Read the metrics of the test job
+      become: true
+      ansible.builtin.command:
+        argv:
+          - cat
+          - "{{ restic_textfile_collector_directory }}/restic-restic-backup-test.prom"
+      changed_when: false
+      register: restic_test_metrics
+
+    - name: Assert what the snapshot holds and what the watched file reports
+      ansible.builtin.assert:
+        that:
+          - (restic_test_set_path ~ '/kept/excluded/file') in restic_test_snapshot_listing.stdout_lines
+          - (restic_test_set_path ~ '/dumps/dump-1.gz') in restic_test_snapshot_listing.stdout_lines
+          - restic_test_snapshot_listing.stdout_lines | select('match', (restic_test_set_path ~ '/excluded') | regex_escape) | list | length == 0
+          - '''restic_watched_file_mtime_seconds{backup_job="restic-backup-test"} 1700000000'' in restic_test_metrics.stdout_lines'

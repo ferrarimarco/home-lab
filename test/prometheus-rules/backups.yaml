@@ -273,6 +273,37 @@ tests:
                 The restic repository integrity check reported failure for
                 hl01:9150. Backups in this repository may not be restorable.
 
+  - name: ResticWatchedFileStale fires when the newest watched file is older than 3 days
+    interval: 1h
+    input_series:
+      # The sample value is the modification time of the newest matching file;
+      # the test clock starts at the Unix epoch, so a 0 value is as old as the
+      # evaluation time. It is also what a job that found no file writes.
+      - series: 'restic_watched_file_mtime_seconds{instance="pve2:9100", backup_job="photos"}'
+        values: "0x80"
+      # A job whose file keeps arriving stays quiet
+      - series: 'restic_watched_file_mtime_seconds{instance="pve1:9100", backup_job="other"}'
+        values: "0+3600x80"
+    alert_rule_test:
+      - eval_time: 3d
+        alertname: ResticWatchedFileStale
+        exp_alerts: []
+      - eval_time: 73h
+        alertname: ResticWatchedFileStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: pve2:9100
+              backup_job: photos
+            exp_annotations:
+              summary: "The file that the restic job photos watches on pve2:9100 is stale"
+              description: >-
+                The newest file that the restic job photos on pve2:9100 found
+                for its watched pattern, at its last completed run, is older
+                than three days, or none matched: what writes that file
+                stopped, or runs at an hour when the host is off, or the job
+                completes no run. The snapshots carry an old copy of the file.
+
   - name: MediaManifestShrunk fires when the manifest loses more than half of its files, for three days
     interval: 1h
     input_series:

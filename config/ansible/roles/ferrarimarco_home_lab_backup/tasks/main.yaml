@@ -26,6 +26,20 @@
       - not item.restic_repository_host_path.startswith(restic_drill_path ~ '/')
       - item.directories_to_backup | default([]) | select('equalto', restic_drill_path) | list | length == 0
       - item.directories_to_backup | default([]) | select('match', (restic_drill_path ~ '/') | regex_escape) | list | length == 0
+      # An exclusion is a plain absolute path below a directory of the backup
+      # set: the job script splits the list on spaces, restic reads a glob
+      # character as a pattern, and a path outside the set excludes nothing.
+      - item.restic_backup_excludes | default([]) | reject('match', restic_plain_path_pattern) | list | length == 0
+      - item.restic_backup_excludes | default([]) | reject('match', restic_backup_set_pattern) | list | length == 0
+      # The watched directory is one of the backup set, and its pattern a file
+      # name; both go to the environment file between single quotes.
+      - item.restic_watched_file is not defined or item.restic_watched_file.directory | default('') is match(restic_plain_path_pattern)
+      - item.restic_watched_file is not defined or (item.restic_watched_file.directory | default('') ~ '/') is match(restic_backup_set_pattern)
+      - item.restic_watched_file is not defined or item.restic_watched_file.pattern | default('') is match(restic_file_name_pattern)
+      # A watched directory that an exclusion covers is in no snapshot, and one
+      # that the drill unit sees empty (ProtectHome) reads as no file there.
+      - item.restic_watched_file is not defined or item.restic_backup_excludes | default([]) | length == 0 or (item.restic_watched_file.directory | default('') ~ '/') is not match(restic_excluded_pattern)
+      - item.restic_watched_file is not defined or (item.restic_watched_file.directory | default('') ~ '/') is not match('^/(home|root|run/user)/')
     quiet: true
   # The item carries the password
   no_log: true
@@ -34,6 +48,12 @@
     label: "{{ item.job_name | default('job without a name') }}"
   vars:
     restic_drill_path: "{{ item.restic_restore_drill_host_path | default(item.restic_repository_host_path | default('') | dirname ~ '/restore-drill-' ~ item.job_name | default('')) }}"
+    # No empty, "." or ".." component, which restic resolves to another
+    # directory, and no trailing newline, which "$" would admit
+    restic_plain_path_pattern: '^(/(?!\.{1,2}(/|$))[A-Za-z0-9._-]+)+\Z'
+    restic_file_name_pattern: '^[A-Za-z0-9._*?-]+\Z'
+    restic_backup_set_pattern: "^({{ item.directories_to_backup | default([]) | map('regex_replace', '/+$', '') | map('regex_escape') | join('|') }})/"
+    restic_excluded_pattern: "^({{ item.restic_backup_excludes | default([]) | map('regex_escape') | join('|') }})/"
 
 - name: Validate that the exporter ports are unique on the host
   ansible.builtin.assert:

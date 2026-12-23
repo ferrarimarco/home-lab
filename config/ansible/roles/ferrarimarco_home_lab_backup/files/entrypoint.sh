@@ -82,6 +82,11 @@ write_textfile() {
         echo "# TYPE restic_restore_drill_files gauge"
         echo "restic_restore_drill_files{backup_job=\"${restic_backup_job}\"} ${restic_restore_drill_files}"
       fi
+      if [ -n "${restic_watched_file_mtime}" ]; then
+        echo "# HELP restic_watched_file_mtime_seconds Modification time of the newest file matching the watched file pattern of the restic job at its latest run, 0 when no file matched."
+        echo "# TYPE restic_watched_file_mtime_seconds gauge"
+        echo "restic_watched_file_mtime_seconds{backup_job=\"${restic_backup_job}\"} ${restic_watched_file_mtime}"
+      fi
       if [ -f "${restic_steps_file}" ]; then
         echo "# HELP restic_job_step_last_success_timestamp_seconds Unix time of the latest successful run of each step of the restic job."
         echo "# TYPE restic_job_step_last_success_timestamp_seconds gauge"
@@ -210,10 +215,29 @@ if [ -n "${RESTIC_RESTORE_SNAPSHOT:-""}" ] && [ "${restore_skip:-"false"}" != "t
   fi
 fi
 
+# Watched file: a job can name a directory of its backup set and a file name
+# pattern, and every run exports the modification time of the newest matching
+# file, read right before the backup, so that a rule tells when what writes the
+# file stopped (a database dump that an application writes on a schedule). The
+# run neither waits for the file nor fails without it: 0 stands for no match.
+restic_watched_file_mtime=""
+if [ -n "${RESTIC_WATCHED_FILE_DIRECTORY:-""}" ]; then
+  restic_watched_file_mtime="$(find "${RESTIC_WATCHED_FILE_DIRECTORY}" -maxdepth 1 -type f -name "${RESTIC_WATCHED_FILE_PATTERN}" -printf '%T@\n' | cut -d . -f 1 | sort -n | tail -n 1)"
+  restic_watched_file_mtime="${restic_watched_file_mtime:-0}"
+  echo "Newest ${RESTIC_WATCHED_FILE_PATTERN} file in ${RESTIC_WATCHED_FILE_DIRECTORY}: modified at ${restic_watched_file_mtime} (0: no file matches)"
+fi
+
 if [ "${RESTIC_ENABLE_BACKUP:-"false"}" = "true" ]; then
-  echo "Backing up ${RESTIC_DIRECTORIES_TO_BACKUP}. Tags: ${RESTIC_BACKUP_TAGS}"
+  # An excluded path is absolute, which anchors it: restic leaves out that
+  # path and what it holds, and keeps a directory of the same name elsewhere
+  # in the set.
+  restic_backup_exclude_flags=""
+  for excluded_path in ${RESTIC_BACKUP_EXCLUDES:-}; do
+    restic_backup_exclude_flags="${restic_backup_exclude_flags} --exclude ${excluded_path}"
+  done
+  echo "Backing up ${RESTIC_DIRECTORIES_TO_BACKUP}${RESTIC_BACKUP_EXCLUDES:+ except ${RESTIC_BACKUP_EXCLUDES}}. Tags: ${RESTIC_BACKUP_TAGS}"
   # Use eval here because restic interprets quotes literally
-  eval "restic backup --group-by host,tags --tag ${RESTIC_BACKUP_TAGS} --retry-lock ${restic_retry_lock} --verbose ${RESTIC_DIRECTORIES_TO_BACKUP}"
+  eval "restic backup --group-by host,tags --tag ${RESTIC_BACKUP_TAGS} --retry-lock ${restic_retry_lock} --verbose${restic_backup_exclude_flags} ${RESTIC_DIRECTORIES_TO_BACKUP}"
   record_step backup
 fi
 

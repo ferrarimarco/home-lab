@@ -16,6 +16,11 @@
 #     and keeps the repository (present by default)
 #   restic_exporter_enabled: false renders no exporter and no scrape target
 #     (true by default)
+#   restic_backup_excludes: absolute paths under directories_to_backup that
+#     the job leaves out of its snapshots
+#   restic_watched_file: a directory of the backup set and a file name pattern
+#     (directory, pattern); every run exports the modification time of the
+#     newest file of the directory that matches, and 0 when none does
 #   restic_repository_owner: the owner of the repository and drill
 #     directories, for a filesystem that presents one user (a CIFS mount's
 #     uid option), root by default

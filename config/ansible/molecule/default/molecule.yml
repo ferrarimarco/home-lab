@@ -203,7 +203,9 @@ provisioner:
         # instance's own mount for them: the role initializes them, runs the
         # script's preflight, starts the timers, and starts the exporter of
         # the first job against its repository, venv build included. The
-        # second job declares its exporter off.
+        # second job declares its exporter off, and an exclusion and a watched
+        # file in a set of its own, which the verify playbook of the backup
+        # playbook fills and backs up.
         restic_backup_jobs:
           - job_name: restic-backup-workloads
             directories_to_backup:
@@ -217,6 +219,12 @@ provisioner:
           - job_name: restic-backup-test
             directories_to_backup:
               - /etc/home-lab
+              - /var/lib/restic-test-set
+            restic_backup_excludes:
+              - /var/lib/restic-test-set/excluded
+            restic_watched_file:
+              directory: /var/lib/restic-test-set/dumps
+              pattern: "dump-*.gz"
             restic_exporter_enabled: false
             restic_prometheus_exporter_port: 9301
             restic_repository_host_path: /mnt/restic-test/restic-backup-test
