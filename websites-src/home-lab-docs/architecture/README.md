@@ -202,22 +202,16 @@ reliability risks first, then security exposure, then automation):
 
 ### Security
 
-- **Secrets management rollout (2026-12-22)**: the rows of the
+- **Secrets management rollout (2026-12-23)**: the rows of the
   [Secrets Management status table](./secrets-management.md#implementation-status),
   in order. Before a row, prove what it rests on, on scratch instances and a
-  scratch container, as the sub-items list. Blocks: the listener certificate
-  item below, until its Server container row; under
+  scratch container, as the sub-items list. Depends on: the seal key item below,
+  for its Ansible reads row. Blocks: under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
   until its NixOS delivery row, and the copy age item, until its Backup row;
   under [Backup](#backup), the photo library administrator item, and under
   [Host configuration](#host-configuration), the hl01 workloads item, until its
   NixOS delivery row.
-    - Server container, the rest of its row: Ansible delivers the seal key from
-      the recovery material, which its container does not mount (it mounts
-      `config/ansible` alone); the memory of the container holds a comin
-      deployment without swap (on 2026-12-22 comin peaked at 0.78 GB on
-      nas-pve1, `systemctl show -p MemoryPeak comin.service`, and pve1 had 1.3
-      GB available, `free -m`).
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
@@ -235,8 +229,7 @@ reliability risks first, then security exposure, then automation):
   certificates are committed. First step: decide how the store's host gets the
   DNS provider's token for the DNS challenge without reading it from the store,
   and whether the certificate names the host or a wildcard, since the names of
-  issued certificates are public. Depends on: the secrets management rollout
-  above, its Server container row.
+  issued certificates are public.
     - The client: the listener's own ACME client documents the HTTP and TLS-ALPN
       challenges alone (OpenBao 2.7.3), which a server that the internet does
       not reach cannot answer, so a client of its own writes the certificate
@@ -244,6 +237,16 @@ reliability risks first, then security exposure, then automation):
     - The login certificates: with the listener's out of the repository, decide
       whether the operator's and the hosts' stay committed, against the
       alternatives of that section.
+- **Bind the seal key of the secrets store to pve1's TPM (2026-12-23)**: the key
+  file sits in plain text beside the storage, so the seal stops neither the
+  node's root nor a copy of both directories, as the
+  [Seal section](./secrets-management.md#seal) states, and the store must not
+  hold the lab's secrets before it does. First step: decide where the key is
+  unsealed (on the node before the container starts, or in the guest with the
+  TPM device passed through) and prove it on a scratch container; pve1 has a TPM
+  2.0 and lacks the libraries that `systemd-creds` needs
+  (`systemd-analyze has-tpm2`). Blocks: the secrets management rollout above,
+  its Ansible reads row.
 - **A message for a server of the temporary instance that does not exit
   (2026-12-22)**: `scripts/run-openbao.sh` waits for its server without a
   message, and only its

@@ -1,0 +1,11 @@
+---
+# The guest imports the monitoring role, unlike the NAS containers the group's
+# value is for.
+enable_prometheus_node_exporter_scraping: true
+network_interfaces:
+  # The container's network device, declared in Terraform with this MAC. The
+  # address is a DHCP reservation on the gateway, which gives the name that the
+  # listener's certificate carries a record when the gateway starts.
+  - mac_address: "BC:24:11:46:79:CD"
+    interface_name: eth0
+    ipv4_address: "10.0.0.11"

@@ -33,6 +33,42 @@ directories_to_create:
     # Holds the Tailscale node private key; tailscaled runs as root, so the
     # directory stays root-owned and owner-only.
     mode: "0700"
+  # State of the secrets store of secrets-pve1, bind-mounted into the
+  # container (Secrets Management specification, Placement). Each of the four
+  # is owned by the guest's root as this node sees it through the unprivileged
+  # container's ID map, and the parents by this node's root: the module gives
+  # a parent that it creates the owner and the mode of the entry.
+  - path: /var/lib/openbao-state
+    mode: "0700"
+  - path: /var/lib/openbao-state/secrets-pve1
+    mode: "0700"
+  # Onto /var/lib/private, where systemd keeps the state directory of the
+  # server's unit under the unit's dynamic user: the mode is the one systemd
+  # sets on it
+  - path: /var/lib/openbao-state/secrets-pve1/storage
+    owner: "100000"
+    group: "100000"
+    mode: "0700"
+  - path: /var/lib/openbao-state/secrets-pve1/seal
+    owner: "100000"
+    group: "100000"
+    mode: "0700"
+  - path: /var/lib/openbao-state/secrets-pve1/keys
+    owner: "100000"
+    group: "100000"
+    mode: "0700"
+  - path: /var/lib/openbao-state/secrets-pve1/snapshots
+    owner: "100000"
+    group: "100000"
+    mode: "0700"
+# The seal keys that the secrets store of secrets-pve1 unseals with, by the
+# identifiers its NixOS configuration names: the current one and, during a
+# rotation, the previous one
+secrets_store_seal_keys:
+  - identifier: "20261220-1"
+    directory_path: /var/lib/openbao-state/secrets-pve1/seal
+    owner: "100000"
+    group: "100000"
 # The enclosure of the rpool-usb-2 disk: smartmontools does not know its
 # bridge, which passes ATA commands through (SAT)
 monitoring_smartmontools_usb_bridges:
