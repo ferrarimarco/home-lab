@@ -11,7 +11,7 @@
 | **Structural and pack-data checks** | **Fully Implemented** | Exporter `restic check` every 12 hours; the job reads one group of pack files per night, every pack once per cycle.                                                                                                                                                                                                                                                               |
 | **Restore drill**                   | **Fully Implemented** | Monthly drill of one bounded subtree with `--verify` into a scratch directory next to the repository.                                                                                                                                                                                                                                                                             |
 | **NixOS state backup**              | **Fully Implemented** | `restic-backup-nas-state` job of the backup role on pve1 (the three NAS state directories) and pve2 (the Samba state).                                                                                                                                                                                                                                                            |
-| **Photo library backup job**        | **Missing**           | `restic-backup-photos` job of the backup role on pve2, for the [Photo Library](./photo-library.md); the role has neither the exclusion nor the watched file that the job needs, and the repository's dataset does not exist.                                                                                                                                                      |
+| **Photo library backup job**        | **Fully Implemented** | `restic-backup-photos` job of the backup role on pve2, for the [Photo Library](./photo-library.md): Immich's media location except its two directories of generated content, plus the records dataset, with the age of the newest database dump exported at every run.                                                                                                            |
 | **Google accounts backup job**      | **Missing**           | `restic-backup-accounts` job of the backup role on pve2, for the [Google Account Backup](./google-account-backup.md); neither the dataset that it covers nor its repository exists.                                                                                                                                                                                               |
 | **Media manifest**                  | **Fully Implemented** | Nightly list of the files on the media share (path, size, modification time), written by the `media-manifest` stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and `MediaManifestShrunk` warns when the count falls below half. |
 | **Second copy of the repositories** | **Missing**           | The repositories exist only on the nas-pve1 share, a single-disk pool; the second copy is a [Backup](./README.md#backup) todo item.                                                                                                                                                                                                                                               |
@@ -117,12 +117,20 @@ The photo job differs from the other jobs in four ways:
 
 - Its repository is on pve2, on a `backups` dataset of the `tank-hdd-scratch`
   pool: another disk than the library's `tank-hdd`, in the same host. The pool's
-  disk holds 1 TB, against a library of about 300 GB (stated on 2026-11-23). It
-  is the second repository of pve2, beside the one of the node's state job: a
-  repository per job keeps the size and the retention of the photo set apart.
+  disk holds 1 TB, against a library of about 300 GB (stated on 2026-11-23). The
+  disk was made for temporary files; its SMART counters, read on 2026-12-23,
+  show no reallocated sector, one pending sector, and 153 interface CRC errors,
+  and the [SMART rules](./monitoring-alerting.md#69-smart-disk-health) alert on
+  their growth. It is the second repository of pve2, beside the one of the
+  node's state job: a repository per job keeps the size and the retention of the
+  photo set apart.
 - It runs at 03:00, an hour after Immich's default time for the database dump,
   and its monthly drill at 06:00 instead of the default 03:00, so that the two
-  do not start together and wait on the repository lock.
+  do not start together and wait on the repository lock. The hours hold on a
+  night that pve2 spends on. A run that the timer catches up at a boot finds the
+  dumps as the last shutdown left them, since Immich writes one at its scheduled
+  hour only: its snapshot carries the newest dump there is, whose age
+  `ResticWatchedFileStale` reports.
 - It keeps monthly snapshots for a year beside the daily ones of the last week,
   by adding `--keep-within-monthly 1y` to the default forget policy.
 - Its monthly drill restores the marker file that Immich keeps in the `library`

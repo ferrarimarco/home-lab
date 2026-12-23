@@ -1,9 +1,10 @@
 ---
 # Backup: the NAS container's Samba state directory lives on this node, so its
 # restic job runs here, with the repository on the node's own backups dataset.
-# The monitoring backends expect the job's metrics, and scrape its exporter,
-# because it is declared here, so ExpectedBackupMissing fires until the job
-# runs on the node.
+# The photo library has a job and a repository of its own, on another disk
+# than the library. The monitoring backends expect each job's metrics, and
+# scrape its exporter, because it is declared here, so ExpectedBackupMissing
+# fires until the job runs on the node.
 restic_backup_jobs:
   - job_name: restic-backup-nas-state
     restic_prometheus_exporter_port: 9300
@@ -15,6 +16,36 @@ restic_backup_jobs:
     # drill restores the account policy table, which holds policy settings
     # and no hashes.
     restic_restore_drill_include: /var/lib/samba-state/nas-pve2/account_policy.tdb
+  # The photo library: Immich's media location and the records dataset.
+  - job_name: restic-backup-photos
+    restic_prometheus_exporter_port: 9301
+    directories_to_backup:
+      - /tank-hdd/photos
+      - /tank-hdd/photos-records
+    # Generated content, which Immich builds again from the originals
+    restic_backup_excludes:
+      - /tank-hdd/photos/thumbs
+      - /tank-hdd/photos/encoded-video
+    # The finished routine database dumps: a dump in progress has another
+    # suffix, and an uploaded dump or a restore point has a prefix.
+    restic_watched_file:
+      directory: /tank-hdd/photos/backups
+      pattern: "immich-db-backup-*.sql.gz"
+    restic_repository_host_path: /tank-hdd-scratch/backups/pve2/restic-backup-photos
+    restic_repository_password: "{{ vault_restic_backup_photos_repository_password }}"
+    # An hour after the time of Immich's database dump
+    job_schedule: "03:00:00"
+    # Apart from the backup, so that the two do not wait on the repository lock
+    restic_restore_drill_schedule: "Sun *-*-1..7 06:00:00"
+    restic_forget_policy:
+      # Keep daily snapshots for the last week
+      - --keep-within-daily 7d
+      # Keep monthly snapshots for the last year: a deletion that Immich
+      # propagates is noticed after the daily ones have turned over
+      - --keep-within-monthly 1y
+    # The marker file that Immich keeps in the directory: every other file of
+    # the set is personal, and the drill restores beside the repository.
+    restic_restore_drill_include: /tank-hdd/photos/library/.immich
 # Supermicro X10SRL-F with an on-board ASPEED BMC: install the IPMI tooling
 # to read its sensors (fans, temperatures) and manage its fan mode.
 has_bmc: true
@@ -102,6 +133,11 @@ zfs_datasets:
       readonly: "on"
       setuid: "off"
       devices: "off"
+  # The restic repository of the photo library, on another disk than the
+  # library: no bind mount and no share, and root alone reads it.
+  - name: tank-hdd-scratch/backups
+    mount_point: /tank-hdd-scratch/backups
+    mode: "0700"
   - name: tank-hdd-scratch/scratch
     mount_point: /tank-hdd-scratch/scratch
     owner: "1000"
