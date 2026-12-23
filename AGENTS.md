@@ -84,8 +84,7 @@ never from the host.
 - **Lint with `scripts/lint.sh` before committing** (`scripts/format.sh` while
   editing) and read the results from its output files; Prettier owns Markdown
   formatting, so never hand-align a table, and re-read a file after a run. The
-  guide has the details on fix mode, staging after a run, new and deleted files,
-  and YAML comments.
+  guide has the details on fix mode, new and deleted files, and YAML comments.
 - **Validate commit messages with the lint script's commit message mode** before
   proposing a commit; CI validates every pushed commit.
 - **Read the

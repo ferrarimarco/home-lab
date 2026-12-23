@@ -387,13 +387,14 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
-- **Keep the lint run from rewriting the Git index as root (2026-12-22)**: the
-  linter container leaves `.git/index` owned by `root` and can unstage staged
-  changes, so the
-  [operational scripts guide](../guides/development/operational-scripts.md) says
-  to stage after linting. First step: find what in the container writes the
-  index, then decide between a read-only mount of `.git` and a container that
-  runs as the invoking user.
+- **Run the super-linter containers as the invoking user (2026-12-23)**: the
+  lint run and the devcontainer start the image as `root`, its only user, so
+  what they create in the checkout belongs to `root`: `scripts/lint.sh` resets
+  the ownership of its results and mounts `.git` read-only, and the devcontainer
+  can still write `.git`. First step: read the state of
+  [the upstream issue](https://github.com/super-linter/super-linter/issues/5658),
+  then choose between its user, an image layer that adds one, and a rootless
+  Docker on the workstation. Waits on: the non-root user of super-linter.
 - **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
   all dependency updates. Renovate is configured (`.github/renovate.json`)
   behind Dependency Dashboard approval and covers sources Dependabot does not

@@ -18,9 +18,11 @@ set -o pipefail
 # triggers of the workflows: a run stops on a push trigger that starts for
 # another branch than the default one, on path filters that differ between
 # pushes and pull requests, on a style that the check does not read, and on a
-# workflow it cannot read. No fixture run reaches the linter, so the functions
-# that read what ansible-lint wrote and that decide the exit status of a run
-# are called here, on outputs written with the lines of a real run.
+# workflow it cannot read. The Git metadata of the checkout: the linter
+# container gets it read-only, which the arguments of the one run that reaches
+# the container show. No fixture run starts a linter, so the functions that
+# read what ansible-lint wrote and that decide the exit status of a run are
+# called here, on outputs written with the lines of a real run.
 
 SCRIPT_FULL_DIRECTORY_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(readlink -f "${SCRIPT_FULL_DIRECTORY_PATH}/../..")"
@@ -50,11 +52,14 @@ cp "${REPOSITORY_ROOT_PATH}/scripts/common.sh" "${REPOSITORY_ROOT_PATH}/scripts/
 printf '%s\n' "super-linter-output" "super-linter.log" "secrets.y*ml" >"${CHECKOUT_PATH}/.gitignore"
 git init --quiet "${CHECKOUT_PATH}"
 
-# The run stops here, before the linter container starts
-printf '#!/usr/bin/env sh\necho "The documentation shape check failed (stand-in)"\nexit 1\n' >"${CHECKOUT_PATH}/test/scripts/docs-shape-test.sh"
+# The run stops here, before the linter container starts, unless the case asks
+# for the check to pass
+# shellcheck disable=SC2016 # The stand-in expands the variable, not this script
+printf '#!/usr/bin/env sh\necho "The documentation shape check (stand-in)"\nexit "${TEST_DOCS_SHAPE_EXIT_STATUS:-1}"\n' >"${CHECKOUT_PATH}/test/scripts/docs-shape-test.sh"
 
 # Answers the query for the running container, removes the results as the
-# container does (as root, whatever their permissions), and fails any other call
+# container does (as root, whatever their permissions), writes the arguments of
+# the linter run where a case asks for them, and fails any other call
 cat >"${STAND_INS_PATH}/docker" <<'EOF'
 #!/usr/bin/env sh
 if [ "${1}" = "ps" ]; then
@@ -64,6 +69,10 @@ fi
 if [ "${1}" = "run" ] && [ "${2}" = "--entrypoint" ] && [ "${3}" = "rm" ]; then
   chmod -R u+w super-linter-output
   rm -fr super-linter.log super-linter-output
+  exit 0
+fi
+if [ "${1}" = "run" ] && [ -n "${TEST_LINTER_ARGUMENTS_FILE_PATH:-}" ]; then
+  printf '%s\n' "$@" >"${TEST_LINTER_ARGUMENTS_FILE_PATH}"
   exit 0
 fi
 echo "Unexpected call: docker $*" >&2
@@ -146,6 +155,16 @@ exit_if_earlier_results_are_gone "The refused run"
 echo "A linter shell leaves the earlier results alone"
 run_lint 1 "" "true"
 exit_if_earlier_results_are_gone "The linter shell"
+
+echo "A run gives the linter container the Git metadata of the checkout read-only"
+# The stand-in of the linter passes and leaves no output of ansible-lint
+LINTER_ARGUMENTS_FILE_PATH="${TEST_DIRECTORY_PATH}/linter-arguments"
+TEST_DOCS_SHAPE_EXIT_STATUS=0 TEST_LINTER_ARGUMENTS_FILE_PATH="${LINTER_ARGUMENTS_FILE_PATH}" run_lint "${ERR_ANSIBLE_LINT_OUTPUT}" ""
+if ! grep --line-regexp --fixed-strings -- "${CHECKOUT_PATH}/.git:/tmp/lint/.git:ro" "${LINTER_ARGUMENTS_FILE_PATH}" >/dev/null; then
+  echo "The linter container can write the Git metadata of the checkout:" >&2
+  cat "${OUTPUT_FILE_PATH}" "${LINTER_ARGUMENTS_FILE_PATH}" >&2
+  exit 1
+fi
 
 commit_fixture_checkout() {
   git -C "${CHECKOUT_PATH}" add --all

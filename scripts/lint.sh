@@ -14,7 +14,8 @@ Usage: scripts/lint.sh [<argument>...]
 Runs super-linter in a container, with the image version and the configuration
 of the Lint CI workflow, after the checks that no linter in the container
 makes. Run it from the root of the checkout, which may be a Git worktree. The
-arguments go to the command of the container.
+arguments go to the command of the container, which reads the Git metadata of
+the checkout and cannot write it.
 
 The linters read the files of the last commit: a changed file as it stands in
 the working tree, and never a new one. The run names the new files before and
@@ -80,11 +81,17 @@ echo "Running linter container image: ${LINTER_CONTAINER_IMAGE}"
 # A Git worktree holds only the working files: the repository metadata lives in
 # the main repository, and the container needs it at the same absolute path.
 # Ref: https://github.com/super-linter/super-linter/blob/main/docs/run-linter-locally.md
+# The container reads the metadata and cannot write it, in a worktree and in
+# the main checkout alike: a pre-commit hook runs git status, which otherwise
+# writes the index back as the root user of the container.
 GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
-GIT_WORKTREE_VOLUMES=()
+GIT_METADATA_VOLUMES=()
+if [ -d .git ]; then
+  GIT_METADATA_VOLUMES+=(--volume "$(pwd)/.git:/tmp/lint/.git:ro")
+fi
 if [ "${GIT_COMMON_DIR}" != "$(pwd)/.git" ]; then
   echo "Running from a Git worktree. Mounting the main repository metadata: ${GIT_COMMON_DIR}"
-  GIT_WORKTREE_VOLUMES+=(--volume "${GIT_COMMON_DIR}:${GIT_COMMON_DIR}:ro")
+  GIT_METADATA_VOLUMES+=(--volume "${GIT_COMMON_DIR}:${GIT_COMMON_DIR}:ro")
 fi
 
 if [ "${LINTER_CONTAINER_LINT_COMMIT_MESSAGE:-}" == "true" ]; then
@@ -101,7 +108,7 @@ if [ "${LINTER_CONTAINER_LINT_COMMIT_MESSAGE:-}" == "true" ]; then
     --interactive
     --rm
     --volume "$(pwd)":/tmp/lint:ro
-    ${GIT_WORKTREE_VOLUMES[@]+"${GIT_WORKTREE_VOLUMES[@]}"}
+    ${GIT_METADATA_VOLUMES[@]+"${GIT_METADATA_VOLUMES[@]}"}
     --workdir /tmp/lint
     "${LINTER_CONTAINER_IMAGE}"
   )
@@ -208,7 +215,7 @@ SUPER_LINTER_COMMAND+=(
   --name "${LINTER_CONTAINER_NAME}"
   --rm
   --volume "$(pwd)":/tmp/lint
-  ${GIT_WORKTREE_VOLUMES[@]+"${GIT_WORKTREE_VOLUMES[@]}"}
+  ${GIT_METADATA_VOLUMES[@]+"${GIT_METADATA_VOLUMES[@]}"}
   --volume /etc/localtime:/etc/localtime:ro
   --workdir /tmp/lint
   "${LINTER_CONTAINER_IMAGE}"
