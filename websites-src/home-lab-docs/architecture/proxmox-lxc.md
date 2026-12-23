@@ -281,24 +281,15 @@ filename, so the directory symlinks resolve transparently. The individual
 packages stay buildable on their own, and the CI package matrix builds the
 aggregate automatically, verifying that the staging layout stays intact.
 
-Stage the artifacts before every run of the workloads stack, and stage the ones
-its state holds. The state records the files it uploaded, and a build from a
+Stage the artifacts before every run of the workloads stack, which fails its
+plan without them. The state records the files it uploaded, and a build from a
 tree whose nixpkgs pin moved since then names the images differently: the plan
-then replaces the four file resources and, through `template_file_id`, every
-container created from the template (the NAS containers), and changes the CD-ROM
-of each VM. The refresh lines of a plan name the files the state holds
+is then an image upgrade, which replaces the four file resources and changes the
+CD-ROM of each VM that mounts the installer. It replaces no container, since a
+container ignores its template after creation (§6.2). The refresh lines of a
+plan name the files the state holds
 (`id=local:iso/nixos-minimal-<label>-x86_64-linux.iso`), and the label gives the
-release, the date and the nixpkgs commit. To plan anything other than an image
-upgrade:
-
-1. Find the last commit whose `config/nix/flake.lock` pins that nixpkgs commit
-   (`git log -S<commit> -- config/nix/flake.lock`).
-2. Build the aggregate in a temporary worktree at that commit, with the link in
-   the main checkout:
-   `nix build .#proxmox-images --out-link <main checkout>/config/nix/result`
-   from the worktree's `config/nix`.
-3. Run the plan with stdin closed and confirm that it leaves the file resources
-   and the containers alone before approving anything.
+release, the date and the nixpkgs commit.
 
 Any other `nix build` in `config/nix` moves `result`: pass `--no-link` to it.
 
@@ -397,6 +388,10 @@ resource "proxmox_virtual_environment_container" "example_pve1" {
       }
     }
   }
+
+  lifecycle {
+    ignore_changes = [operating_system[0].template_file_id]
+  }
 }
 ```
 
@@ -430,6 +425,11 @@ resource "proxmox_virtual_environment_container" "example_pve1" {
   `proxmox_virtual_environment_file` resource, creating a direct dependency via
   `template_file_id` that guarantees the template is uploaded before container
   creation.
+- **Template at creation alone**: the provider replaces a container whose
+  `template_file_id` changes, and the file's identifier changes with every image
+  upgrade, so each container ignores the attribute after creation: its system
+  follows its NixOS configuration, not the template. A VM's CD-ROM keeps
+  following the installer file, which the upgrade removes under its old name.
 - **Startup order**: a container that other guests depend on (a NAS serving
   shares) declares `startup { order = 1, up_delay = 15 }`, as the
   [NAS spec](./nas-lxc-container.md) does for its containers (§10.3). Consumers

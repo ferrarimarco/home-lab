@@ -330,16 +330,6 @@ reliability risks first, then security exposure, then automation):
       containers share and where they differ (hl01, a cloud-init VM with PCI
       passthrough, is outside the VM framework spec), and decide whether one VM
       module can serve both.
-    - **A nixpkgs bump makes the workloads stack replace the NAS containers
-      (2026-11-29)**: the stack uploads the LXC template built from the current
-      pin, and each container references its `template_file_id`, which forces
-      the container's replacement when the file is replaced. Since the bump to
-      26.05, a plan with freshly built images replaces both containers, so every
-      run stages the 25.11 images again, as the
-      [LXC framework spec](./proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images)
-      describes. First step: decide whether a container ignores its template
-      after creation (`ignore_changes` on `operating_system`) and whether a VM's
-      installer ISO needs the same, then stage the current images once.
 - Tests to implement:
     - **Render every Compose definition in the test (2026-12-22)**: the Molecule
       inventory leaves the Frigate and Home Assistant stacks off, so the verify

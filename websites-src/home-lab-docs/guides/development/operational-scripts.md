@@ -242,11 +242,7 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   host, validating that the target machine's MAC address matches the expected
   one before deploying. Hosts with a `disko.nix` are installed with
   `nixos-anywhere`; hosts without one (LXC containers) receive their
-  configuration via `nixos-rebuild switch --flake --target-host`. A container
-  created from a NixOS 25.11 template fails the switch to a 26.11 system with
-  status 4, that system activated
-  ([cause](./nix.md#the-upgrade-from-2511-to-2605)): restart it from its node
-  (`pct reboot <id>`).
+  configuration via `nixos-rebuild switch --flake --target-host`.
 - `scripts/run-ansible.sh`: runs Ansible playbooks from `config/ansible` inside
   a purpose-built container. Select the playbook with
   `ANSIBLE_PLAYBOOK_FILE_NAME` and pass extra flags via
@@ -530,11 +526,9 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   ([monitoring operations guide](../operations/monitoring.md)). After every VM
   change, read the apply output for that warning and check the node with
   `qm pending <vmid>`. The workloads stack reads the installer ISO and the LXC
-  template from `config/nix/result`: stage the images its state holds before
-  every run, as the
+  template from `config/nix/result`: stage them before every run, as the
   [LXC framework spec](../../architecture/proxmox-lxc.md#54-artifact-staging-for-terraform-proxmox-images)
-  describes, since freshly built ones make the plan replace the NAS containers
-  once the nixpkgs pin has moved.
+  describes with what a plan shows once the nixpkgs pin has moved.
 - `scripts/backup-secrets.sh [backup | status | verify | run <destination> <restic arguments>]`:
   backs up the secret files of the checkout, all of which Git ignores (the
   Ansible vault password file and vault files, the Terraform secret variable

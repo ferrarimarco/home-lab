@@ -74,6 +74,12 @@ resource "proxmox_virtual_environment_container" "nas_pve2" {
     volume = "/var/lib/samba-state/nas-pve2"
     path   = "/var/lib/samba"
   }
+
+  # A container needs its template at creation alone: a template that an image
+  # upgrade replaces leaves the container as it is.
+  lifecycle {
+    ignore_changes = [operating_system[0].template_file_id]
+  }
 }
 
 resource "proxmox_virtual_environment_container" "photos_pve2" {
@@ -145,5 +151,11 @@ resource "proxmox_virtual_environment_container" "photos_pve2" {
   mount_point {
     volume = "/var/lib/postgresql-state/photos-pve2"
     path   = "/var/lib/postgresql"
+  }
+
+  # A container needs its template at creation alone: a template that an image
+  # upgrade replaces leaves the container as it is.
+  lifecycle {
+    ignore_changes = [operating_system[0].template_file_id]
   }
 }

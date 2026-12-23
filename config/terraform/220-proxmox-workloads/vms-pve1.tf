@@ -160,7 +160,9 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
     type              = "4m"
   }
 
-  # CDROM for NixOS Custom Installer ISO
+  # CDROM for NixOS Custom Installer ISO. The reference follows the file: an
+  # image upgrade uploads the installer under a new name and removes the old
+  # one.
   cdrom {
     interface = "ide2"
     file_id   = proxmox_virtual_environment_file.nixos_installer_x86_64_iso_pve1.id

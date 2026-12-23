@@ -95,4 +95,10 @@ resource "proxmox_virtual_environment_container" "nas_pve1" {
     volume = "/var/lib/tailscale-state/nas-pve1"
     path   = "/var/lib/tailscale"
   }
+
+  # A container needs its template at creation alone: a template that an image
+  # upgrade replaces leaves the container as it is.
+  lifecycle {
+    ignore_changes = [operating_system[0].template_file_id]
+  }
 }
