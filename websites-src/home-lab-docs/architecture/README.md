@@ -1205,15 +1205,15 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
   from what worked.
 - **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`,
-  `copy-data.sh`, `format.sh`, `run-mkdocs.sh`, `run-renovate.sh`, and
-  `run-terraform.sh` print no usage text, so the
+  `copy-data.sh`, `run-mkdocs.sh`, `run-renovate.sh`, and `run-terraform.sh`
+  print no usage text, so the
   [operational scripts guide](../guides/development/operational-scripts.md) is
   their only description. First step: one script per change, the usage text
   first, then its guide entry cut down to the patterns and the reasons, and the
   guide's row of `test/docs-shape/guide-limits.txt` lowered. `copy-data.sh` also
   gets the capacity check that the
   [container migration guide](../guides/operations/container-migration.md) does
-  by hand.
+  by hand. Last step: a check that every script of `scripts/` answers `--help`.
 - **Move the dated history out of the guides (2026-12-21)**:
   `test/docs-shape/guide-limits.txt` records how many lines of each guide carry
   a date, against the rule of the

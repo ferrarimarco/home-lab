@@ -67,49 +67,18 @@ advice to remove the container does not apply either. A lint run also overwrites
 the `super-linter-output/` directory of its checkout, so read the results of a
 run before another session starts its own there.
 
-`scripts/format.sh` formats the given paths (default: the whole repository) with
-the formatters that super-linter validates in check mode, running them from the
-same pinned super-linter container image so results match what CI expects, and
-with the formatter of the flake:
+`scripts/format.sh` formats the given paths, or the whole repository, with the
+formatters that super-linter validates in check mode, from the same pinned
+container image so that results match what CI expects, and with the formatter of
+the flake. Its usage text (`scripts/format.sh --help`) describes the paths, the
+formatters with the files each one takes and their order, the fixers left to the
+fix mode of `scripts/lint.sh`, and the exit status. Use it as the fast inner
+loop when editing: the check-mode `scripts/lint.sh` run remains the
+authoritative verdict.
 
-```shell
-scripts/format.sh [path ...]
-```
-
-The script runs:
-
-- [Prettier](https://prettier.io/) on Markdown, YAML, JSON, JavaScript, HTML,
-  and CSS files, excluding the generated `docs/` site output and the
-  `super-linter-output/` directory.
-- [markdownlint](https://github.com/DavidAnson/markdownlint) with the repository
-  configuration (`config/lint/.markdown-lint.yaml`) on Markdown files. Issues
-  that `--fix` cannot resolve do not stop the run: the ones Prettier fixes (for
-  example, table pipe alignment) are cleared by a second markdownlint pass that
-  runs after the other formatters, and the script fails only when that pass
-  still reports issues — those need manual fixes.
-- [shfmt](https://github.com/mvdan/sh) on shell scripts. Run it on a new script
-  before the lint, and make the script executable (`chmod +x`): the lint's
-  BASH_EXEC check, on by default in super-linter, fails on a non-executable
-  `.sh` file.
-- [textlint](https://textlint.org/) with super-linter's default configuration on
-  Markdown and text files. The script skips it when the given paths hold no such
-  file, since textlint fails without one.
-- `terraform fmt -recursive` on Terraform files.
-- `nix fmt`, the formatter of the flake, from the host, when a given path is a
-  Nix file or a directory that holds the flake or lies in it.
-
-The script runs textlint and markdownlint before Prettier, so that Prettier
-formats the results of their fixes.
-
-A single file only goes through the formatters that support its type. Use it as
-the fast inner loop when editing: the check-mode `scripts/lint.sh` run remains
-the authoritative verdict.
-
-The fixers that `scripts/format.sh` covers, and the ones it knowingly delegates
-to super-linter fix mode, are listed in `scripts/common.sh`. `scripts/lint.sh`
-fails when `config/lint/super-linter-fix-mode.env` enables a fixer that appears
-in neither list, forcing a deliberate decision for every new fixer: implement it
-in `scripts/format.sh`, or explicitly delegate it.
+Run it on a new shell script before the lint, and make the script executable
+(`chmod +x`): the lint's BASH_EXEC check, on by default in super-linter, fails
+on a non-executable `.sh` file.
 
 `scripts/lint.sh` also fails on an entry of `config/lint/.trivyignore.yaml` or
 `config/lint/.checkov.baseline` that names a file that is gone, unless the entry

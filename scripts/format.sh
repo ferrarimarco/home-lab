@@ -7,11 +7,56 @@ set -o pipefail
 # shellcheck disable=SC1091,SC1094
 . ./scripts/common.sh
 
-# Format the given paths (default: the whole repository) with the formatters
-# that super-linter runs in check mode, taken from the same pinned container
-# image, so results match what CI validates, and with the formatter of the Nix
-# flake, which the Nix workflow checks. Directories go through every formatter;
-# single files only go through the formatters that support their file type.
+usage() {
+  cat <<EOF_USAGE
+Usage: scripts/format.sh [<path>...]
+
+Formats the given paths in place, or the whole checkout when none is given.
+Run it from the root of the checkout. The formatters come from the container
+image that scripts/lint.sh and the Lint CI workflow run, except nix fmt, the
+formatter of the flake in config/nix, which runs on the host.
+
+A directory goes through every formatter, each of which takes the files it
+handles. A file goes through the formatters of its extension, and a file with
+another extension is named and skipped.
+
+Formatters, in the order of the run:
+  textlint --fix: *.md, *.txt
+    Skipped when the paths hold no file that it handles
+  markdownlint --fix: *.md
+    With config/lint/.markdown-lint.yaml, outside docs/ and
+    super-linter-output/
+  prettier --write: *.md, *.json, *.js, *.mjs, *.cjs, *.yaml, *.yml, *.html,
+    *.css
+    Outside docs/ and super-linter-output/
+  shfmt --write: *.sh, *.bash
+  terraform fmt -recursive: *.tf, *.tfvars
+  nix fmt: *.nix
+    For a directory, only when it holds config/nix or lies in it
+
+Fixers that no formatter above covers, which
+LINTER_CONTAINER_FIX_MODE=true scripts/lint.sh applies:
+  ${FORMAT_SCRIPT_DELEGATED_FIXERS[*]}
+
+Container image:
+  LINTER_CONTAINER_IMAGE_VERSION
+    Version of the image (default: the one that the Lint workflow pins)
+
+Exit status:
+  0: every formatter that ran succeeded
+  Any other: the exit status of the first formatter that fails, which ends
+    the run. markdownlint is the exception: when it fails, the run goes on
+    and markdownlint runs again at the end, for the verdict on what Prettier
+    did not fix
+EOF_USAGE
+}
+
+case "${1:-}" in
+-h | --help)
+  usage
+  exit 0
+  ;;
+esac
 
 if [ "$#" -gt 0 ]; then
   PATHS_TO_FORMAT=("$@")
