@@ -463,21 +463,14 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     that contains Molecule. A Molecule run needs no SSH agent: the script does
     not forward the socket when `ANSIBLE_TEST_DISTRO` is set.
 
-- `scripts/run-terraform.sh`: iterates over the numbered Terraform service
-  directories in `config/terraform` and runs `terraform init` and
-  `terraform apply` for each one. Run
-  `scripts/run-terraform.sh output <service> [<output-name>]` to print a
-  service's outputs as JSON instead. The script needs `terraform` from the
-  `operations` Nix shell. An apply changes the state, which is one of the secret
-  files: on exit, outside the output mode, the script warns when they have no
-  backup, as the `scripts/backup-secrets.sh` entry describes. It refuses a Git
-  worktree: the state of each service is a local backend under
-  `config/terraform/environments/backend/local` and the secret variable files
-  sit under `config/terraform/environments`, all gitignored, so a worktree has
-  none of them. Reviewing and applying in two passes: with stdin closed
-  (`</dev/null`) the stacks without changes complete and the first stack with
-  changes prints its plan and aborts at the approval prompt; after reviewing
-  that plan, a run with a single approval on stdin
+- `scripts/run-terraform.sh`: runs `terraform init` and `terraform apply` for
+  each numbered service directory of `config/terraform`, or prints the outputs
+  of one. Its usage text (`--help`) describes the output mode, the files of the
+  main checkout that a run needs, and the exit statuses. Reviewing and applying
+  in two passes: with stdin closed (`</dev/null`) the stacks without changes
+  complete and the first stack with changes prints its plan and aborts at the
+  approval prompt; after reviewing that plan, a run with a single approval on
+  stdin
   (`printf 'yes\n' | nix develop ./config/nix#operations --command scripts/run-terraform.sh`)
   applies that stack and still aborts at the next stack with changes, so nothing
   later is applied unreviewed. The approved run plans again, so compare its plan

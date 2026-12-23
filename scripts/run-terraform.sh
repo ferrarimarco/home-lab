@@ -7,6 +7,59 @@ set -o pipefail
 # shellcheck source=/dev/null
 . "./scripts/common.sh"
 
+declare -a TERRAFORM_SERVICES
+readarray -t TERRAFORM_SERVICES < <(find "${TERRAFORM_DIR_PATH}" -maxdepth 1 -name '[0-9]*' -type d | LC_ALL=C sort 2>&1)
+
+usage() {
+  cat <<EOF_USAGE
+Usage: scripts/run-terraform.sh [output <service> [<output name>]]
+
+Without arguments, runs terraform init and terraform apply for each service
+of config/terraform, in the order of their names. Run it from the root of
+the main checkout, inside the operations Nix shell, which provides terraform.
+
+Services:
+$(printf '  %s\n' "${TERRAFORM_SERVICES[@]##*/}")
+
+Modes:
+  output <service> [<output name>]
+    Print the outputs of a service, or one of them, as JSON, without an
+    init or an apply
+
+Files of the main checkout, which Git ignores and a Git worktree lacks:
+  config/terraform/environments/backend/local/<service>/
+    The state and the Terraform data directory of the service
+  config/terraform/environments/*-secrets.tfvars*
+    Secret variables. Without proxmox-root-secrets.tfvars, the run skips
+    the services that need the root credentials
+
+When a run without arguments exits in a checkout that lists backup
+destinations, the report of a failing scripts/backup-secrets.sh status goes
+to the standard error. It does not change the exit status.
+
+Exit status:
+  ${ERR_ARGUMENT_EVAL}: a mode that is not one, or an output mode without a service or with
+    one that does not exist
+  ${ERR_GIT_WORKTREE}: the checkout is a Git worktree
+  Any other: the exit status of the first terraform command that fails,
+    which ends the run, or 0
+EOF_USAGE
+}
+
+# Any other argument would start an apply
+case "${1:-}" in
+-h | --help)
+  usage
+  exit 0
+  ;;
+"" | output) ;;
+*)
+  echo "Not a mode: ${1}" >&2
+  usage >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+  ;;
+esac
+
 # The state of each service and the secret variable files are in the main
 # checkout, and Git ignores them: a Git worktree, which has a .git file and not
 # a directory, has none, so a run there would start from an empty state.
@@ -20,9 +73,6 @@ fi
 if [[ "${1:-}" != "output" ]]; then
   trap warn_about_secrets_without_backup EXIT
 fi
-
-declare -a TERRAFORM_SERVICES
-readarray -t TERRAFORM_SERVICES < <(find "${TERRAFORM_DIR_PATH}" -maxdepth 1 -name '[0-9]*' -type d | sort 2>&1)
 
 declare -a TERRAFORM_COMMAND
 declare -a TERRAFORM_INIT_COMMAND
@@ -60,7 +110,7 @@ for tf_service in "${TERRAFORM_SERVICES[@]}"; do
 
   # Don't emit any output before having the chance of checking if we need to emit JSON output
   if [[ "${1:-}" == "output" ]]; then
-    if [[ "${2}" == "${tf_service_name}" ]]; then
+    if [[ "${2:-}" == "${tf_service_name}" ]]; then
       if [[ -n "${3:-}" ]]; then
         TERRAFORM_OUTPUT_COMMAND+=(
           "${3}"
@@ -130,3 +180,9 @@ for tf_service in "${TERRAFORM_SERVICES[@]}"; do
     ;;
   esac
 done
+
+# The output mode exits at the service it names
+if [[ "${1:-}" == "output" ]]; then
+  echo "The output mode needs the name of a service, one of: ${TERRAFORM_SERVICES[*]##*/}" >&2
+  exit "${ERR_ARGUMENT_EVAL}"
+fi
