@@ -43,7 +43,9 @@ changed before touching the known hosts file.
 A host whose key was accepted under another name (its short hostname, an
 address) is still unknown under the name in use. Compare the stored key with the
 one the host offers (`ssh-keygen -F <other name>` against `ssh-keyscan <fqdn>`),
-and record it with `accept-new` when they match.
+and record it with `accept-new` when they match. Until it is recorded,
+`-o HostKeyAlias=<other name>` connects to the name in use and checks the key
+stored under the other one.
 
 ## Debian
 
@@ -204,11 +206,12 @@ its lease, so the host is unreachable by name until it asks for a new one:
 networkctl reconfigure <interface>
 ```
 
-`networkctl renew` returns success and sends no request (systemd 262, read with
-a packet capture). The command drops every connection to the host: start it
-detached when connected to that host (`systemd-run --on-active=3`), or from the
-Proxmox node for a guest (`pct exec`, `qm guest exec`). The clients of a NAS
-that moves recover as the
+`networkctl renew` can return success and send no request (seen with a packet
+capture in the NixOS containers, systemd 262, whose source sends one for a bound
+lease), so read the address afterwards. A reconfiguration drops every connection
+to the host: start it detached when connected to that host
+(`systemd-run --on-active=3`), or from the Proxmox node for a guest (`pct exec`,
+`qm guest exec`). The clients of a NAS that moves recover as the
 [network share clients guide](./network-shares.md#after-the-nas-changes-address)
 describes.
 

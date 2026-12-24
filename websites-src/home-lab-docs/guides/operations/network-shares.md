@@ -103,9 +103,10 @@ retry on their own.
 
 A mount keeps the address that the name had when it was mounted. On hl01 the
 kernel resolves the name again when it reconnects, 180 seconds after the server
-stopped answering, and the containers keep the share. raspberrypi2 lacks the
-helper for that lookup (`key.dns_resolver`, of the `keyutils` package): restart
-its mount unit, then start the services that the restart stopped
+stopped answering, and the containers keep the share; its mounts hang as long
+after hl01's own address changes. raspberrypi2 lacks the helper for that lookup
+(`key.dns_resolver`, of the `keyutils` package): restart its mount unit, then
+start the services that the restart stopped
 (`systemctl list-dependencies --reverse <unit>` lists them).
 
 ## Park a project
