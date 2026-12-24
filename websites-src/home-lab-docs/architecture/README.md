@@ -156,8 +156,9 @@ reliability risks first, then security exposure, then automation):
       (`systemctl show --property RuntimeWatchdogUSec`). Render the role's
       drop-in under a name that sorts last, remove the old file, and check that
       the arming task of `tasks/systemd-watchdog.yaml` no longer re-executes
-      systemd on every run. Do it before the recovery proof above, whose timeout
-      it changes.
+      systemd on every run, a change that the
+      [Ansible check run step](./drift-detection.md#ansible) would report each
+      time. Do it before the recovery proof above, whose timeout it changes.
     - Prune the unreferenced `vault_raspberrypi2_monitoring_nut_*` variables
       from the raspberrypi2 Ansible vault (NUT moved to pve1; the host_vars
       references were removed on 2026-09-14).
@@ -212,6 +213,12 @@ reliability risks first, then security exposure, then automation):
   under [Backup](#backup), the photo library administrator item, and under
   [Host configuration](#host-configuration), the hl01 workloads item, until its
   NixOS delivery row.
+    - First start: the server logs
+      `unknown or unsupported field enable-certificate-logins` for the request
+      of that name in `first-start.nix` (`journalctl --unit=openbao.service` in
+      the host test) and initializes all the same; read the self-initialization
+      fields of the OpenBao version in use and settle whether the server ignores
+      the request or the warning is noise.
     - Monitoring: a Blackbox module verifies the server against a self-signed
       certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
@@ -274,6 +281,13 @@ reliability risks first, then security exposure, then automation):
   host; strip the default packages. Later options: an ephemeral root with opt-in
   persistence (impermanence or preservation), and `noexec` on every mount except
   the Nix store, which can break Nix builds and needs a break-glass path back.
+- **Require a hash for the downloads of the Proxmox role (2026-12-22)**: the
+  preflight checks of the node role reject a download without a SHA-256 or a
+  SHA-512 hash, while the Proxmox role passes the `checksum` of each entry of
+  `images_to_download` to the module as it is, and its commented example gives
+  the address of a checksum file, which pins nothing. The list is empty. First
+  step: the same assertion in the Proxmox role, with a rejected entry in its
+  verify playbook, and the example rewritten with a hash.
 
 ### CI/CD, infrastructure-as-code, and GitOps
 
@@ -313,6 +327,14 @@ reliability risks first, then security exposure, then automation):
       resources fails; then weigh the designs (stacks per node, one stack
       applied per node with its own state, a provider that defers the
       connection) together with the modules item below.
+    - **Test `scripts/run-terraform.sh` with stand-in commands (2026-12-22)**:
+      no test script and no workflow runs the script, so a change to the order
+      of its services, to the variable files each one gets, or to what stops a
+      run shows only in a run against the nodes. First step: a script under
+      `test/scripts/` that puts a stand-in `terraform` first in `PATH`, with
+      stand-ins for what else the script calls, and asserts the command line and
+      the standard input that each service receives, and that a failing step
+      stops the run before the next service.
     - **Google Cloud environment (2026-11-20)**: add a numbered Terraform stack
       that creates the project and caps its quotas where the free tier allows
       ([capping usage](https://cloud.google.com/docs/quota#capping_usage),
@@ -387,6 +409,12 @@ reliability risks first, then security exposure, then automation):
       declared later (the advertised routes) never reaches a joined node.
       Compare the declared flags with what the node reports and run the command
       on a difference.
+- **Close the gaps of the workflow trigger check (2026-12-23)**:
+  `check_workflow_triggers` in `scripts/common.sh` cuts a quoted path at a space
+  and a hash sign, so two paths that differ after it compare equal, compares no
+  `pull_request_target` trigger with the push one, and reads `on` at the first
+  column only. First step: a case for each in `test/scripts/lint-test.sh`, then
+  the comment cut only after the closing quote of an item.
 - **Run the super-linter containers as the invoking user (2026-12-23)**: the
   lint run and the devcontainer start the image as `root`, its only user, so
   what they create in the checkout belongs to `root`: `scripts/lint.sh` resets
@@ -395,6 +423,42 @@ reliability risks first, then security exposure, then automation):
   [the upstream issue](https://github.com/super-linter/super-linter/issues/5658),
   then choose between its user, an image layer that adds one, and a rootless
   Docker on the workstation. Waits on: the non-root user of super-linter.
+- **Make a lint run say what it read, wrote, and left running (2026-12-22)**: a
+  `scripts/lint.sh` run in a checkout that several sessions edit gives a verdict
+  that is not the commit's, without saying so. Each sub-item is a change to the
+  script with a case in `test/scripts/lint-test.sh`:
+    - **Changed files (2026-12-22)**: the linters read the tracked files as they
+      stand, another session's uncommitted edits included. Print the tracked
+      files that `git status --porcelain` lists as modified, before the run and
+      after its verdict, with a temporary worktree as the way to a commit's
+      verdict.
+    - **Files a check-mode run wrote (2026-12-22)**: the run mounts the checkout
+      read-write, so a linter or a hook that rewrites files does so for every
+      session, and the rule that the pre-commit hooks only check has no check.
+      Compare the status before and after a check-mode run, print the paths that
+      differ, and decide whether a difference fails the run.
+    - **A stopped run (2026-12-22)**: its container keeps running until the
+      linters end. Read which signal the script receives when a background run
+      is stopped, then add a trap that stops the container by its name.
+    - **A Nix file read as a script (2026-12-22)**: the linter has no rule for
+      `.nix` files and classifies them with `file`, which reads one with a bare
+      `def name(args):` line as a Python script, so the Python linters fail on
+      Nix syntax. Run `file --brief` on the tracked `.nix` files and name the
+      fix (type annotations on the helpers of a test script).
+    - **A new file (2026-12-22)**: the linters read it only once it is
+      committed. Add a mode that runs the linter image's own tools on the given
+      paths before the first commit.
+    - **Concurrent runs (2026-12-22)**: the Ansible linter can fail without a
+      finding, on `Missing expected 'results' in ansible-galaxy cache`, while
+      other lint and Molecule runs are in flight. Find whether the runs share
+      the cache directory.
+- **Publish the site again (2026-12-23)**: every run of
+  `website-ferrarimarco.github.io.yaml` has failed since 2026-11-06, at the
+  checkout of the site repository with `Bad credentials`
+  (`gh run list --workflow website-ferrarimarco.github.io.yaml`). The failure is
+  accepted until the secrets management rollout gives the deploy token a home.
+  Then: issue a token, store it there, and decide whether a failed run on the
+  default branch gets an alert.
 - **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
   all dependency updates. Renovate is configured (`.github/renovate.json`)
   behind Dependency Dashboard approval and covers sources Dependabot does not
@@ -1194,7 +1258,7 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   mount kept the former address of nas-pve1 until its mount unit was restarted,
   because the host lacks the `keyutils` package, whose `key.dns_resolver` lets
   the kernel resolve the server's name again when it reconnects. hl01 has the
-  package as a dependency of `cifs-utils`. First step: declare `keyutils` beside
+  package, which `cifs-utils` recommends. First step: declare `keyutils` beside
   `cifs-utils` in the host's packages, and read whether the mount then follows a
   name that changes address; then drop the raspberrypi2 sentence from the
   [network share clients guide](../guides/operations/network-shares.md#after-the-nas-changes-address).
@@ -1213,6 +1277,19 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   test through the backdoor on the pinned nixpkgs, then rewrite
   [the guide's section](../guides/development/nix.md#open-a-python-shell-in-a-test-virtual-machine)
   from what worked.
+- **Have `scripts/common.sh` refuse a shell that is not Bash (2026-12-23)**: the
+  library finds its directory through `BASH_SOURCE`, which Zsh leaves unset, so
+  a function called after sourcing it in an agent shell resolves its paths
+  against another directory without an error. First step: a guard at the top
+  that fails with the reason when `BASH_VERSION` is unset, with a case in a test
+  under `test/scripts`.
+- **Check that each script prints its usage text (2026-12-22)**: the rule of
+  `AGENTS.md` that a script gains its usage text with a change to its checks has
+  no check, and a request for help to a script without one starts its work.
+  First step: a case in a test under `test/scripts` that runs each script of
+  `scripts/` with `--help` behind stand-ins and fails on one that prints no
+  usage text or goes on, with the scripts of the item below as its expected
+  failures until each is done.
 - **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`
   and `copy-data.sh` print no usage text, so the
   [operational scripts guide](../guides/development/operational-scripts.md) is
@@ -1229,6 +1306,11 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   states what is. First step: the guide with the highest count, each dated
   passage to a commit body, an archive note, or a deletion, and the count of its
   row lowered in the same change.
+- **Print the word change against a given commit (2026-12-23)**:
+  `test/scripts/docs-shape-test.sh word-count` compares the working tree with
+  the last commit, so before a fold into an earlier commit it prints the change
+  of the fixup, and the figure of the commit proposal is worked out by hand.
+  First step: an optional commit to compare with, the last commit by default.
 
 - Documentation automation: generate the endpoints list, the monitoring checks,
   the inventory, the list of Home Assistant automations, the list of cron jobs,
