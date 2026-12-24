@@ -295,11 +295,10 @@ through `restic_run`.
 ## The secret files of the checkout
 
 `scripts/backup-secrets.sh` backs up the gitignored secret files of the main
-checkout to restic repositories outside the lab; its entry in the
-[operational scripts guide](../development/operational-scripts.md) describes the
-modes and the files under `config/secrets-backup/`, and the
+checkout to restic repositories outside the lab; its usage text (`--help`) lists
+the modes and the files under `config/secrets-backup/`, and the
 [Backups specification](../../architecture/backups.md#the-secret-files-of-the-checkout)
-the decisions. Every command below runs from the main checkout.
+holds the decisions. Every command below runs from the main checkout.
 
 ### Set up a destination
 
@@ -339,9 +338,8 @@ failed, and its log shows the retries.
 
 ### Back up after a change
 
-`scripts/run-ansible.sh` and `scripts/run-terraform.sh` print a warning on exit
-when a destination has no verified backup of the current set, for example after
-a vault edit or an apply that changed the state. They do not run the backup:
+A script that changes the set warns on exit when a destination has no verified
+backup of it, and does not run the backup:
 
 ```shell
 # What the warning checks, without restic or the network
@@ -355,8 +353,8 @@ nix develop ./config/nix#operations --command scripts/backup-secrets.sh verify
 ```
 
 Run `verify` before an event that may need the backup (a workstation
-replacement, a change of the vault password): the record that `status` reads is
-local and does not see a repository that changed at the destination.
+replacement, a change of the vault password): it is the one mode that reads the
+repositories again.
 
 ### Restore on a blank workstation
 
@@ -388,6 +386,3 @@ remote created again under the same name).
    the setup: the backup does not hold it. Then run `scripts/backup-secrets.sh`:
    a checkout at a new path is a new set, and the workstation has no record yet,
    so the run writes and verifies a snapshot.
-
-The script runs the same restore after every backup, into a directory it removes
-afterwards.

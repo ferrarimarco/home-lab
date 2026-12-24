@@ -359,8 +359,16 @@ expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "Run from the main checkout"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
 
-echo "Case: an unknown destination and an unknown mode are usage errors"
+echo "Case: an unknown destination and an unknown mode are usage errors, and the usage text names the modes"
 expect_status "${ERR_ARGUMENT_EVAL}" run third snapshots
 expect_status "${ERR_ARGUMENT_EVAL}" restore
+expect_output "Not a mode: restore"
+expect_output "Usage: scripts/backup-secrets.sh"
+for HELP_OPTION in -h --help; do
+  expect_status 0 "${HELP_OPTION}"
+  for MODE_NAME in "backup (the default)" "status" "verify" "run <destination> <restic arguments>"; do
+    expect_output "  ${MODE_NAME}"
+  done
+done
 
 echo "All the cases passed"

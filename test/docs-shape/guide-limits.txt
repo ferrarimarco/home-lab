@@ -8,7 +8,7 @@
 500 14 development/github-actions.md
 1200 0 development/nix-dev-shells.md
 1500 2 development/nix.md
-5300 3 development/operational-scripts.md
+4900 3 development/operational-scripts.md
 1500 0 development/todo-list.md
 600 0 development/website-development.md
 3000 3 operations/backup.md

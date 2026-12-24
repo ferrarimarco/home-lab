@@ -28,6 +28,68 @@ SECRETS_BACKUP_STATE_DIRECTORY_PATH="${XDG_STATE_HOME:-"${HOME}/.local/state"}/h
 # whole set
 SECRETS_BACKUP_SENTINEL_FILE_PATH="${OPENBAO_OPERATOR_KEY_FILE_PATH}"
 
+usage() {
+  cat <<EOF_USAGE
+Usage: scripts/backup-secrets.sh [backup | status | verify | run <destination> <restic arguments>]
+
+Backs up the secret files of the main checkout, which Git ignores, to one
+restic repository per destination, and proves each backup by a restore. Run it
+inside the operations Nix shell, which provides restic, and rclone for a
+repository behind an rclone remote.
+
+The set:
+  Under config/: the Ansible vault password file and vault files, the
+    Terraform secret variable files and local state, the device secrets, the
+    bootstrap private key, and config/openbao/, the recovery material of the
+    secrets store. The developer token is left out: it is reissued, not
+    restored
+  The destinations and extra-paths files below, and the files that
+    extra-paths lists
+
+Modes:
+  backup (the default)
+    Write a snapshot to every destination that has no record of the current
+    set, and verify it as the verify mode does. A destination that fails does
+    not stop the others, and the next run tries it again. With a record at
+    every destination, the run needs neither restic nor the network
+  status
+    Name the destinations that have no record of the current set. Needs
+    neither restic nor the network
+  verify
+    Read every pack file of each repository, restore its latest snapshot
+    into a temporary directory (under XDG_RUNTIME_DIR when it is set), and
+    compare it with the working copy, file by file
+  run <destination> <restic arguments>
+    Run restic on the repository of one destination: snapshots lists its
+    snapshots, and init creates it, which backup never does. The arguments
+    may remove snapshots, so the run clears the record of the destination
+
+Files of config/secrets-backup/, which Git ignores:
+  destinations
+    One destination per line: a name (lowercase letters, digits, hyphens),
+    then the restic repository. A line that starts with # is a comment
+  password
+    The password of the repositories, which the set cannot hold
+  extra-paths (optional)
+    One absolute path per line, of a secret file outside the checkout. A
+    symbolic link is refused: list the file that it names
+
+Records:
+  ${SECRETS_BACKUP_STATE_DIRECTORY_PATH}/<destination>.sha256
+    A digest of the set and of the repository, written once a snapshot of
+    that set is verified there. It does not see a repository that changed
+    from elsewhere, which verify does
+
+Exit status:
+  ${ERR_ARGUMENT_EVAL}: a mode or a destination that is not one
+  ${ERR_MISSING_RUNTIME_DEPENDENCY}: restic is not available
+  ${ERR_SECRETS_BACKUP_FAILED}: a Git worktree, a checkout without the operator's key of the secrets
+    store, a set or a configuration that is not usable, a destination that
+    failed, or, in the status mode, a destination without a record
+  Any other, in the run mode: the exit status of restic
+EOF_USAGE
+}
+
 declare -a SECRET_FILE_PATHS=()
 declare -a DESTINATION_NAMES=()
 declare -A DESTINATION_REPOSITORIES=()
@@ -290,8 +352,12 @@ case "${MODE}" in
   rm --force -- "$(destination_digest_file_path "${2}")"
   restic --repo "${DESTINATION_REPOSITORIES["${2}"]}" "${@:3}"
   ;;
+"-h" | "--help")
+  usage
+  ;;
 *)
-  echo "Usage: ${0} [backup | status | verify | run <destination> <restic arguments>]"
+  echo "Not a mode: ${MODE}" >&2
+  usage >&2
   exit "${ERR_ARGUMENT_EVAL}"
   ;;
 esac

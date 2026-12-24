@@ -263,9 +263,8 @@ workstation, and the vault holds their repository passwords, so restoring the
 lab starts from this set. No copy of it may therefore depend on the lab alone.
 
 `scripts/backup-secrets.sh` backs the set up from the main checkout, encrypted
-on the workstation by restic, so a destination only ever holds ciphertext. The
-[operational scripts guide](../guides/development/operational-scripts.md)
-describes its modes and its configuration, and the
+on the workstation by restic, so a destination only ever holds ciphertext. Its
+usage text (`--help`) lists its modes and its configuration, and the
 [backup operations guide](../guides/operations/backup.md#the-secret-files-of-the-checkout)
 has the setup and the restore.
 
