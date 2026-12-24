@@ -423,10 +423,11 @@ reliability risks first, then security exposure, then automation):
   [the upstream issue](https://github.com/super-linter/super-linter/issues/5658),
   then choose between its user, an image layer that adds one, and a rootless
   Docker on the workstation. Waits on: the non-root user of super-linter.
-- **Make a lint run say what it read, wrote, and left running (2026-12-22)**: a
-  `scripts/lint.sh` run in a checkout that several sessions edit gives a verdict
-  that is not the commit's, without saying so. Each sub-item is a change to the
-  script with a case in `test/scripts/lint-test.sh`:
+- **A lint run does not say what it read, wrote, and left running
+  (2026-12-22)**: a `scripts/lint.sh` run in a checkout that several sessions
+  edit gives a verdict that is not the commit's, without saying so. Each
+  sub-item names its first step, and one that changes the script comes with a
+  case in `test/scripts/lint-test.sh`:
     - **Changed files (2026-12-22)**: the linters read the tracked files as they
       stand, another session's uncommitted edits included. Print the tracked
       files that `git status --porcelain` lists as modified, before the run and
@@ -452,13 +453,13 @@ reliability risks first, then security exposure, then automation):
       finding, on `Missing expected 'results' in ansible-galaxy cache`, while
       other lint and Molecule runs are in flight. Find whether the runs share
       the cache directory.
-- **Publish the site again (2026-12-23)**: every run of
-  `website-ferrarimarco.github.io.yaml` has failed since 2026-11-06, at the
-  checkout of the site repository with `Bad credentials`
-  (`gh run list --workflow website-ferrarimarco.github.io.yaml`). The failure is
-  accepted until the secrets management rollout gives the deploy token a home.
-  Then: issue a token, store it there, and decide whether a failed run on the
-  default branch gets an alert.
+- **Publish ferrarimarco.github.io again (2026-12-23)**: no run that
+  `gh run list --workflow website-ferrarimarco.github.io.yaml` lists has
+  succeeded, the latest ones failing at the checkout of the site repository with
+  `Bad credentials`, and that repository was last updated on 2025-08-17. The
+  failure is accepted until the secrets management rollout gives the deploy
+  token a home. Then: issue a token, store it there, and decide whether a failed
+  run on the default branch gets an alert.
 - **Migrate from Dependabot to Renovate (2026-12-22)**, so a single tool manages
   all dependency updates. Renovate is configured (`.github/renovate.json`)
   behind Dependency Dashboard approval and covers sources Dependabot does not
@@ -1285,11 +1286,11 @@ Related specification: [NAS LXC Container](./nas-lxc-container.md).
   under `test/scripts`.
 - **Check that each script prints its usage text (2026-12-22)**: the rule of
   `AGENTS.md` that a script gains its usage text with a change to its checks has
-  no check, and a request for help to a script without one starts its work.
-  First step: a case in a test under `test/scripts` that runs each script of
-  `scripts/` with `--help` behind stand-ins and fails on one that prints no
-  usage text or goes on, with the scripts of the item below as its expected
-  failures until each is done.
+  no check, and a request for help to a script without one starts its work or
+  fails on a missing argument. First step: a case in a test under `test/scripts`
+  that runs each script of `scripts/` with `--help` behind stand-ins and fails
+  on one that prints no usage text or goes on, with the scripts of the item
+  below as its expected failures until each is done.
 - **Give each script its usage text (2026-12-21)**: `build-arduino-project.sh`
   and `copy-data.sh` print no usage text, so the
   [operational scripts guide](../guides/development/operational-scripts.md) is
