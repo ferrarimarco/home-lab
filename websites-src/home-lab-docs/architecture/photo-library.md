@@ -207,7 +207,11 @@ Decisions:
   generations on 2026-12-20, before any model was downloaded.
 - The storage template is enabled, with the `Year/Month/Day/Filename.Extension`
   layout under a directory per user, so the originals stay readable without
-  Immich and its database.
+  Immich and its database. It is a setting of the web interface, which Immich
+  keeps in its database: once the `photos` role sets `services.immich.settings`,
+  Immich reads its whole configuration from the rendered file and ignores the
+  stored one (read in the module of NixOS 26.11 and in Immich 3.4.2), and the
+  template moves into the role.
 - The staging dataset and its share follow the three coupled declarations of a
   [per-host share](./nas-lxc-container.md#51-adding-per-host-shares). The photo
   guest has no mount of it: the import tool and the check script run on the pve2
