@@ -32,14 +32,19 @@ and confirm that the claim holds: the work may have landed already, in part or
 under another name. An item whose claim cannot be read from the repository (a
 host's state, a vault variable, a measurement) names the command that checks it.
 
+A move leaves pointers to the old place behind (a guide that says where an idea
+is parked): run the search of [Completing items](#completing-items) for them
+before the plan lists its files.
+
 ## Item shape
 
 An item is work with a next step, and reads as one:
 
-- A bold title with the date of the decision or of the last change of state,
-  then the remaining steps in order, or the pointer below when a specification
-  tracks them, and what the work waits on, with `Depends on:`, `Blocks:`, and
-  `Waits on:` annotations as the next section describes.
+- A bold title that names the problem while its design is open (one that names a
+  solution reads as a decision), with the date of the decision or of the last
+  change of state, then the remaining steps in order, or the pointer below when
+  a specification tracks them, and what the work waits on, with `Depends on:`,
+  `Blocks:`, and `Waits on:` annotations as the next section describes.
 - Evidence and narrative (an incident chronology, measurements, the alternatives
   weighed, the design of a postponed attempt) live in the page that owns them, a
   guide, an archive note, or the specification, and the item links to them. The

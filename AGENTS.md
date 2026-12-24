@@ -30,11 +30,14 @@ describes, never in this file.
 - **Pages state what is, not how it got there**, as the
   [documentation guide](./websites-src/home-lab-docs/guides/development/documentation.md)
   describes: no record of a verified rollout, no incident narrative, and a date
-  only where it is the fact. A review of a documentation change reports restated
-  or historical text, a rule without its check or todo item, and a workaround
-  without its todo item as findings, and its commit proposal states the word
-  change that `test/scripts/docs-shape-test.sh word-count` prints for its files
-  and any raised ceiling.
+  only where it is the fact. A review of a documentation change, its author's
+  own before the commit proposal included, reports restated or historical text,
+  a rule without its check or todo item, a workaround without its todo item, a
+  command example that was composed, a title that names a solution while its
+  design is open, and a fact that a trim removed and nothing else holds as
+  findings, and its commit proposal states the word change that
+  `test/scripts/docs-shape-test.sh word-count` prints for its files and any
+  raised ceiling.
 - **Markdown:** file references are relative Markdown links, and committed
   documentation carries no private identifiers: before editing a page on a topic
   that a line of the memory index marks as private, read that memory. The global

@@ -131,6 +131,8 @@ headings, no numbered headings). These rules are specific to this site:
 - A sentence on how a tool behaves comes from a run or from the tool's source at
   the version in use, and names that version; a consequence the run did not show
   is tested before it is written.
+- A command example is pasted from a run that succeeded, wrapper and quoting
+  included, never composed; the commit proposal names one that could not be run.
 - Format file references as Markdown links with relative paths (for example
   `[README.md](./README.md)`), so that they are navigable from the site.
 - Do not put private or personal identifiers (people's names, personal directory
