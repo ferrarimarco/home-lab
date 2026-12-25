@@ -53,11 +53,11 @@ describes, never in this file.
 
 Use the repository's scripts instead of ad-hoc commands; the
 [operational scripts guide](./websites-src/home-lab-docs/guides/development/operational-scripts.md)
-describes each one with its invocation patterns (a change to a script's
-arguments, checks, or variables goes in the script's usage text, which the
-script gains with that change when it has none, and in its guide entry only
-where a pattern or a reason changes), and CLI tooling comes from the Nix dev
-shells of the
+describes each one with its invocation patterns (a new script prints a usage
+text for `-h` and `--help`, a change to a script's arguments, checks, or
+variables goes in that text, which the script gains with that change when it has
+none, and in its guide entry only where a pattern or a reason changes), and CLI
+tooling comes from the Nix dev shells of the
 [Nix development shells guide](./websites-src/home-lab-docs/guides/development/nix-dev-shells.md),
 never from the host.
 
