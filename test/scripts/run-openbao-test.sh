@@ -76,8 +76,10 @@ mkdir --parents \
   "${XDG_RUNTIME_DIR}"
 ROLE_DIRECTORY_PATH="${CHECKOUT_PATH}/config/nix/roles/openbao-server"
 APPLY_DECLARATION_FILE_PATH="${ROLE_DIRECTORY_PATH}/apply-declaration.sh"
+SAVE_SNAPSHOT_FILE_PATH="${ROLE_DIRECTORY_PATH}/save-snapshot.sh"
 cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/first-start.nix" \
   "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/apply-declaration.sh" \
+  "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/save-snapshot.sh" \
   "${ROLE_DIRECTORY_PATH}/"
 # The declaration of the role, which the fixture declarations extend
 cp "${REPOSITORY_SCRIPTS_DIRECTORY_PATH}/../config/nix/roles/openbao-server/declaration.nix" \
@@ -1237,6 +1239,97 @@ install --mode 600 "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SNAPSHOT_F
 expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" outage <<<"yes"
 expect_output "The snapshot does not hold provisioning/canary"
 mv "${TEST_DIRECTORY_PATH}/store.snap" "${SNAPSHOT_FILE_PATH}"
+
+# The snapshot program of the server, against a stand-in that answers its
+# three calls as the files of its directory say: the failures are those that a
+# real server does not make
+SNAPSHOT_STAND_IN_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/stand-in-snapshot"
+SAVED_SNAPSHOTS_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/saved-snapshots"
+mkdir "${SNAPSHOT_STAND_IN_DIRECTORY_PATH}" "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+export SNAPSHOT_STAND_IN_DIRECTORY_PATH
+cat >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/bao" <<'STAND_IN'
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+case "${1}" in
+"login")
+  echo "stand-in-token"
+  ;;
+"list")
+  cat "${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/listing"
+  exit "$(<"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/listing-status")"
+  ;;
+"operator")
+  # operator raft snapshot save <file>
+  cp "${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/snapshot" "${5}"
+  ;;
+*)
+  echo "stand-in: unexpected call: ${*}" >&2
+  exit 1
+  ;;
+esac
+STAND_IN
+chmod +x "${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/bao"
+echo '{"mount": "lab", "logins": {"server-local": {"certificateFile": "/dev/null"}}}' >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/declaration.json"
+
+# save_snapshot <expected status> <snapshots directory>
+save_snapshot() {
+  local actual_status=0
+  PATH="${SNAPSHOT_STAND_IN_DIRECTORY_PATH}:${PATH}" "${SAVE_SNAPSHOT_FILE_PATH}" \
+    "${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/declaration.json" /dev/null "${2}" >"${OUTPUT_FILE_PATH}" 2>&1 || actual_status="${?}"
+  if [ "${actual_status}" -ne "${1}" ]; then
+    cat "${OUTPUT_FILE_PATH}"
+    fail "expected status ${1} from the snapshot program, got ${actual_status}"
+  fi
+}
+# set_store_listing <status> <output>: what the store answers to the listing
+set_store_listing() {
+  echo "${1}" >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/listing-status"
+  echo "${2}" >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/listing"
+}
+saved_snapshot_names() {
+  find "${SAVED_SNAPSHOTS_DIRECTORY_PATH}" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | LC_ALL=C sort
+}
+# The status of the snapshot program for a snapshot that it does not save
+SNAPSHOT_PROGRAM_FAILURE_STATUS=3
+
+echo "Case: the snapshot program refuses a directory that is not one, a store that does not answer whether it holds the canary, and an empty snapshot, and names a snapshot for what the store answers"
+echo "snapshot" >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/snapshot"
+set_store_listing 0 '["canary"]'
+save_snapshot "${SNAPSHOT_PROGRAM_FAILURE_STATUS}" "${SAVED_SNAPSHOTS_DIRECTORY_PATH}/missing"
+expect_output "Not a directory, given by its absolute path: ${SAVED_SNAPSHOTS_DIRECTORY_PATH}/missing"
+(cd "${TEST_DIRECTORY_PATH}" && save_snapshot "${SNAPSHOT_PROGRAM_FAILURE_STATUS}" "saved-snapshots")
+expect_output "Not a directory, given by its absolute path: saved-snapshots"
+set_store_listing 1 ''
+save_snapshot "${SNAPSHOT_PROGRAM_FAILURE_STATUS}" "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+expect_output "The store does not answer whether it holds provisioning/canary."
+# The status of an empty listing, with an answer that is not one
+set_store_listing 2 '{"errors": ["permission denied"]}'
+save_snapshot "${SNAPSHOT_PROGRAM_FAILURE_STATUS}" "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+expect_output "The store does not answer whether it holds provisioning/canary."
+set_store_listing 2 '{}'
+: >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/snapshot"
+save_snapshot "${SNAPSHOT_PROGRAM_FAILURE_STATUS}" "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+expect_output "The snapshot is empty:"
+if [ -n "$(saved_snapshot_names)" ]; then
+  fail "the snapshot program saved a snapshot that it refused: $(saved_snapshot_names)"
+fi
+echo "snapshot" >"${SNAPSHOT_STAND_IN_DIRECTORY_PATH}/snapshot"
+save_snapshot 0 "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+if [[ ! "$(saved_snapshot_names)" =~ ^store-[0-9]{8}T[0-9]{6}Z\.without-canary\.snap$ ]]; then
+  fail "expected one snapshot of a store without the canary, got: $(saved_snapshot_names)"
+fi
+if [ -n "$(find "${SAVED_SNAPSHOTS_DIRECTORY_PATH}" -mindepth 1 -name '.*')" ]; then
+  fail "a run that saved a snapshot left the file of the run that failed"
+fi
+set_store_listing 0 '["canary", "other"]'
+save_snapshot 0 "${SAVED_SNAPSHOTS_DIRECTORY_PATH}"
+if [[ ! "$(saved_snapshot_names | head --lines=1)" =~ ^store-[0-9]{8}T[0-9]{6}Z\.snap$ ]] || [ "$(saved_snapshot_names | wc --lines)" -ne 2 ]; then
+  fail "expected a second snapshot, of a store with the canary, got: $(saved_snapshot_names)"
+fi
 
 echo "Case: with two seal keys, the newest is the current one, and the one before it opens a snapshot of its time"
 openssl rand -out "${NEWER_SEAL_KEY_FILE_PATH}" 32

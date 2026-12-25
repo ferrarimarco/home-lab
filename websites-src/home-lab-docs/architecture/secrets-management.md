@@ -239,7 +239,8 @@ The unit never removes `operator-admin`, `server-local`, or their policies,
 whatever the declaration says, and the host test asserts it. Without them
 nothing could log in, and the server gives no root token to fall back on. If
 both are lost, the operator removes the storage, lets the server initialize
-again, and restores the newest snapshot of the `snapshots` directory.
+again, and restores the newest snapshot of a store with the canary in the
+`snapshots` directory.
 
 ### Generated and supplied secrets
 
@@ -430,7 +431,10 @@ unit applies the declaration.
 OpenBao has no scheduled snapshot (2.7.3), so three steps make the copies:
 
 - **Daily, on the server.** A timer saves a snapshot into the `snapshots`
-  directory, as `server-local`, and keeps the last seven.
+  directory, as `server-local`, under a name that carries the time of the save
+  and whether the store holds `provisioning/canary`. It keeps the last seven of
+  each of the two kinds, so a server that lost its storage and initialized again
+  does not push out the snapshots of the store that it replaces.
 - **Nightly, on pve1.** The `restic-backup-nas-state` job of pve1 covers the
   `snapshots` and `keys` directories, as the
   [Backups specification](./backups.md) requires of a stateful container. Its

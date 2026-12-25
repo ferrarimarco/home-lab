@@ -111,6 +111,8 @@ in
     store = f"BAO_ADDR=https://localhost:8200 BAO_CACERT={keys}/listener.pem"
     apply_unit = "openbao-apply-declaration.service"
     check_unit = "openbao-check-supplied-secrets.service"
+    snapshots = "/var/lib/openbao-snapshots"
+    snapshot_unit = "openbao-snapshot.service"
     logins = {
         "operator-admin": ("${certificates}/operator.pem", "${certificates}/operator-key.pem"),
         "operator-provisioning": ("${certificates}/operator.pem", "${certificates}/operator-key.pem"),
@@ -166,6 +168,22 @@ in
     def wait_until_unsealed() -> None:
         machine.wait_until_succeeds(f"{store} bao status -format=json | jq --exit-status '.initialized and (.sealed | not) and .is_self and .type == \"static\"' > /dev/null", timeout=300)
 
+    # The snapshots of one kind, by the end of their names, oldest first
+    def snapshot_names(suffix: str) -> list[str]:
+        names = machine.succeed(f"ls {snapshots}").split()
+        return sorted(name for name in names if name.endswith(f"Z{suffix}.snap"))
+
+    # Starts the unit, and returns the name of the snapshot of the kind that
+    # its run added
+    def save_snapshot(suffix: str) -> str:
+        names = snapshot_names(suffix)
+        machine.succeed(f"systemctl start {snapshot_unit}")
+        added = [name for name in snapshot_names(suffix) if name not in names]
+        assert len(added) == 1, f"Expected one new snapshot named *Z{suffix}.snap, got: {added}"
+        mode = machine.succeed(f"stat --format='%a %U' {snapshots}/{added[0]}").strip()
+        assert mode == "600 root", f"Expected the snapshot to be root's alone, got: {mode}"
+        return added[0]
+
     # The first start: a key pair for the listener and one for the server's
     # own login, generated before the server, which reads them, and the seal
     # key, as credentials
@@ -198,6 +216,32 @@ in
     listing = machine.succeed(bao_as("server-local", "kv list -format=json -mount=lab") + " || true").strip()
     assert listing == "{}", f"Expected an empty store before the canary, got: {listing}"
 
+    # The snapshot of a store without the canary, by its timer's unit, named
+    # for its kind. Eight older files of each kind are in place: the run
+    # removes those of its own kind beyond the newest seven, and none of the
+    # other kind. Of the files that are not snapshots of the server, it
+    # removes the one that a run left unfinished, and no other.
+    machine.succeed("systemctl is-active openbao-snapshot.timer")
+    schedule = machine.succeed("systemctl show --property=TimersCalendar,Triggers openbao-snapshot.timer")
+    assert "OnCalendar=*-*-* 01:00:00 UTC" in schedule and f"Triggers={snapshot_unit}" in schedule, f"Unexpected timer of the snapshot: {schedule}"
+    mode = machine.succeed(f"stat --format='%a %U' {snapshots}").strip()
+    assert mode == "700 root", f"Expected the snapshots directory to be root's alone, got: {mode}"
+    old_names = [f"store-2020010{day}T000000Z" for day in range(1, 9)]
+    machine.succeed("touch " + " ".join(f"{snapshots}/{name}{suffix}.snap" for name in old_names for suffix in ("", ".without-canary")))
+    foreign_names = ["notes", "store-by-hand.snap", "store-20200101T000000Z.snap.saved"]
+    machine.succeed("touch " + " ".join(f"{snapshots}/{name}" for name in foreign_names + [".store-20200101T000000Z.snap.partial"]))
+    new_name = save_snapshot(".without-canary")
+    machine.fail(f"ls {snapshots}/.store-*.snap.partial")
+    names = snapshot_names(".without-canary")
+    assert names == [f"{name}.without-canary.snap" for name in old_names[2:]] + [new_name], f"Expected the newest seven snapshots of a store without the canary, got: {names}"
+    names = snapshot_names("")
+    assert names == [f"{name}.snap" for name in old_names], f"A store without the canary removed snapshots of one that has it, which leaves: {names}"
+    expect_in_journal(snapshot_unit, "Snapshot store-20200101T000000Z.without-canary.snap: removed")
+    program = unit_property(snapshot_unit, "ExecStart").split("path=")[1].split()[0]
+    usage = machine.succeed(f"{program} --help")
+    assert "Usage:" in usage and "Z.without-canary.snap" in usage, f"Unexpected usage text of the snapshot program: {usage}"
+    machine.fail(program)
+
     # The check of the supplied secrets, by its timer's unit
     machine.succeed("systemctl is-active openbao-check-supplied-secrets.timer")
     schedule = machine.succeed("systemctl show --property=TimersCalendar,Triggers openbao-check-supplied-secrets.timer")
@@ -217,6 +261,15 @@ in
     machine.succeed("/run/current-system/bin/switch-to-configuration test 2>&1")
     expect_new_run(apply_unit, last_run)
     expect_in_journal(apply_unit, "Secret hosts/alpha/key: created")
+
+    # The snapshot of a store with the canary removes the old files of its
+    # own kind alone as well
+    new_name = save_snapshot("")
+    names = snapshot_names("")
+    assert names == [f"{name}.snap" for name in old_names[2:]] + [new_name], f"Expected the newest seven snapshots of a store with the canary, got: {names}"
+    names = snapshot_names(".without-canary")
+    assert len(names) == 7, f"A store with the canary removed snapshots of one without it, which leaves: {names}"
+    machine.succeed("ls " + " ".join(f"{snapshots}/{name}" for name in foreign_names))
 
     # Who reads what
     size = machine.succeed(bao_as("host-alpha", "kv get -mount=lab -field=value hosts/alpha/key") + " | base64 --decode | wc --bytes").strip()
@@ -244,13 +297,14 @@ in
     expect_value("operator-provisioning", "provisioning/canary", "canary")
 
     # The unit refuses half of a pair, and the server does not start without
-    # it. The check of the supplied secrets then fails, and does not start a
-    # stopped server.
+    # it. The check of the supplied secrets and the snapshot then fail, and
+    # do not start a stopped server.
     machine.succeed(f"mv {keys}/local.pem /root/local.pem")
     machine.fail("systemctl restart openbao-keys.service")
     expect_in_journal("openbao-keys.service", "Half of the key pair local is missing")
     machine.fail("systemctl is-active openbao.service")
     machine.fail(f"systemctl start {check_unit}")
+    machine.fail(f"systemctl start {snapshot_unit}")
     machine.fail("systemctl is-active openbao.service")
     machine.succeed(f"mv /root/local.pem {keys}/local.pem")
     start_server("systemctl start openbao.service")
@@ -270,5 +324,15 @@ in
     expect_no_login("host-alpha")
     expect_value("operator-admin", "provisioning/canary", "canary")
     machine.succeed(f"systemctl start {apply_unit}")
+
+    # A snapshot of the unit restores: the store loses what was written after
+    # it, and keeps the canary
+    new_name = save_snapshot("")
+    machine.succeed(bao_as("operator-admin", "kv put -mount=lab provisioning/after-the-snapshot value=later"))
+    expect_value("operator-provisioning", "provisioning/after-the-snapshot", "later")
+    machine.succeed(bao_as("operator-admin", f"operator raft snapshot restore {snapshots}/{new_name}"))
+    lookup = bao_as("operator-provisioning", "kv get -mount=lab -field=value provisioning/after-the-snapshot")
+    machine.wait_until_succeeds(f"({lookup} || true) | grep --fixed-strings 'No value found' > /dev/null", timeout=300)
+    expect_value("operator-provisioning", "provisioning/canary", "canary")
   '';
 }

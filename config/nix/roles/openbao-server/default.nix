@@ -7,13 +7,15 @@
 
 # The server of the Secrets Management specification: OpenBao on integrated
 # storage, which unseals with a key read from a file and initializes itself at
-# its first start, and the units that apply the access model to it.
+# its first start, and the units that apply the access model to it and save its
+# snapshots.
 let
   cfg = config.homeLab.secretsStore;
 
   # Bind mounts of the node in a container, so that they survive it
   sealDirectory = "/var/lib/openbao-seal";
   keysDirectory = "/var/lib/openbao-keys";
+  snapshotsDirectory = "/var/lib/openbao-snapshots";
   # The server runs as a dynamic user, which reads neither directory: systemd
   # hands it the files it needs here
   credentialsDirectory = "/run/credentials/openbao.service";
@@ -51,10 +53,14 @@ let
   ];
   waitUntilActive = programOf "wait-until-active" clientTools;
   applyDeclaration = programOf "apply-declaration" clientTools;
+  saveSnapshot = programOf "save-snapshot" (clientTools ++ [ pkgs.findutils ]);
 
-  # A unit that runs the program of the declaration as the login of the server
-  # itself, whose key only root reads
-  declarationUnit = mode: {
+  # What every program of the role takes to log in as the server itself, whose
+  # key only root reads
+  localLoginArguments = "${declarationFile} ${keysDirectory}/local-key.pem";
+
+  # A unit that runs such a program, with the paths that it writes to
+  localLoginUnit = command: writablePaths: {
     # A run never starts a server that someone stopped: it fails instead
     requisite = [ "openbao.service" ];
     after = [ "openbao.service" ];
@@ -68,15 +74,17 @@ let
       Type = "oneshot";
       # The server answers before it is the active node, which a login needs
       ExecStartPre = waitUntilActive;
-      ExecStart = "${applyDeclaration} ${mode} ${declarationFile} ${keysDirectory}/local-key.pem";
+      ExecStart = command;
       CapabilityBoundingSet = "";
       NoNewPrivileges = true;
       PrivateDevices = true;
       PrivateTmp = true;
       ProtectHome = true;
       ProtectSystem = "strict";
+      ReadWritePaths = writablePaths;
     };
   };
+  declarationUnit = mode: localLoginUnit "${applyDeclaration} ${mode} ${localLoginArguments}" [ ];
 in
 {
   options.homeLab.secretsStore = {
@@ -155,8 +163,11 @@ in
 
     networking.firewall.allowedTCPPorts = [ apiPort ];
 
-    # A bind mount of the node in a container, and a directory elsewhere
-    systemd.tmpfiles.rules = [ "d ${keysDirectory} 0700 root root -" ];
+    # Bind mounts of the node in a container, and directories elsewhere
+    systemd.tmpfiles.rules = [
+      "d ${keysDirectory} 0700 root root -"
+      "d ${snapshotsDirectory} 0700 root root -"
+    ];
 
     systemd.services = {
       openbao-keys = {
@@ -201,11 +212,25 @@ in
       openbao-check-supplied-secrets = declarationUnit "missing-supplied" // {
         description = "Supplied secrets of the secrets store";
       };
+
+      openbao-snapshot =
+        localLoginUnit "${saveSnapshot} ${localLoginArguments} ${snapshotsDirectory}" [ snapshotsDirectory ]
+        // {
+          description = "Snapshot of the secrets store";
+        };
     };
 
-    systemd.timers.openbao-check-supplied-secrets = {
-      wantedBy = [ "timers.target" ];
-      timerConfig.OnCalendar = "hourly";
+    systemd.timers = {
+      openbao-check-supplied-secrets = {
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "hourly";
+      };
+
+      # Before the nightly backup of the node, which covers the directory
+      openbao-snapshot = {
+        wantedBy = [ "timers.target" ];
+        timerConfig.OnCalendar = "*-*-* 01:00:00 UTC";
+      };
     };
   };
 }
