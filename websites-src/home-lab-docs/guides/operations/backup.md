@@ -352,6 +352,13 @@ nix develop ./config/nix#operations --command scripts/backup-secrets.sh
 nix develop ./config/nix#operations --command scripts/backup-secrets.sh verify
 ```
 
+The backup first fetches the newest snapshot of the secrets store from pve1,
+over SSH with the lab key, as the
+[Secrets Management specification](../../architecture/secrets-management.md#backup)
+describes. A run that ends with the status of a snapshot that is not fresh has
+backed the set up: its last lines say why the fetch left the snapshot behind,
+and the next run fetches again.
+
 Run `verify` before an event that may need the backup (a workstation
 replacement, a change of the vault password): it is the one mode that reads the
 repositories again.

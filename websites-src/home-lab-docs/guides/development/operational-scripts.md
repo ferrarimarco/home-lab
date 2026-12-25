@@ -176,25 +176,27 @@ check-mode run.
   initialized, an unchanged set, a restic command that fails at each step, a
   destination out of reach or pointed at another repository, a working copy or a
   pack file that differs from the snapshot, a path or a destinations file that
-  is not usable, a Git worktree. A stand-in for the scripts that warn on exit
-  checks that the warning fires for a changed set, stays silent where the backup
-  is not configured, and leaves the exit status alone. The last case reads the
-  usage text. No case covers a missing restic. It needs `restic` and `jq` from
-  the `operations` Nix shell; the `Test shell scripts` CI workflow runs it in
-  that shell.
+  is not usable, a Git worktree. A stand-in for `scripts/run-openbao.sh` makes
+  the fetch of the store's snapshot bring one, fail, and lack a tool. A stand-in
+  for the scripts that warn on exit checks that the warning fires for a changed
+  set, stays silent where the backup is not configured, and leaves the exit
+  status alone. The last case reads the usage text. No case covers a missing
+  restic. It needs `restic` and `jq` from the `operations` Nix shell; the
+  `Test shell scripts` CI workflow runs it in that shell.
 - `test/scripts/run-openbao-test.sh`: runs a copy of `scripts/run-openbao.sh`
   and of the role's `apply-declaration.sh` and `save-snapshot.sh` inside a
   fixture checkout, against OpenBao servers on the first free port pair among
   five from 18200. Its `Case:` lines name what it covers: the recovery material
   and its guards, the program on a store with and without the canary, what each
-  login may do, the lifetime of the tokens of a login that sets none, and the
-  three modes of the temporary instance with their stops and failures. A
-  stand-in for `bao` on the `PATH` makes the failures that a real server does
-  not. No case covers a missing tool, or a call to OpenBao that fails in the
-  program or between the start of a first run and its wait. It needs `openbao`,
-  `openssl`, and `jq` from the `operations` Nix shell, and `nix-instantiate`,
-  and takes several minutes; the `Test shell scripts` CI workflow runs it in
-  that shell.
+  login may do, the lifetime of the tokens of a login that sets none, the three
+  modes of the temporary instance with their stops and failures, and the fetch
+  of the server's snapshot. A stand-in for `bao` on the `PATH` makes the
+  failures that a real server does not, and one for `ssh` serves a directory of
+  the test as the node's, or fails as a node out of reach. No case covers a
+  missing tool, or a call to OpenBao that fails in the program or between the
+  start of a first run and its wait. It needs `openbao`, `openssl`, and `jq`
+  from the `operations` Nix shell, and `nix-instantiate`, and takes several
+  minutes; the `Test shell scripts` CI workflow runs it in that shell.
 
 ## Provisioning and configuration
 
@@ -499,7 +501,7 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
   status.
 - `scripts/run-openbao.sh`: operates the secrets store
   ([Secrets Management](../../architecture/secrets-management.md)) from the
-  workstation. Its usage text (`--help`) lists the modes, the variable, and the
+  workstation. Its usage text (`--help`) lists the modes, the variables, and the
   exit statuses. It runs from the main checkout only, inside the `operations`
   Nix shell, and warns on exit about a set without a backup, as the
   `scripts/backup-secrets.sh` entry describes.
@@ -516,6 +518,10 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
       the runs first, since a write after the last snapshot is lost. A first run
       waits, before it serves, until the supplied secrets that it names are
       written.
+    - `fetch-snapshot`, which `scripts/backup-secrets.sh` starts before a
+      [backup](../../architecture/secrets-management.md#backup), reaches pve1
+      over SSH without a prompt, so the lab key is in the agent first. It asks
+      no `yes`: it writes to no store.
     - A first run or a rebuild whose snapshot was not saved keeps its scratch
       directory, which a logout may empty; its message gives the commands that
       save the writes.

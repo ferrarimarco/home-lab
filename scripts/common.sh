@@ -33,6 +33,12 @@ ERR_ANSIBLE_LINT_OUTPUT=15
 ERR_NIX_TEST_PIPE_CONSUMER=16
 # shellcheck disable=SC2034
 ERR_WORKFLOW_TRIGGERS=17
+# shellcheck disable=SC2034
+ERR_OPENBAO_SNAPSHOT_SOURCE_OUT_OF_REACH=18
+# shellcheck disable=SC2034
+ERR_OPENBAO_SNAPSHOT_REFUSED=19
+# shellcheck disable=SC2034
+ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH=20
 
 COMMON_FILE_PATH="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPOSITORY_ROOT_PATH="$(dirname "$(readlink -f "${COMMON_FILE_PATH}")")"
@@ -477,7 +483,9 @@ exit_if_container_is_running() {
 # says nothing in a checkout where that backup is not configured (a Git
 # worktree, a fresh clone), and leaves the exit status of the script alone.
 warn_about_secrets_without_backup() {
-  if [ ! -f "${SECRETS_BACKUP_DESTINATIONS_FILE_PATH}" ]; then
+  # The backup sets the variable for the script that it starts, whose change
+  # of the set it then backs up
+  if [ "${SECRETS_BACKUP_IN_PROGRESS:-"false"}" = "true" ] || [ ! -f "${SECRETS_BACKUP_DESTINATIONS_FILE_PATH}" ]; then
     return 0
   fi
 

@@ -285,12 +285,12 @@ Decisions:
   the destination as up to date, so an unchanged set costs no repository access.
 - **No snapshot is forgotten.** The set is small, and an older snapshot is the
   way back from a bad vault edit.
-- **Run by hand, with a warning** (2026-11-20). `run-ansible.sh` and
-  `run-terraform.sh` (outside its output mode, which changes nothing), the two
-  scripts that change the set, check on exit whether every destination has a
-  record of the current set and print a warning when one does not. The check
-  hashes the files and opens no repository. They do not run the backup: the
-  [Backup](./README.md#backup) todo item says what that waits on.
+- **Run by hand, with a warning** (2026-11-20). `run-ansible.sh`,
+  `run-terraform.sh` (outside its output mode, which changes nothing), and
+  `run-openbao.sh`, the scripts that change the set, check on exit whether every
+  destination has a record of the current set and print a warning when one does
+  not. The check hashes the files and opens no repository. They do not run the
+  backup: the [Backup](./README.md#backup) todo item says what that waits on.
 - **From the main checkout only.** A Git worktree holds at most the links to the
   vault files that a playbook run needs, so the script refuses to run there. The
   warning is silent there too, for a reason of its own: Git ignores the

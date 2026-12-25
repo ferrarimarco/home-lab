@@ -34,8 +34,8 @@ Usage: scripts/backup-secrets.sh [backup | status | verify | run <destination> <
 
 Backs up the secret files of the main checkout, which Git ignores, to one
 restic repository per destination, and proves each backup by a restore. Run it
-inside the operations Nix shell, which provides restic, and rclone for a
-repository behind an rclone remote.
+inside the operations Nix shell, which provides restic, rclone for a
+repository behind an rclone remote, and what scripts/run-openbao.sh needs.
 
 The set:
   Under config/: the Ansible vault password file and vault files, the
@@ -48,10 +48,13 @@ The set:
 
 Modes:
   backup (the default)
-    Write a snapshot to every destination that has no record of the current
-    set, and verify it as the verify mode does. A destination that fails does
-    not stop the others, and the next run tries it again. With a record at
-    every destination, the run needs neither restic nor the network
+    Run scripts/run-openbao.sh fetch-snapshot, which brings the snapshot of
+    the secrets store in the set up to the newest of the server. Then write
+    a snapshot to every destination that has no record of the current set,
+    and verify it as the verify mode does. A destination that fails does not
+    stop the others, and the next run tries it again. Neither does a snapshot
+    of the store that stays behind: the set is backed up as it is, and the
+    run ends with what the fetch reported
   status
     Name the destinations that have no record of the current set. Needs
     neither restic nor the network
@@ -82,10 +85,14 @@ Records:
 
 Exit status:
   ${ERR_ARGUMENT_EVAL}: a mode or a destination that is not one
-  ${ERR_MISSING_RUNTIME_DEPENDENCY}: restic is not available
+  ${ERR_MISSING_RUNTIME_DEPENDENCY}: restic or a tool of scripts/run-openbao.sh is not available
   ${ERR_SECRETS_BACKUP_FAILED}: a Git worktree, a checkout without the operator's key of the secrets
     store, a set or a configuration that is not usable, a destination that
     failed, or, in the status mode, a destination without a record
+  ${ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH}: in the backup mode, every destination holds the set, and its snapshot of
+    the secrets store is not the newest of the server:
+    scripts/run-openbao.sh fetch-snapshot failed, with the status and the
+    report that end the run
   Any other, in the run mode: the exit status of restic
 EOF_USAGE
 }
@@ -95,6 +102,9 @@ declare -a DESTINATION_NAMES=()
 declare -A DESTINATION_REPOSITORIES=()
 declare -a PENDING_DESTINATION_NAMES=()
 SECRETS_SET_DIGEST=
+# What the fetch of the snapshot of the secrets store reported, when it left
+# the one of the set behind the server
+STORE_SNAPSHOT_FETCH_FAILURE=
 
 # Set from mktemp only: the cleanup deletes what this variable names
 RESTORE_DIRECTORY_PATH=
@@ -107,14 +117,47 @@ remove_restore_directory() {
 }
 trap remove_restore_directory EXIT
 
-load_secret_file_paths() {
-  # A Git worktree has a .git file, not a directory, and holds at most the links
-  # to the vault files that a playbook run needs: a snapshot taken there would
-  # lack the rest of the set
+# A Git worktree has a .git file, not a directory, and holds at most the links
+# to the vault files that a playbook run needs: a snapshot taken there would
+# lack the rest of the set
+exit_unless_whole_checkout() {
   if [ ! -d "${REPOSITORY_ROOT_PATH}/.git" ] || [ ! -f "${SECRETS_BACKUP_SENTINEL_FILE_PATH}" ]; then
     echo "Run from the main checkout, with its secret files in place: ${REPOSITORY_ROOT_PATH} is a Git worktree, or ${SECRETS_BACKUP_SENTINEL_FILE_PATH} does not exist (scripts/run-openbao.sh recovery-material generates it, once)."
     exit "${ERR_SECRETS_BACKUP_FAILED}"
   fi
+}
+
+# Brings the snapshot of the secrets store in the set up to the newest of the
+# server. A snapshot that stays behind does not hold the rest of the set back:
+# the run backs it up, and reports the snapshot when it ends.
+fetch_store_snapshot() {
+  local fetch_output
+  local fetch_status=0
+  # Each line shows as the fetch writes it, and stays for the report that ends
+  # the run
+  {
+    fetch_output="$(SECRETS_BACKUP_IN_PROGRESS="true" "${REPOSITORY_ROOT_PATH}/scripts/run-openbao.sh" fetch-snapshot 2>&1 |
+      while IFS= read -r fetch_line || [ -n "${fetch_line}" ]; do
+        printf '%s\n' "${fetch_line}" >&3
+        printf '%s\n' "${fetch_line}"
+      done)" || fetch_status="${?}"
+  } 3>&1
+
+  case "${fetch_status}" in
+  0) ;;
+  "${ERR_MISSING_RUNTIME_DEPENDENCY}")
+    # Without its tools, the shell is not the one of the backup either
+    exit "${fetch_status}"
+    ;;
+  *)
+    STORE_SNAPSHOT_FETCH_FAILURE="scripts/run-openbao.sh fetch-snapshot ended with status ${fetch_status}:
+${fetch_output}"
+    ;;
+  esac
+}
+
+load_secret_file_paths() {
+  exit_unless_whole_checkout
 
   local found_paths
   # The names are the ones .gitignore lists as secrets, except the developer
@@ -290,8 +333,9 @@ backup_destination() {
   destination_digest "${name}" >"$(destination_digest_file_path "${name}")"
 }
 
-# Runs the given function for each given destination and fails after the last
-# one, so that a destination out of reach does not keep the others behind.
+# Runs the given function for each given destination and returns its failure
+# after the last one, so that a destination out of reach does not keep the
+# others behind.
 run_for_destinations() {
   local destination_function="${1}"
   shift
@@ -307,7 +351,7 @@ run_for_destinations() {
 
   if [ "${#failed_destination_names[@]}" -gt 0 ]; then
     echo "Failed destinations: ${failed_destination_names[*]}"
-    exit "${ERR_SECRETS_BACKUP_FAILED}"
+    return "${ERR_SECRETS_BACKUP_FAILED}"
   fi
 }
 
@@ -316,12 +360,27 @@ MODE="${1:-"backup"}"
 case "${MODE}" in
 "backup")
   load_destinations
+  # A set that is refused, or a shell without restic, ends the run before the
+  # fetch changes the set
+  load_secret_file_paths
+  check_restic_is_available
+  fetch_store_snapshot
   load_secret_file_paths
   load_pending_destination_names
 
+  DESTINATIONS_STATUS=0
   if [ "${#PENDING_DESTINATION_NAMES[@]}" -gt 0 ]; then
     check_restic_is_available
-    run_for_destinations backup_destination "${PENDING_DESTINATION_NAMES[@]}"
+    run_for_destinations backup_destination "${PENDING_DESTINATION_NAMES[@]}" || DESTINATIONS_STATUS="${?}"
+  fi
+  if [ -n "${STORE_SNAPSHOT_FETCH_FAILURE}" ]; then
+    echo "The snapshot of the secrets store in the set is not the newest of the server. ${STORE_SNAPSHOT_FETCH_FAILURE}"
+  fi
+  if [ "${DESTINATIONS_STATUS}" -ne 0 ]; then
+    exit "${DESTINATIONS_STATUS}"
+  fi
+  if [ -n "${STORE_SNAPSHOT_FETCH_FAILURE}" ]; then
+    exit "${ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH}"
   fi
   ;;
 "status")

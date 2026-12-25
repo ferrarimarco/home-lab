@@ -5,7 +5,7 @@
 | Component / Feature    | Status                | Details                                                                                                                                                                                                                                        |
 | :--------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Recovery material**  | **Fully Implemented** | The seal key and the operator's key in the secret files set, verified at a destination outside the lab ([recovery](#recovery-material)).                                                                                                       |
-| **Temporary instance** | **Fully Implemented** | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, and an outage; no run of the lab has read from it yet ([temporary instance](#the-temporary-instance)).                                             |
+| **Temporary instance** | **Fully Implemented** | `scripts/run-openbao.sh`, which runs OpenBao on the workstation for a first run, a rebuild, an outage, and the proof of a fetched snapshot; no run of the lab has read from it yet ([temporary instance](#the-temporary-instance)).            |
 | **Server container**   | **Fully Implemented** | The `openbao-server` role and the configuration of the `secrets-pve1` host, with its host test, and the container on pve1 with its node directories, its seal key delivery, and its scrape targets ([the server](#the-server)).                |
 | **Access model**       | **Fully Implemented** | The mount, the policies, the logins, and the secrets declared in Nix, the program that applies them, the unit that runs it on the server, and the timer for the supplied secrets, which the host test asserts ([access model](#access-model)). |
 | **Backup**             | **Missing**           | The daily snapshot, the node's backup of the state, and the verified copy outside the lab ([backup](#backup)).                                                                                                                                 |
@@ -381,7 +381,9 @@ current one and the one before it as the previous one. It has a key pair of its
 own for `server-local`: the first start registers it, and after a restore
 `operator-admin` does, since a snapshot holds the certificate of the server that
 saved it. It prints the two variables for the two scripts, and the Ansible
-container joins the host's network for a run against it. It has three uses:
+container joins the host's network for a run against it. The fetch of the
+[backup](#backup) starts it to prove a snapshot of the server: it restores the
+snapshot, reads the canary, and stops. A run of the lab has three uses for it:
 
 - **First run.** The lab has no server and no secret yet, so the script refuses
   a checkout that holds a snapshot. It creates `provisioning/canary` and applies
@@ -442,10 +444,15 @@ OpenBao has no scheduled snapshot (2.7.3), so three steps make the copies:
   pool, not the node. Its password is a delivered secret, so the seal key stays
   out of it.
 - **Outside the lab.** `scripts/backup-secrets.sh` fetches the newest snapshot
-  from pve1 before it backs the set up, restores it into a temporary instance,
-  and reads `provisioning/canary` from it. Only a snapshot that passed replaces
-  the one in the recovery material. With pve1 out of reach, the script backs up
-  the set as it is and says that the snapshot is not fresh.
+  from pve1, of either kind, before it backs the set up, restores it into a
+  temporary instance, and reads `provisioning/canary` from it. Only a snapshot
+  that passed replaces the one in the recovery material, under the time of its
+  save, and one that is older than it, as after a rebuild, leaves it in place. A
+  snapshot that stays behind the server, with pve1 out of reach, without a
+  snapshot, or with a newest one that is refused, does not hold the set back:
+  the script backs it up as it is, then reports the fetch and, when every
+  destination holds the set, ends with a status of its own. A shell without the
+  tools of the fetch ends the run before the backup.
 
 The copy outside the lab is the only one that survives pve1, and it is as old as
 the last run of that script, which the operator starts by hand after supplying

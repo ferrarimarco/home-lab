@@ -1331,6 +1331,202 @@ if [[ ! "$(saved_snapshot_names | head --lines=1)" =~ ^store-[0-9]{8}T[0-9]{6}Z\
   fail "expected a second snapshot, of a store with the canary, got: $(saved_snapshot_names)"
 fi
 
+# The fetch reads the snapshots of the server over SSH: the stand-in runs the
+# command here, against a directory of the test, or fails as SSH does when it
+# does not reach the node
+SSH_STAND_IN_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/stand-in-ssh"
+SERVER_SNAPSHOTS_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/server-snapshots"
+mkdir "${SSH_STAND_IN_DIRECTORY_PATH}" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}"
+export SSH_STAND_IN_DIRECTORY_PATH
+cat >"${SSH_STAND_IN_DIRECTORY_PATH}/ssh" <<'STAND_IN'
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+printf '%s\n' "${*:1:${#}-1}" >"${SSH_STAND_IN_DIRECTORY_PATH}/arguments"
+if [ -e "${SSH_STAND_IN_DIRECTORY_PATH}/out-of-reach" ]; then
+  echo "ssh: connect to host node.fixture port 22: No route to host" >&2
+  exit 255
+fi
+exec bash -c "${@: -1}"
+STAND_IN
+chmod +x "${SSH_STAND_IN_DIRECTORY_PATH}/ssh"
+
+# fetch_snapshot <expected status>: runs the mode against the stand-in, with
+# no input to answer a question from
+fetch_snapshot() {
+  PATH="${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+    OPENBAO_SNAPSHOTS_SSH_DESTINATION="root@node.fixture" \
+    OPENBAO_SNAPSHOTS_DIRECTORY_PATH="${SERVER_SNAPSHOTS_DIRECTORY_PATH}" \
+    expect_status "${1}" fetch-snapshot </dev/null
+}
+
+# server_snapshot_name <seconds after the snapshot of the recovery material>
+# [<kind suffix>]: the name that the server gives a snapshot saved then
+server_snapshot_name() {
+  date --utc --date="@$((RECOVERY_SNAPSHOT_TIME + ${1}))" "+store-%Y%m%dT%H%M%SZ${2:-}.snap"
+}
+
+expect_unchanged_snapshot() {
+  if [ "$(snapshot_digest)" != "${RECOVERY_SNAPSHOT_DIGEST}" ] || [ "$(stat --format=%Y "${SNAPSHOT_FILE_PATH}")" != "${RECOVERY_SNAPSHOT_TIME}" ]; then
+    fail "${1}"
+  fi
+  if [ -e "${SNAPSHOT_FILE_PATH}.new" ]; then
+    fail "a fetch left a file beside the snapshot of the recovery material"
+  fi
+}
+
+RECOVERY_SNAPSHOT_TIME="$(stat --format=%Y "${SNAPSHOT_FILE_PATH}")"
+RECOVERY_SNAPSHOT_DIGEST="$(snapshot_digest)"
+
+echo "Case: a fetch from a node out of reach has a status of its own, logs in with no question, and keeps the snapshot"
+touch "${SSH_STAND_IN_DIRECTORY_PATH}/out-of-reach"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_SOURCE_OUT_OF_REACH}"
+expect_output "SSH did not reach root@node.fixture"
+expect_output "No route to host"
+if [ "$(<"${SSH_STAND_IN_DIRECTORY_PATH}/arguments")" != "-T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 root@node.fixture" ]; then
+  fail "the fetch calls ssh with: $(<"${SSH_STAND_IN_DIRECTORY_PATH}/arguments")"
+fi
+expect_unchanged_snapshot "a fetch from a node out of reach changed the snapshot"
+rm "${SSH_STAND_IN_DIRECTORY_PATH}/out-of-reach"
+
+echo "Case: a fetch from a node without a snapshot of the server is refused, whatever other file the node holds, and so are a command of the node that fails, a name with a time that is not one or that is to come, an empty snapshot, and a destination and a directory that a remote shell would read as more"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "No snapshot of the server in ${SERVER_SNAPSHOTS_DIRECTORY_PATH} on root@node.fixture"
+# Files that are not the server's, which sort after its names: they stay for
+# the cases below, which fetch the snapshots beside them
+cp "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/store-latest.snap"
+echo "notes" >"${SERVER_SNAPSHOTS_DIRECTORY_PATH}/the-notes-of-the-operator"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "No snapshot of the server in ${SERVER_SNAPSHOTS_DIRECTORY_PATH} on root@node.fixture"
+OPENBAO_SNAPSHOTS_DIRECTORY_PATH="${SERVER_SNAPSHOTS_DIRECTORY_PATH}/missing" PATH="${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  OPENBAO_SNAPSHOTS_SSH_DESTINATION="root@node.fixture" expect_status "${ERR_OPENBAO_SNAPSHOT_REFUSED}" fetch-snapshot </dev/null
+expect_output "The command on root@node.fixture failed with status 1:"
+expect_output "No such file or directory"
+cp "${FIXTURE_DIRECTORY_PATH}/store.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/store-20261340T000000Z.snap"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "Not a time, in the name of a snapshot of the server: store-20261340T000000Z.snap"
+rm "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/store-20261340T000000Z.snap"
+: >"${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 30)"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "The snapshot $(server_snapshot_name 30) of the server is empty."
+rm "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 30)"
+cp "${FIXTURE_DIRECTORY_PATH}/store.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 86400)"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "The newest snapshot of the server, $(server_snapshot_name 86400), is dated after now"
+rm "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 86400)"
+rm "${SSH_STAND_IN_DIRECTORY_PATH}/arguments"
+OPENBAO_SNAPSHOTS_DIRECTORY_PATH="/tmp; touch ${TEST_DIRECTORY_PATH}/injected" PATH="${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  expect_status "${ERR_ARGUMENT_EVAL}" fetch-snapshot </dev/null
+OPENBAO_SNAPSHOTS_SSH_DESTINATION="-oProxyCommand=true" PATH="${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  expect_status "${ERR_ARGUMENT_EVAL}" fetch-snapshot </dev/null
+if [ -e "${SSH_STAND_IN_DIRECTORY_PATH}/arguments" ] || [ -e "${TEST_DIRECTORY_PATH}/injected" ]; then
+  fail "a fetch called ssh with a destination or a directory that is refused"
+fi
+expect_unchanged_snapshot "a fetch that was refused changed the snapshot"
+
+echo "Case: a fetch leaves in place a snapshot that is newer than the newest of the server"
+cp "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name -60)"
+fetch_snapshot 0
+expect_output "is newer than the newest of the server, $(server_snapshot_name -60): it stays in place."
+expect_unchanged_snapshot "a fetch replaced a snapshot with an older one"
+
+echo "Case: a fetch refuses the newest snapshot of the server when it lacks the canary, whatever older one holds it"
+cp "${FIXTURE_DIRECTORY_PATH}/store.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 60)"
+cp "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 120 .without-canary)"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "Restoring the snapshot $(server_snapshot_name 120 .without-canary) of the server into a temporary instance."
+expect_output "The snapshot does not hold provisioning/canary"
+expect_unchanged_snapshot "a fetch replaced a snapshot with one that lacks the canary"
+
+echo "Case: a fetch refuses a snapshot saved under a seal key that the instance does not declare"
+rm "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 120 .without-canary)"
+mv "${OLDER_SEAL_KEY_FILE_PATH}" "${TEST_DIRECTORY_PATH}/seal.key"
+openssl rand -out "${OLDER_SEAL_KEY_FILE_PATH}" 32
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "The snapshot does not restore into an instance that declares the seal key ${OLDER_SEAL_KEY_IDENTIFIER}:"
+mv "${TEST_DIRECTORY_PATH}/seal.key" "${OLDER_SEAL_KEY_FILE_PATH}"
+expect_unchanged_snapshot "a fetch replaced a snapshot with one that no declared seal key opens"
+
+echo "Case: a fetch whose instance refuses the operator fails as an instance does, and keeps the snapshot"
+touch "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+PATH="${STAND_IN_DIRECTORY_PATH}:${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  OPENBAO_SNAPSHOTS_SSH_DESTINATION="root@node.fixture" OPENBAO_SNAPSHOTS_DIRECTORY_PATH="${SERVER_SNAPSHOTS_DIRECTORY_PATH}" \
+  expect_status "${ERR_OPENBAO_TEMPORARY_INSTANCE}" fetch-snapshot </dev/null
+expect_output "The operator's certificate does not log in to the instance"
+rm "${STAND_IN_DIRECTORY_PATH}/refuse-logins"
+expect_unchanged_snapshot "a fetch whose instance refused the operator changed the snapshot"
+
+echo "Case: a snapshot that passed and cannot take the place of the one of the recovery material fails the fetch, which keeps that one"
+mkdir "${SNAPSHOT_FILE_PATH}.new"
+fetch_snapshot "${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+expect_output "The snapshot $(server_snapshot_name 60) passed, and did not take the place of ${SNAPSHOT_FILE_PATH}."
+rmdir "${SNAPSHOT_FILE_PATH}.new"
+expect_unchanged_snapshot "a fetch that could not write the snapshot changed the one of the recovery material"
+
+echo "Case: a termination signal during a fetch stops the script, and leaves no server, no scratch directory, and the snapshot as it was"
+PATH="${SSH_STAND_IN_DIRECTORY_PATH}:${PATH}" \
+  OPENBAO_SNAPSHOTS_SSH_DESTINATION="root@node.fixture" OPENBAO_SNAPSHOTS_DIRECTORY_PATH="${SERVER_SNAPSHOTS_DIRECTORY_PATH}" \
+  launch_instance fetch-snapshot
+INSTANCE_SERVER_PID=
+for _ in {1..120}; do
+  INSTANCE_SCRATCH_DIRECTORY_PATH="$(instance_scratch_directory_path)"
+  if [ -n "${INSTANCE_SCRATCH_DIRECTORY_PATH}" ] && [ -s "${INSTANCE_SCRATCH_DIRECTORY_PATH}/server.pid" ]; then
+    INSTANCE_SERVER_PID="$(<"${INSTANCE_SCRATCH_DIRECTORY_PATH}/server.pid")"
+    break
+  fi
+  if ! kill -0 "${INSTANCE_PID}" 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+if [ -z "${INSTANCE_SERVER_PID}" ]; then
+  fail "the fetch started no server to stop"
+fi
+kill -TERM "${INSTANCE_PID}"
+# The status of a script that a termination signal ended
+expect_instance_exit 143
+expect_no_scratch_directory
+expect_unchanged_snapshot "a fetch that a signal stopped changed the snapshot"
+
+echo "Case: a fetch replaces the snapshot with the newest of the server once it restores and holds the canary, under the time of its save, and reports the set without a backup as the other modes do"
+install --mode 600 "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SNAPSHOT_FILE_PATH}"
+touch --date="@${RECOVERY_SNAPSHOT_TIME}" "${SNAPSHOT_FILE_PATH}"
+mkdir "${CHECKOUT_PATH}/config/secrets-backup"
+echo "first ${TEST_DIRECTORY_PATH}/repository" >"${CHECKOUT_PATH}/config/secrets-backup/destinations"
+# A third snapshot, older and listed in whatever place the directory gives it
+cp "${FIXTURE_DIRECTORY_PATH}/without-canary.snap" "${SERVER_SNAPSHOTS_DIRECTORY_PATH}/$(server_snapshot_name 30 .without-canary)"
+fetch_snapshot 0
+expect_output "The snapshot $(server_snapshot_name 60) of the server"
+expect_output "restores and holds the canary: it is now ${SNAPSHOT_FILE_PATH}"
+expect_output "No record of a verified backup of the current secret files at: first"
+if ! cmp --silent "${SNAPSHOT_FILE_PATH}" "${FIXTURE_DIRECTORY_PATH}/store.snap"; then
+  fail "a fetch did not replace the snapshot with the newest of the server"
+fi
+if [ "$(stat --format=%Y "${SNAPSHOT_FILE_PATH}")" != "$((RECOVERY_SNAPSHOT_TIME + 60))" ]; then
+  fail "the fetched snapshot does not carry the time of its save"
+fi
+expect_mode 600 "${SNAPSHOT_FILE_PATH}"
+
+echo "Case: a fetch of the snapshot that the recovery material holds starts no instance, and one that the backup starts leaves the report of the set to it"
+SECRETS_BACKUP_IN_PROGRESS="true" fetch_snapshot 0
+expect_output "The snapshot of the recovery material is the newest of the server, $(server_snapshot_name 60)"
+if grep --fixed-strings "Restoring the snapshot" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  fail "a fetch restored a snapshot that the recovery material holds"
+fi
+if grep --fixed-strings "No record of a verified backup" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  fail "a fetch that the backup started reports a set without a backup"
+fi
+rm "${CHECKOUT_PATH}/config/secrets-backup/destinations"
+rmdir "${CHECKOUT_PATH}/config/secrets-backup"
+start_instance outage
+expect_instance_secret canary fixture
+echo >&"${INSTANCE_INPUT_FD}"
+expect_instance_exit 0
+expect_no_scratch_directory
+
 echo "Case: with two seal keys, the newest is the current one, and the one before it opens a snapshot of its time"
 openssl rand -out "${NEWER_SEAL_KEY_FILE_PATH}" 32
 start_instance rebuild
@@ -1495,7 +1691,7 @@ expect_status "${ERR_ARGUMENT_EVAL}"
 expect_status "${ERR_ARGUMENT_EVAL}" unknown-mode
 expect_output "Usage: ${SCRIPT_TO_TEST_PATH} <mode>"
 expect_status 0 --help
-for MODE_NAME in recovery-material first-run rebuild outage; do
+for MODE_NAME in recovery-material first-run rebuild outage fetch-snapshot; do
   expect_output "  ${MODE_NAME}"
 done
 

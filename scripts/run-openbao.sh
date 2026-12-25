@@ -11,7 +11,8 @@ shopt -s inherit_errexit
 # Operates the secrets store from the workstation. The recovery material is
 # what rebuilds the store: the seal keys, the operator's key, and the newest
 # snapshot, which Git ignores, and the operator's certificate, which is
-# committed. The temporary instance serves that snapshot from the workstation.
+# committed. The temporary instance serves that snapshot from the workstation,
+# and proves the snapshots that the server saves.
 
 # One file per seal key, named after the key's identifier
 OPENBAO_SEAL_KEYS_DIRECTORY_PATH="${OPENBAO_RECOVERY_DIRECTORY_PATH}/seal-keys"
@@ -23,6 +24,10 @@ OPENBAO_SERVER_ROLE_DIRECTORY_PATH="${NIX_CONFIG_DIR_PATH}/roles/openbao-server"
 OPENBAO_APPLY_DECLARATION_FILE_PATH="${OPENBAO_SERVER_ROLE_DIRECTORY_PATH}/apply-declaration.sh"
 # The API port of the temporary instance; its cluster port is the next one
 OPENBAO_TEMPORARY_INSTANCE_PORT="${OPENBAO_TEMPORARY_INSTANCE_PORT:-8200}"
+# Where the server saves its snapshots: the node that holds the directory, as
+# SSH reaches it, and the directory there
+OPENBAO_SNAPSHOTS_SSH_DESTINATION="${OPENBAO_SNAPSHOTS_SSH_DESTINATION:-root@pve1.edge.lab.ferrari.how}"
+OPENBAO_SNAPSHOTS_DIRECTORY_PATH="${OPENBAO_SNAPSHOTS_DIRECTORY_PATH:-/var/lib/openbao-state/secrets-pve1/snapshots}"
 
 # Set from mktemp only: the cleanup deletes what this variable names
 SCRATCH_DIRECTORY_PATH=
@@ -33,6 +38,11 @@ SERVER_PID=
 STORAGE_HOLDS_UNSAVED_WRITES="false"
 # Set by a signal: the instance stops as it does at the operator's request
 STOP_REQUESTED="false"
+# How far ahead of the clock of the workstation the name of a snapshot of the
+# server may be dated
+SNAPSHOT_CLOCK_TOLERANCE_SECONDS=300
+# The exit status for a snapshot that an instance does not take
+SNAPSHOT_REFUSAL_STATUS="${ERR_OPENBAO_TEMPORARY_INSTANCE}"
 CURRENT_SEAL_KEY_IDENTIFIER=
 PREVIOUS_SEAL_KEY_IDENTIFIER=
 OPERATOR_TOKEN=
@@ -61,8 +71,7 @@ stop_server() {
   fi
 }
 
-# The modes change the secret files, so the exit reports a set without a backup
-clean_up_and_warn() {
+clean_up() {
   # A signal would end the wait for the server while it still writes to the
   # scratch directory
   trap '' INT TERM HUP
@@ -82,6 +91,11 @@ Then stop the server and remove the directory." >&2 || true
     fi
     SCRATCH_DIRECTORY_PATH=
   fi
+}
+
+# The modes change the secret files, so the exit reports a set without a backup
+clean_up_and_warn() {
+  clean_up
   warn_about_secrets_without_backup
 }
 trap clean_up_and_warn EXIT
@@ -94,6 +108,22 @@ fail_recovery_material() {
 fail_temporary_instance() {
   report "${1}"
   exit "${ERR_OPENBAO_TEMPORARY_INSTANCE}"
+}
+
+fail_snapshot() {
+  report "${1}"
+  exit "${SNAPSHOT_REFUSAL_STATUS}"
+}
+
+fail_snapshot_source() {
+  report "${1}"
+  exit "${ERR_OPENBAO_SNAPSHOT_SOURCE_OUT_OF_REACH}"
+}
+
+# What a run writes there, keys included, stays out of a directory that others
+# read
+create_scratch_directory() {
+  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
 }
 
 # A Git worktree has a .git file, not a directory: the recovery material is in
@@ -170,9 +200,7 @@ generate_material_where_absent() {
     fail_recovery_material "Part of the recovery material is missing (${missing_list%, }) beside what exists (${present_list%, }). Restore the keys from the secret files backup and the certificate from Git; if none of it was put to use, remove what exists and run again."
   fi
 
-  # The keys are written with their final mode, and stay out of a directory
-  # that others read while they are generated
-  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
+  create_scratch_directory
   install --directory --mode 700 "${OPENBAO_RECOVERY_DIRECTORY_PATH}" "${OPENBAO_SEAL_KEYS_DIRECTORY_PATH}"
   install --directory --mode 755 "$(dirname "${OPENBAO_OPERATOR_CERTIFICATE_FILE_PATH}")"
 
@@ -352,7 +380,9 @@ write_instance_files() {
 }
 
 start_instance() {
-  SCRATCH_DIRECTORY_PATH="$(mktemp --directory --tmpdir="${XDG_RUNTIME_DIR:-"${TMPDIR:-/tmp}"}" home-lab-openbao.XXXXXXXXXX)"
+  if [ -z "${SCRATCH_DIRECTORY_PATH}" ]; then
+    create_scratch_directory
+  fi
   if ! write_instance_files; then
     fail_temporary_instance "The files of the instance were not written."
   fi
@@ -396,14 +426,16 @@ log_in_as_operator_admin() {
     name=operator-admin 2>"${SCRATCH_DIRECTORY_PATH}/client-error")"
 }
 
+# restore_snapshot <snapshot file>: restores it into the instance, and reads
+# the canary from it
 restore_snapshot() {
   local declared_seal_keys="${CURRENT_SEAL_KEY_IDENTIFIER}${PREVIOUS_SEAL_KEY_IDENTIFIER:+" and ${PREVIOUS_SEAL_KEY_IDENTIFIER}"}"
 
   if ! log_in_as_operator_admin; then
     fail_temporary_instance "The operator's certificate does not log in to the instance: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
   fi
-  if ! BAO_TOKEN="${OPERATOR_TOKEN}" bao operator raft snapshot restore "${OPENBAO_SNAPSHOT_FILE_PATH}" 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
-    fail_temporary_instance "The snapshot does not restore into an instance that declares the seal key ${declared_seal_keys}: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  if ! BAO_TOKEN="${OPERATOR_TOKEN}" bao operator raft snapshot restore "${1}" 2>"${SCRATCH_DIRECTORY_PATH}/client-error"; then
+    fail_snapshot "The snapshot does not restore into an instance that declares the seal key ${declared_seal_keys}: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
   fi
 
   # OpenBao answers the restore before it applies the snapshot and reads the
@@ -419,17 +451,17 @@ restore_snapshot() {
       fi
       canary_failures="$((canary_failures + 1))"
       if [ "${canary_failures}" -ge 5 ]; then
-        fail_temporary_instance "The snapshot does not hold provisioning/canary, or the operator does not read it there: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+        fail_snapshot "The snapshot does not hold provisioning/canary, or the operator does not read it there: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
       fi
     fi
     status_code=0
     bao status >/dev/null 2>&1 || status_code="${?}"
     if [ "${status_code}" -eq 2 ]; then
-      fail_temporary_instance "The instance sealed after the restore: the storage of the snapshot is under a seal key other than ${declared_seal_keys}."
+      fail_snapshot "The instance sealed after the restore: the storage of the snapshot is under a seal key other than ${declared_seal_keys}."
     fi
     sleep 0.5 || true
   done
-  fail_temporary_instance "The operator's certificate does not log in to the restored snapshot: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
+  fail_snapshot "The operator's certificate does not log in to the restored snapshot: $(<"${SCRATCH_DIRECTORY_PATH}/client-error")"
 }
 
 # A restored snapshot holds the certificate of the server that saved it under
@@ -580,9 +612,7 @@ save_snapshot() {
   return 1
 }
 
-run_temporary_instance() {
-  local mode="${1}"
-
+exit_unless_instance_can_start() {
   exit_unless_main_checkout
   exit_unless_commands_are_available "bao" "jq" "nix-instantiate" "openssl"
   # A leading zero would make the arithmetic on the port octal
@@ -590,6 +620,120 @@ run_temporary_instance() {
     report "Not a port: OPENBAO_TEMPORARY_INSTANCE_PORT=${OPENBAO_TEMPORARY_INSTANCE_PORT}"
     exit "${ERR_ARGUMENT_EVAL}"
   fi
+}
+
+# run_on_snapshots_node <output file> <command>: runs a command on the node
+# that holds the snapshots of the server. SSH ends with status 255 when it does
+# not reach the node, does not log in there, or loses it: the keepalives end a
+# session whose node stopped answering, which the connection timeout does not
+# cover. Without a terminal, the output is the bytes that the command wrote.
+run_on_snapshots_node() {
+  local ssh_status=0
+  ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
+    "${OPENBAO_SNAPSHOTS_SSH_DESTINATION}" "${2}" \
+    >"${1}" 2>"${SCRATCH_DIRECTORY_PATH}/ssh-error" </dev/null || ssh_status="${?}"
+  if [ "${ssh_status}" -eq 255 ]; then
+    fail_snapshot_source "SSH did not reach ${OPENBAO_SNAPSHOTS_SSH_DESTINATION}, did not log in there, or lost it, so the snapshot of the recovery material is not the newest of the server: $(<"${SCRATCH_DIRECTORY_PATH}/ssh-error")"
+  fi
+  if [ "${ssh_status}" -ne 0 ]; then
+    fail_snapshot "The command on ${OPENBAO_SNAPSHOTS_SSH_DESTINATION} failed with status ${ssh_status}: $(<"${SCRATCH_DIRECTORY_PATH}/ssh-error")"
+  fi
+}
+
+# Replaces the snapshot of the recovery material with the newest one of the
+# server, once a temporary instance restored it and read the canary from it
+fetch_snapshot() {
+  exit_unless_instance_can_start
+  if ! is_command_available "ssh"; then
+    report "ssh is not available."
+    exit "${ERR_MISSING_RUNTIME_DEPENDENCY}"
+  fi
+  # Both go into a command that a remote shell reads
+  if [[ ! ${OPENBAO_SNAPSHOTS_SSH_DESTINATION} =~ ^[A-Za-z0-9_][A-Za-z0-9._@-]*$ ]] ||
+    [[ ! ${OPENBAO_SNAPSHOTS_DIRECTORY_PATH} =~ ^(/[A-Za-z0-9._-]+)+$ ]]; then
+    report "Not an SSH destination and the absolute path of a directory, of letters, digits, dots, hyphens, and underscores: OPENBAO_SNAPSHOTS_SSH_DESTINATION=${OPENBAO_SNAPSHOTS_SSH_DESTINATION} OPENBAO_SNAPSHOTS_DIRECTORY_PATH=${OPENBAO_SNAPSHOTS_DIRECTORY_PATH}"
+    exit "${ERR_ARGUMENT_EVAL}"
+  fi
+
+  umask 077
+  check_seal_keys
+  check_operator_key_pair
+  select_seal_keys
+  SNAPSHOT_REFUSAL_STATUS="${ERR_OPENBAO_SNAPSHOT_REFUSED}"
+  create_scratch_directory
+
+  # The server names a snapshot after the time of its save, so the last of
+  # those names is the newest, of a store with the canary or without it. A
+  # file under another name is not the server's, whose retention leaves it
+  # alone too.
+  run_on_snapshots_node "${SCRATCH_DIRECTORY_PATH}/file-names" \
+    "find ${OPENBAO_SNAPSHOTS_DIRECTORY_PATH} -mindepth 1 -maxdepth 1 -type f -printf '%f\\n'"
+  local snapshot_name=
+  local snapshot_stamp=0
+  local file_name
+  while IFS= read -r file_name; do
+    # The base keeps a stamp that starts with a zero from being read as octal
+    if [[ ${file_name} =~ ^store-([0-9]{8})T([0-9]{6})Z(\.without-canary)?\.snap$ ]] &&
+      [ "$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))" -gt "${snapshot_stamp}" ]; then
+      snapshot_name="${file_name}"
+      snapshot_stamp="$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))"
+    fi
+  done <"${SCRATCH_DIRECTORY_PATH}/file-names"
+  if [ -z "${snapshot_name}" ]; then
+    fail_snapshot "No snapshot of the server in ${OPENBAO_SNAPSHOTS_DIRECTORY_PATH} on ${OPENBAO_SNAPSHOTS_SSH_DESTINATION}."
+  fi
+  local snapshot_time
+  if ! snapshot_time="$(date --utc --date="${snapshot_stamp:0:4}-${snapshot_stamp:4:2}-${snapshot_stamp:6:2}T${snapshot_stamp:8:2}:${snapshot_stamp:10:2}:${snapshot_stamp:12:2}Z" +%s 2>/dev/null)"; then
+    fail_snapshot "Not a time, in the name of a snapshot of the server: ${snapshot_name}"
+  fi
+  # Every later snapshot sorts before one that a clock running ahead named, on
+  # the node and here, so the copy would stay that one with no failure
+  if [ "${snapshot_time}" -gt "$(($(date +%s) + SNAPSHOT_CLOCK_TOLERANCE_SECONDS))" ]; then
+    fail_snapshot "The newest snapshot of the server, ${snapshot_name}, is dated after now: the clock of the node ran ahead when it was saved, and every later snapshot sorts before it until it leaves ${OPENBAO_SNAPSHOTS_DIRECTORY_PATH} on ${OPENBAO_SNAPSHOTS_SSH_DESTINATION}."
+  fi
+  local snapshot_date
+  snapshot_date="$(date --date="@${snapshot_time}" "+%Y-%m-%d %H:%M %Z")"
+
+  # After a rebuild or a first run, the node holds the snapshots of the server
+  # that was lost until the new one saves its first
+  local current_time=
+  if [ -f "${OPENBAO_SNAPSHOT_FILE_PATH}" ] && [ ! -L "${OPENBAO_SNAPSHOT_FILE_PATH}" ]; then
+    current_time="$(stat --format=%Y "${OPENBAO_SNAPSHOT_FILE_PATH}")"
+    if [ "${current_time}" -gt "${snapshot_time}" ]; then
+      report "The snapshot of the recovery material, of $(date --date="@${current_time}" "+%Y-%m-%d %H:%M %Z"), is newer than the newest of the server, ${snapshot_name}: it stays in place."
+      return 0
+    fi
+  fi
+
+  local fetched_snapshot_file_path="${SCRATCH_DIRECTORY_PATH}/fetched.snap"
+  run_on_snapshots_node "${fetched_snapshot_file_path}" "cat ${OPENBAO_SNAPSHOTS_DIRECTORY_PATH}/${snapshot_name}"
+  if [ ! -s "${fetched_snapshot_file_path}" ]; then
+    fail_snapshot "The snapshot ${snapshot_name} of the server is empty."
+  fi
+  if [ "${current_time}" = "${snapshot_time}" ] && cmp --silent "${fetched_snapshot_file_path}" "${OPENBAO_SNAPSHOT_FILE_PATH}"; then
+    report "The snapshot of the recovery material is the newest of the server, ${snapshot_name}, of ${snapshot_date}."
+    return 0
+  fi
+
+  report "Restoring the snapshot ${snapshot_name} of the server into a temporary instance."
+  start_instance
+  restore_snapshot "${fetched_snapshot_file_path}"
+  stop_server
+
+  # The time of the save is the age that a rebuild and an outage state
+  touch --date="@${snapshot_time}" "${fetched_snapshot_file_path}"
+  local new_snapshot_file_path="${OPENBAO_SNAPSHOT_FILE_PATH}.new"
+  if ! install --mode 600 --preserve-timestamps --no-target-directory "${fetched_snapshot_file_path}" "${new_snapshot_file_path}" ||
+    ! mv --force --no-target-directory "${new_snapshot_file_path}" "${OPENBAO_SNAPSHOT_FILE_PATH}"; then
+    fail_snapshot "The snapshot ${snapshot_name} passed, and did not take the place of ${OPENBAO_SNAPSHOT_FILE_PATH}."
+  fi
+  report "The snapshot ${snapshot_name} of the server, of ${snapshot_date}, restores and holds the canary: it is now ${OPENBAO_SNAPSHOT_FILE_PATH}"
+}
+
+run_temporary_instance() {
+  local mode="${1}"
+
+  exit_unless_instance_can_start
 
   umask 077
   if [ "${mode}" = "first-run" ]; then
@@ -609,7 +753,7 @@ run_temporary_instance() {
   trap 'STOP_REQUESTED="true"' INT TERM HUP
   start_instance
   if [ "${mode}" != "first-run" ]; then
-    restore_snapshot
+    restore_snapshot "${OPENBAO_SNAPSHOT_FILE_PATH}"
   fi
 
   if [ "${mode}" = "outage" ]; then
@@ -667,6 +811,14 @@ Modes:
     when it stops.
   outage
     Serves the snapshot, and drops what is written.
+  fetch-snapshot
+    Copies the newest snapshot of the server from the node that holds them,
+    over SSH, restores it into a temporary instance, and reads
+    provisioning/canary from it. A snapshot that passes takes the place of
+    the one of the recovery material, with the time of its save. One that is
+    older than that one leaves it in place, and a file of the node under
+    another name than the server's is left out. The run asks nothing, and
+    scripts/backup-secrets.sh starts it before a backup.
 
 The snapshot is ${OPENBAO_SNAPSHOT_FILE_PATH}.
 
@@ -674,14 +826,29 @@ Environment:
   OPENBAO_TEMPORARY_INSTANCE_PORT
     The API port of the instance on 127.0.0.1 (8200); the next one is its
     cluster port.
+  OPENBAO_SNAPSHOTS_SSH_DESTINATION
+    The node that holds the snapshots of the server, as SSH reaches it
+    (${OPENBAO_SNAPSHOTS_SSH_DESTINATION}).
+  OPENBAO_SNAPSHOTS_DIRECTORY_PATH
+    The directory of the snapshots on that node
+    (${OPENBAO_SNAPSHOTS_DIRECTORY_PATH}).
 
 Exit status:
-  ${ERR_ARGUMENT_EVAL}: a mode or a port that is not one.
+  ${ERR_ARGUMENT_EVAL}: a mode or a port that is not one, or, in the fetch-snapshot mode, a
+    destination or a directory that is refused.
   ${ERR_MISSING_RUNTIME_DEPENDENCY}: a tool that is missing.
   ${ERR_OPENBAO_RECOVERY_MATERIAL}: recovery material that is missing, not usable, or not generated, or a
     Git worktree.
   ${ERR_OPENBAO_TEMPORARY_INSTANCE}: an instance that was not confirmed, did not start, or did not take the
-    snapshot or the declaration, and a snapshot that was not saved."
+    snapshot or the declaration, and a snapshot that was not saved.
+  ${ERR_OPENBAO_SNAPSHOT_SOURCE_OUT_OF_REACH}: in the fetch-snapshot mode, a node that SSH does not reach, does not log
+    in to, or loses.
+  ${ERR_OPENBAO_SNAPSHOT_REFUSED}: in the fetch-snapshot mode, a node without a snapshot or whose command
+    fails, and a snapshot that is dated after now, that is empty, that
+    does not restore, whose
+    storage no declared seal key opens, that does not hold the canary, or
+    that passed and did not take the place of the one of the recovery
+    material, which stays."
 
 MODE="${1:-}"
 
@@ -697,6 +864,9 @@ case "${MODE}" in
   ;;
 "first-run" | "rebuild" | "outage")
   run_temporary_instance "${MODE}"
+  ;;
+"fetch-snapshot")
+  fetch_snapshot
   ;;
 "-h" | "--help")
   # No mode ran, so the exit has no set to report

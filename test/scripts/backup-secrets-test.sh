@@ -86,6 +86,32 @@ exec "${REAL_RESTIC_PATH}" "$@"
 EOF
 chmod +x "${FAILING_RESTIC_DIRECTORY_PATH}/restic"
 
+# Stands in for the script that the backup mode starts to fetch the snapshot
+# of the secrets store. It logs its arguments and the variable that silences
+# its exit warning, and does what the files of its directory name: it puts a
+# snapshot in place, or fails with a status.
+FETCH_STAND_IN_DIRECTORY_PATH="${TEST_DIRECTORY_PATH}/fetch"
+STORE_SNAPSHOT_FILE_PATH="${CHECKOUT_PATH}/config/openbao/store.snap"
+export FETCH_STAND_IN_DIRECTORY_PATH STORE_SNAPSHOT_FILE_PATH
+mkdir "${FETCH_STAND_IN_DIRECTORY_PATH}"
+cat >"${CHECKOUT_PATH}/scripts/run-openbao.sh" <<'EOF'
+#!/usr/bin/env bash
+set -o errexit
+set -o nounset
+set -o pipefail
+echo "${*} ${SECRETS_BACKUP_IN_PROGRESS:-}" >>"${FETCH_STAND_IN_DIRECTORY_PATH}/calls"
+if [ -e "${FETCH_STAND_IN_DIRECTORY_PATH}/snapshot" ]; then
+  mv "${FETCH_STAND_IN_DIRECTORY_PATH}/snapshot" "${STORE_SNAPSHOT_FILE_PATH}"
+  echo "stand-in: a snapshot of the server is in place"
+fi
+if [ -e "${FETCH_STAND_IN_DIRECTORY_PATH}/status" ]; then
+  echo "stand-in: restoring the snapshot"
+  echo "stand-in: the snapshot is refused" >&2
+  exit "$(<"${FETCH_STAND_IN_DIRECTORY_PATH}/status")"
+fi
+EOF
+chmod +x "${CHECKOUT_PATH}/scripts/run-openbao.sh"
+
 # Stands in for a script that warns on exit about a set without a backup, and
 # exits with a status of its own
 EXIT_WARNING_SCRIPT_PATH="${CHECKOUT_PATH}/scripts/exit-warning.sh"
@@ -285,6 +311,66 @@ expect_output "first: backing up"
 expect_output "second: up to date"
 expect_snapshots "${FIRST_REPOSITORY_PATH}" 7
 
+echo "Case: a backup fetches the snapshot of the secrets store first and holds what the fetch brings, and the other modes fetch nothing"
+: >"${FETCH_STAND_IN_DIRECTORY_PATH}/calls"
+echo "snapshot of the server" >"${FETCH_STAND_IN_DIRECTORY_PATH}/snapshot"
+expect_status 0
+expect_output "stand-in: a snapshot of the server is in place"
+expect_output "first: backing up"
+expect_snapshots "${FIRST_REPOSITORY_PATH}" 8
+expect_snapshots "${SECOND_REPOSITORY_PATH}" 7
+SNAPSHOT_NODES="$(restic_in_repository "${FIRST_REPOSITORY_PATH}" ls latest --json)"
+if ! jq --exit-status --arg path "${STORE_SNAPSHOT_FILE_PATH}" 'select(.path == $path)' <<<"${SNAPSHOT_NODES}" >/dev/null; then
+  fail "the backup does not hold the snapshot that the fetch brought"
+fi
+expect_status 0 status
+expect_status 0 verify
+expect_status 0 run first snapshots
+expect_status 0 --help
+if [ "$(<"${FETCH_STAND_IN_DIRECTORY_PATH}/calls")" != "fetch-snapshot true" ]; then
+  fail "expected one fetch, by the backup, got: $(<"${FETCH_STAND_IN_DIRECTORY_PATH}/calls")"
+fi
+
+echo "Case: a fetch that leaves the snapshot behind does not hold the set back, and gives the run a status of its own, after its report"
+echo "${ERR_OPENBAO_SNAPSHOT_REFUSED}" >"${FETCH_STAND_IN_DIRECTORY_PATH}/status"
+echo "vault file, edited before a fetch that fails" >"${VAULT_FILE_PATH}"
+expect_status "${ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH}"
+expect_output "second: backing up"
+expect_output "The snapshot of the secrets store in the set is not the newest of the server. scripts/run-openbao.sh fetch-snapshot ended with status ${ERR_OPENBAO_SNAPSHOT_REFUSED}:"
+if [ "$(tail --lines=2 "${OUTPUT_FILE_PATH}")" != "stand-in: restoring the snapshot
+stand-in: the snapshot is refused" ]; then
+  fail "the run does not end with the report of the fetch"
+fi
+expect_snapshots "${FIRST_REPOSITORY_PATH}" 9
+expect_snapshots "${SECOND_REPOSITORY_PATH}" 8
+expect_status_with_failing_restic any 0 status
+expect_status_with_failing_restic any "${ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH}"
+expect_output "second: up to date"
+
+echo "Case: a destination that fails gives the run its status, whatever the fetch did"
+echo "vault file, edited before a backup that fails" >"${VAULT_FILE_PATH}"
+expect_status_with_failing_restic backup "${ERR_SECRETS_BACKUP_FAILED}"
+expect_output "Failed destinations: first second"
+expect_output "fetch-snapshot ended with status ${ERR_OPENBAO_SNAPSHOT_REFUSED}:"
+
+echo "Case: a fetch without its tools ends the run before any backup, and one that fails on its arguments does not"
+echo "${ERR_MISSING_RUNTIME_DEPENDENCY}" >"${FETCH_STAND_IN_DIRECTORY_PATH}/status"
+expect_status "${ERR_MISSING_RUNTIME_DEPENDENCY}"
+expect_output "stand-in: the snapshot is refused"
+if grep --fixed-strings "backing up" "${OUTPUT_FILE_PATH}" >/dev/null; then
+  fail "a backup ran after a fetch without its tools"
+fi
+expect_snapshots "${FIRST_REPOSITORY_PATH}" 9
+echo "${ERR_ARGUMENT_EVAL}" >"${FETCH_STAND_IN_DIRECTORY_PATH}/status"
+expect_status "${ERR_SECRETS_BACKUP_SNAPSHOT_NOT_FRESH}"
+expect_output "first: backing up"
+expect_output "fetch-snapshot ended with status ${ERR_ARGUMENT_EVAL}:"
+rm "${FETCH_STAND_IN_DIRECTORY_PATH}/status"
+expect_snapshots "${FIRST_REPOSITORY_PATH}" 10
+expect_snapshots "${SECOND_REPOSITORY_PATH}" 9
+expect_status 0
+expect_snapshots "${FIRST_REPOSITORY_PATH}" 10
+
 echo "Case: a name pointed at another repository gets a backup there"
 restic_in_repository "${THIRD_REPOSITORY_PATH}" init
 cat >"${DESTINATIONS_FILE_PATH}" <<EOF
@@ -295,14 +381,15 @@ expect_status 0
 expect_output "first: backing up"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
 
-echo "Case: a link in the recovery material of the secrets store fails the run before any backup"
+echo "Case: a link in the recovery material of the secrets store fails the run before any fetch or backup"
+FETCH_CALLS="$(<"${FETCH_STAND_IN_DIRECTORY_PATH}/calls")"
 ln --symbolic "${SEAL_KEY_FILE_PATH}" "${CHECKOUT_PATH}/config/openbao/link"
 expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "Not a regular file: ${CHECKOUT_PATH}/config/openbao/link"
 rm "${CHECKOUT_PATH}/config/openbao/link"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
 
-echo "Case: an extra path that is missing, a link, relative, or repeated fails the run before any backup"
+echo "Case: an extra path that is missing, a link, relative, or repeated fails the run before any fetch or backup"
 echo "${TEST_DIRECTORY_PATH}/extra/missing" >>"${EXTRA_PATHS_FILE_PATH}"
 expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "Not a regular file: ${TEST_DIRECTORY_PATH}/extra/missing"
@@ -318,6 +405,9 @@ expect_status "${ERR_SECRETS_BACKUP_FAILED}"
 expect_output "In the set more than once: ${EXTRA_FILE_PATH}"
 echo "${EXTRA_FILE_PATH}" >"${EXTRA_PATHS_FILE_PATH}"
 expect_snapshots "${THIRD_REPOSITORY_PATH}" 1
+if [ "$(<"${FETCH_STAND_IN_DIRECTORY_PATH}/calls")" != "${FETCH_CALLS}" ]; then
+  fail "a run whose set is refused started a fetch, which changes the set"
+fi
 
 echo "Case: a destinations file that is malformed, empty, or missing fails the run"
 cp "${DESTINATIONS_FILE_PATH}" "${DESTINATIONS_FILE_PATH}.saved"
