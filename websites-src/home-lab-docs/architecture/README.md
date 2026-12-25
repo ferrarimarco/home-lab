@@ -209,10 +209,9 @@ reliability risks first, then security exposure, then automation):
   scratch container, as the sub-items list. Depends on: the seal key item below,
   for its Ansible reads row. Blocks: under
   [Monitoring and alerting](#monitoring-and-alerting), the agent login item,
-  until its NixOS delivery row, and the copy age item, until its Backup row;
-  under [Backup](#backup), the photo library administrator item, and under
-  [Host configuration](#host-configuration), the hl01 workloads item, until its
-  NixOS delivery row.
+  until its NixOS delivery row; under [Backup](#backup), the photo library
+  administrator item, and under [Host configuration](#host-configuration), the
+  hl01 workloads item, until its NixOS delivery row.
     - First start: the server logs
       `unknown or unsupported field enable-certificate-logins` for the request
       of that name in `first-start.nix` (`journalctl --unit=openbao.service` in
@@ -770,8 +769,7 @@ reliability risks first, then security exposure, then automation):
   ([Secrets Management](./secrets-management.md#backup)). First step: decide
   where the script records its last verified snapshot so that a collector of the
   lab reads it; the automatic run of the secret files backup ([Backup](#backup))
-  would keep that record fresh. Depends on: the secrets management rollout
-  ([Security](#security)), its Backup row.
+  would keep that record fresh.
 - **One metered smart plug per remaining node and one for the network stack
   (2026-11-29)**: pve2 has a plug of its own, as the
   [host power guide](../guides/operations/host-power.md#instrument) records. The

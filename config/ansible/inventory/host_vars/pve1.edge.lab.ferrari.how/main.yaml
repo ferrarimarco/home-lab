@@ -1,7 +1,10 @@
 ---
-# Backup: the NAS container's state directories live on this node, so their
-# restic job runs here, with the repository on the same backups dataset that
-# holds the Debian hosts' repositories. The monitoring backends expect the
+# Backup: the state directories of the NAS container and of the secrets store
+# live on this node, so their restic job runs here, with the repository on the
+# same backups dataset that holds the Debian hosts' repositories. Of the
+# secrets store, the job covers the snapshots and the key pairs: a copy of the
+# live storage is not a snapshot, and the seal key stays out of a repository
+# whose password the store is to deliver. The monitoring backends expect the
 # job's metrics, and scrape its exporter, because it is declared here.
 restic_backup_jobs:
   - job_name: restic-backup-nas-state
@@ -10,6 +13,8 @@ restic_backup_jobs:
       - /var/lib/samba-state/nas-pve1
       - /var/lib/syncthing-state/nas-pve1
       - /var/lib/tailscale-state/nas-pve1
+      - /var/lib/openbao-state/secrets-pve1/keys
+      - /var/lib/openbao-state/secrets-pve1/snapshots
     restic_repository_host_path: /rpool-sata/backups/pve1/restic-backup-nas-state
     restic_repository_password: "{{ vault_restic_backup_nas_state_repository_password }}"
     # The cached DERP map is public content; everything else in the backup

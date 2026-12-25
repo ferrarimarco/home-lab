@@ -10,7 +10,7 @@
 | **Exporter per job**                | **Fully Implemented** | One exporter service per declared job, on every host, scraped through targets derived from the same declarations.                                                                                                                                                                                                                                                                 |
 | **Structural and pack-data checks** | **Fully Implemented** | Exporter `restic check` every 12 hours; the job reads one group of pack files per night, every pack once per cycle.                                                                                                                                                                                                                                                               |
 | **Restore drill**                   | **Fully Implemented** | Monthly drill of one bounded subtree with `--verify` into a scratch directory next to the repository.                                                                                                                                                                                                                                                                             |
-| **NixOS state backup**              | **Fully Implemented** | `restic-backup-nas-state` job of the backup role on pve1 (the three NAS state directories) and pve2 (the Samba state).                                                                                                                                                                                                                                                            |
+| **NixOS state backup**              | **Fully Implemented** | `restic-backup-nas-state` job of the backup role on pve1 (the three NAS state directories, and the snapshots and the key pairs of the secrets store, which are not yet applied) and pve2 (the Samba state).                                                                                                                                                                       |
 | **Photo library backup job**        | **Fully Implemented** | `restic-backup-photos` job of the backup role on pve2, for the [Photo Library](./photo-library.md): Immich's media location except its two directories of generated content, plus the records dataset, with the age of the newest database dump exported at every run.                                                                                                            |
 | **Google accounts backup job**      | **Missing**           | `restic-backup-accounts` job of the backup role on pve2, for the [Google Account Backup](./google-account-backup.md); neither the dataset that it covers nor its repository exists.                                                                                                                                                                                               |
 | **Media manifest**                  | **Fully Implemented** | Nightly list of the files on the media share (path, size, modification time), written by the `media-manifest` stack of the node role into the runtime tree at the start of every run of the workloads job, whose unit wants the listing and waits for it; an empty listing keeps the last one that listed files, and `MediaManifestShrunk` warns when the count falls below half. |
@@ -58,10 +58,12 @@ password from the vault. Not backed up, by decision:
 The NAS containers' service state (the Samba databases, the Syncthing device key
 pair and index, the Tailscale node key) is bind-mounted from directories on the
 Proxmox node that runs the container, so the node backs those directories up,
-nightly, through the `restic-backup-nas-state` job of the same role. Every job
-runs the same way, whatever the host: the Debian restic package, the role's job
-script, one root-only environment file per job carrying the repository and its
-password, systemd units, and an exporter; the
+nightly, through the `restic-backup-nas-state` job of the same role. On pve1 the
+job also covers the snapshots and the key pairs of the secrets store, as the
+[Secrets Management specification](./secrets-management.md#backup) describes.
+Every job runs the same way, whatever the host: the Debian restic package, the
+role's job script, one root-only environment file per job carrying the
+repository and its password, systemd units, and an exporter; the
 [Ansible development guide](../guides/development/ansible.md) describes the
 role. The index database is rebuildable by a rescan and the synced data is
 re-syncable from the remote peer, so the value of that backup is the identities
