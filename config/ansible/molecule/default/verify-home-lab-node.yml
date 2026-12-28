@@ -264,3 +264,78 @@
       loop_control:
         loop_var: node_test_rejected_download
         label: "{{ node_test_rejected_download.dest }}"
+
+# The check of the photo library's Takeout archives has no unit: a person runs
+# it on the node as the owner of the datasets, a numeric user with no account
+# there, as on the instance. The test file builds archives for each case and
+# runs the installed script on them, through the command that person uses.
+- name: Check the photo export check where the node role installs it
+  hosts: all
+  gather_facts: false
+  tags:
+    - always
+  vars:
+    photo_export_check_path: /usr/local/bin/photo-export-check
+    photo_export_check_test_path: /tmp/photo-export-check-test.py
+    photo_export_check_expected: "{{ configure_photo_library_checks | default(false) | bool }}"
+    photo_export_check_user_command:
+      - setpriv
+      - --reuid=1000
+      - --regid=100
+      - --clear-groups
+      - --no-new-privs
+  tasks:
+    - name: Leave the check to the runs that render the stack
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'photo-library-checks' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Read the installed script
+      ansible.builtin.stat:
+        path: "{{ photo_export_check_path }}"
+      register: photo_export_check_file
+
+    - name: Check that the script is installed where the stack is on, and only there
+      ansible.builtin.assert:
+        that:
+          - photo_export_check_file.stat.exists == photo_export_check_expected
+        fail_msg: >-
+          {{ photo_export_check_path }}
+          {{ photo_export_check_file.stat.exists | ternary('exists', 'is missing') }}
+          on an instance where configure_photo_library_checks is
+          {{ photo_export_check_expected }}
+
+    - name: Run the script as the owner of the datasets
+      ansible.builtin.command:
+        argv: "{{ photo_export_check_user_command + [photo_export_check_path, '--help'] }}"
+      become: true
+      changed_when: false
+      when: photo_export_check_expected
+
+    - name: Copy the test file
+      ansible.builtin.copy:
+        src: photo-library-checks/photo-export-check-test.py
+        dest: "{{ photo_export_check_test_path }}"
+        mode: "0644"
+      become: true
+      changed_when: false
+      when: photo_export_check_expected
+
+    - name: Run the test file on the installed script as the owner of the datasets
+      ansible.builtin.command:
+        argv: "{{ photo_export_check_user_command + ['python3', '-B', photo_export_check_test_path] }}"
+      environment:
+        PHOTO_EXPORT_CHECK_PATH: "{{ photo_export_check_path }}"
+      become: true
+      changed_when: false
+      register: photo_export_check_test
+      when: photo_export_check_expected
+
+    # unittest reports on the standard error, and passes when it finds no test
+    - name: Check that the test file ran its cases
+      ansible.builtin.assert:
+        that:
+          - photo_export_check_test.stderr is search('Ran [1-9][0-9]* tests')
+        fail_msg: "The test file ran no case: {{ photo_export_check_test.stderr }}"
+      when: photo_export_check_expected

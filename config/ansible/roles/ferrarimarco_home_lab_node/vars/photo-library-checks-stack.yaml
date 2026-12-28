@@ -1,0 +1,11 @@
+---
+photo_library_checks_tag: "photo-library-checks"
+# A person runs the check on the Takeout archives of the photo library, as the
+# owner of the staging and records datasets: no unit and no timer
+photo_library_checks_export_check_path: "/usr/local/bin/photo-export-check"
+
+photo_library_checks_files_to_configure:
+  - src: "scripts/photo-export-check.py"
+    dest: "{{ photo_library_checks_export_check_path }}"
+    mode: "0755"
+    state: "{{ configure_photo_library_checks | ternary('file', 'absent') }}"

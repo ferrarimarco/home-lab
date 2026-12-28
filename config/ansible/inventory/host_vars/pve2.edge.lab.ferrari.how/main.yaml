@@ -55,6 +55,9 @@ boot_bare_metal_bmc:
   address: "pve2-bmc.{{ edge_environment_root_fqdn }}"
   user: "{{ vault_bmc_operator_user }}"
   password: "{{ vault_bmc_operator_password }}"
+# The node holds the staging and records datasets of the photo library, so
+# the check of the Takeout archives runs here.
+configure_photo_library_checks: true
 # Persistent service state for the LXC containers, bind-mounted into them;
 # each directory must exist before its container first starts.
 directories_to_create:

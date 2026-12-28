@@ -16,6 +16,7 @@ configure_monitoring_sata: "{{ configure_monitoring }}"
 configure_network_stack: false
 configure_network_shares: false
 configure_openssh_keypair: false
+configure_photo_library_checks: false
 configure_rsync_daemon: false
 configure_ssh: true
 # No host currently enables Syncthing (the nas-pve1 instance is
