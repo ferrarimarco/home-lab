@@ -62,12 +62,12 @@ What Google offers shapes them (read on 2026-11-30):
   [help article](https://support.google.com/accounts/answer/3024190) lists only
   the two months, and says that the first archive is created immediately.
 - Every archive of a schedule is a full export, with one exception that the page
-  offers when Google Photos is the only product selected: a differential option,
-  whose archives hold only the difference since the last export. This is why an
-  account has two schedules. The first archive of such a schedule is the whole
-  selection, as
-  [reported](https://www.androidauthority.com/google-photos-incremental-takeout-3673297/)
-  from Google's announcement and not stated on the page.
+  offers when Google Photos is the only product selected: a differential option.
+  Google's [announcement](https://support.google.com/photos/thread/438190838) of
+  it says that the first export of such a schedule "contains all your selected
+  photos and albums" and that the next ones hold the items "uploaded, backed up,
+  created, or edited since your last successful backup", which it does not
+  define. This is why an account has two schedules.
 - Takeout exports no time frame, for any product, so nothing but that option
   makes an archive smaller than the selection.
 - An account enrolled in the Advanced Protection Program has no scheduled
@@ -127,6 +127,15 @@ consequences follow:
   month, every year.
 - Each later archive holds a month of photos a second time, until it is deleted
   from Drive. The warning of [Monitoring](#monitoring) asks for that cleanup.
+
+Nothing states what Takeout does when the plan has no room for an archive (read
+in Google's help pages on 2026-12-25), and the rollout does not provoke it: an
+account at its limit can neither "send or receive emails in Gmail" nor back up
+to Google Photos
+([manage your storage](https://support.google.com/drive/answer/6374270)). The
+larger plan keeps the first archives away from that limit, and the warning on an
+overdue export ([Monitoring](#monitoring)) reports an archive that never
+arrived.
 
 Decisions:
 
@@ -303,19 +312,30 @@ schedule of the other products does not select.
 The design rests on these. The rollout takes the rows of the
 [status table](#implementation-status) in order, a row whose details say what it
 comes with being done with those rows, and each assumption is verified before
-the row that depends on it. The first three are read from the probe export, a
-small album exported once to Drive, before a schedule is set up:
+the row that depends on it. The first three are read with the probe export,
+before a schedule is set up: a small album exported once to Drive, then a small
+export of another product to Drive, which shows what a second export does to the
+folder:
 
 - The folder that Takeout writes to in Drive: its name, whether later exports
   reuse it, how the parts are named, and whether a Photos export and an export
   of the other products can be told apart there.
-- Whether an archive in Drive expires, as one behind a download link does.
-- What Takeout does when the plan has no room for an archive.
+  [One account](https://github.com/kelchm/home-lab/issues/781) of such a
+  schedule reports a single `Takeout` folder that the exports of every product
+  share, with part names that do not tell the products apart.
+- Whether an archive in Drive expires, as one behind a download link does: the
+  seven days of the help article name no delivery. The probe's archive stays in
+  Drive and is read again after eight days. The answer is due before the Archive
+  pull row, since pve2 is not always on to pull.
 - Which deliveries the Takeout page allows for a schedule, and whether a Photos
-  schedule can be limited to some albums.
+  schedule can be limited to some albums, read on the page while the probe is
+  requested.
 - The first archive of a Photos schedule is the whole library.
 - rclone 1.60.1 lists and downloads from today's Drive API with the lab's client
-  and the read-only scope, from a configuration that it cannot write.
+  and the read-only scope, from a configuration that it cannot write. The same
+  account reports that Drive refuses the download of a large generated archive
+  until the client acknowledges its abuse warning, which a probe archive is too
+  small to show: it is read on the first full archive.
 - Got Your Back backs up a mailbox with the read-only authorization alone, and
   leaves the local copy of a message that was deleted in Gmail.
 - A published, unverified client keeps its grants for the two restricted scopes

@@ -708,8 +708,15 @@ assumption is verified before the row that depends on it:
   documentation asks for a server that has never run.
 - immich-go treats an item that the library already holds as its source says
   ([Exports and imports](#exports-and-imports)), observed on the first later
-  archive, together with whether an edit of the metadata alone put an item into
-  that archive.
+  archive. Three more things are read from that archive: whether an edit of the
+  metadata alone put an item into it; whether it holds every item that reached
+  Google Photos since the first archive, which
+  [one report](https://support.google.com/photos/thread/470148158) disputes for
+  the items that are in no album; and whether a one-time export, such as the
+  album of a deletion check, moves the point from which it starts, read by
+  exporting a small album once between the two archives, after an item was
+  added. Google names that point "your last successful backup" and does not
+  define it ([streams](./google-account-backup.md#streams)).
 - Whether the trash of Google Photos counts toward the storage quota, which
   Google states for Drive and Gmail only: read from the account's storage figure
   after the first set that passed the [deletion check](#deletion-check) is
@@ -724,5 +731,3 @@ on it as on a full archive:
 - Takeout returns the bytes that a phone uploaded, which the sample of export
   check 4 measures.
 - How Takeout delivers a motion photo and an item edited in Google Photos.
-- Whether a one-time export, such as the album of a deletion check, moves the
-  point from which a schedule's next archive starts.
