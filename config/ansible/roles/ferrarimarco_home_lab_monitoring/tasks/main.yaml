@@ -27,5 +27,10 @@
     file: "{{ configure_monitoring_asuswrt | ternary('setup', 'remove') }}-asuswrt.yaml"
   when: ansible_facts['os_family'] == 'Debian'
 
+- name: Set up the collector of the secrets store's snapshots
+  ansible.builtin.include_tasks:
+    file: "{{ (monitoring_openbao_snapshots_directory_path | length > 0) | ternary('setup', 'remove') }}-openbao-snapshots.yaml"
+  when: ansible_facts['os_family'] == 'Debian'
+
 - name: Ensure handlers are notified now
   ansible.builtin.meta: flush_handlers

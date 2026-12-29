@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect the snapshot times of the secrets store for the node exporter
+
+[Service]
+Type=oneshot
+ExecStart={{ monitoring_openbao_snapshots_collector_path }} {{ monitoring_openbao_snapshots_directory_path }} {{ monitoring_openbao_snapshots_metrics_path }}
+ProtectSystem=strict
+ReadWritePaths={{ monitoring_textfile_collector_directory }}
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

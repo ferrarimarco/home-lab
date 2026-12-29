@@ -1,0 +1,47 @@
+---
+- name: Look for the timer of the collector of the secrets store's snapshots
+  ansible.builtin.stat:
+    path: /etc/systemd/system/monitoring-openbao-snapshots.timer
+  register: monitoring_openbao_snapshots_timer_file
+
+- name: Stop the timer of the collector of the secrets store's snapshots
+  ansible.builtin.systemd_service:
+    name: monitoring-openbao-snapshots.timer
+    enabled: false
+    state: stopped
+  become: true
+  when: monitoring_openbao_snapshots_timer_file.stat.exists
+
+# A run in progress would write the metrics again after their removal
+- name: Stop the collector of the secrets store's snapshots
+  ansible.builtin.systemd_service:
+    name: monitoring-openbao-snapshots.service
+    state: stopped
+  become: true
+  when: monitoring_openbao_snapshots_timer_file.stat.exists
+
+# systemd keeps a failed unit after its file is gone, and the failed unit alert
+# with it. A unit that did not fail can be unloaded already.
+- name: Clear the failed state of the collector of the secrets store's snapshots
+  ansible.builtin.command: systemctl reset-failed monitoring-openbao-snapshots.service
+  become: true
+  register: monitoring_openbao_snapshots_reset
+  changed_when: false
+  failed_when:
+    - monitoring_openbao_snapshots_reset.rc != 0
+    - "'not loaded' not in monitoring_openbao_snapshots_reset.stderr"
+  when: monitoring_openbao_snapshots_timer_file.stat.exists
+
+- name: Remove the collector of the secrets store's snapshots and its metrics
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  become: true
+  loop: >-
+    {{ (monitoring_openbao_snapshots_units | map('regex_replace', '^', '/etc/systemd/system/'))
+    + [monitoring_openbao_snapshots_collector_path, monitoring_openbao_snapshots_metrics_path] }}
+
+- name: Unload the units of the collector of the secrets store's snapshots
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true

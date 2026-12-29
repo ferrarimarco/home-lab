@@ -105,6 +105,42 @@
         - zfs
         - zpool
 
+# The collector of the secrets store's snapshots runs at the end of the role
+# too, on the directory that the inventory names: snapshots of both kinds, the
+# newest of each saved on 2026-01-02 and 2026-01-03 at 01:00 UTC, and files
+# that are not snapshots of the server, with later times in their names
+- name: Stand in for the snapshots of the secrets store
+  hosts: proxmox
+  gather_facts: false
+  tasks:
+    - name: Create the snapshots directory
+      ansible.builtin.file:
+        path: "{{ monitoring_openbao_snapshots_directory_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      become: true
+
+    - name: Write the snapshots and the other files
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ monitoring_openbao_snapshots_directory_path }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      become: true
+      loop:
+        - store-20260101T000000Z.snap
+        - store-20260102T010000Z.snap
+        - store-20260101T010000Z.without-canary.snap
+        - store-20260103T010000Z.without-canary.snap
+        - notes
+        - store-by-hand.snap
+        - store-20260105T010000Z.snap.saved
+        - .store-20260105T010000Z.snap.partial
+        - store-20260199T010000Z.snap
+
 # The collector of the router's firmware state runs at the end of the role, so
 # the converge needs what it reads: the other instance gets a stand-in for ssh
 # that runs the command it is given on the instance, with the nvram stand-in of

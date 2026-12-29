@@ -509,17 +509,20 @@ since they run the containerized exporter on the same port. The role has one
 more part, behind a flag of its own: `configure_monitoring_asuswrt` installs the
 collector of the Asus router's firmware state (a script, a service, and a timer)
 on the host whose SSH key the router authorizes, and removes it where the flag
-is off. Both parts write to `monitoring_textfile_collector_directory`. The
-packaged unit takes its arguments from the `ARGS` line of
-`/etc/default/prometheus-node-exporter`, which the role owns whole (an argument
-added by hand on a node is gone at the next run, so another argument goes into
-the role's task) and sets to enable the restart counts of the systemd collector,
-as the compose template does for the containerized exporter and the Nix
-`monitoring` role for the NixOS hosts: an exporter configured in a fourth place
-needs the flag too, or `NodeSystemdMetricsMissing` reports it. The same role
-installs the pool status collector that the ZFS alerts read: a script, a oneshot
-service, and a timer (`monitoring-zpool-status`) that runs it every 15 minutes
-and catches up on a missed run at boot. The script also writes the
+is off. A third collector, of the times of the snapshots of the secrets store,
+is installed on the node whose `monitoring_openbao_snapshots_directory_path`
+names their directory, and removed where the variable is empty. All of them
+write to `monitoring_textfile_collector_directory`. The packaged unit takes its
+arguments from the `ARGS` line of `/etc/default/prometheus-node-exporter`, which
+the role owns whole (an argument added by hand on a node is gone at the next
+run, so another argument goes into the role's task) and sets to enable the
+restart counts of the systemd collector, as the compose template does for the
+containerized exporter and the Nix `monitoring` role for the NixOS hosts: an
+exporter configured in a fourth place needs the flag too, or
+`NodeSystemdMetricsMissing` reports it. The same role installs the pool status
+collector that the ZFS alerts read: a script, a oneshot service, and a timer
+(`monitoring-zpool-status`) that runs it every 15 minutes and catches up on a
+missed run at boot. The script also writes the
 [replication series](../../architecture/zfs-replication.md#monitoring) of the
 datasets it finds in `/etc/sanoid/sanoid.conf`, which the ZFS replication role
 renders, so the two roles share that path and the meaning of a section and
@@ -662,7 +665,12 @@ the scope leaves out what it checks, since what it needs may not be prepared.
   again, that an updated router has no update available while one offered a
   build the page lacks has, that a run with a source it never read fails, and
   that the role's removal tasks leave nothing behind, the failed state of that
-  run included.
+  run included. For the collector of the secrets store's snapshots, the prepare
+  playbook writes snapshots of both kinds, and files under other names with
+  later times, into the directory that the test inventory names. The verify
+  playbook compares the series of the run at the end of the role with literal
+  values, asserts that a kind without a snapshot reads 0 and that a run without
+  the directory fails, and that the removal tasks leave nothing behind.
 - `setup-disks` has a prepare and a verify playbook for the ZFS tasks of the
   disks role, since the instances have no ZFS. The prepare playbook imports
   `prepare-zfs.yml`, which gives the instances a stand-in for `zfs` and `zpool`:

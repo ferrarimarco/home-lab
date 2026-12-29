@@ -450,3 +450,129 @@
         that:
           - monitoring_test_asuswrt_leftovers.stdout == ""
         fail_msg: "Left behind: {{ monitoring_test_asuswrt_leftovers.stdout }}"
+
+# The collector of the secrets store's snapshots reads the times in the names
+# of the files that prepare-monitoring.yml wrote, and no other file
+- name: Check the metrics of the collector of the secrets store's snapshots
+  hosts: proxmox
+  gather_facts: false
+  tags:
+    - always
+  vars:
+    monitoring_test_openbao_snapshots_metrics_path: /var/lib/prometheus/node-exporter/openbao_snapshots.prom
+    monitoring_test_openbao_snapshots_unit: monitoring-openbao-snapshots.service
+  tasks:
+    - name: Read the metrics of the run at the end of the role
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_openbao_snapshots_metrics_path }}"
+      register: monitoring_test_openbao_snapshots
+
+    - name: Check the newest snapshot of each kind
+      ansible.builtin.assert:
+        that:
+          - >-
+            (monitoring_test_openbao_snapshots.content | b64decode).splitlines() | reject('match', '#') | sort
+            == ['openbao_snapshot_newest_timestamp_seconds{canary="false"} 1767402000',
+            'openbao_snapshot_newest_timestamp_seconds{canary="true"} 1767315600']
+
+    # In check mode the module reports what it would change, and changes nothing
+    - name: Check that the timer is enabled and started
+      ansible.builtin.systemd_service:
+        name: monitoring-openbao-snapshots.timer
+        enabled: true
+        state: started
+      become: true
+      check_mode: true
+      register: monitoring_test_openbao_snapshots_timer
+      failed_when: monitoring_test_openbao_snapshots_timer is changed
+
+    - name: Remove the snapshots of a store with the canary
+      ansible.builtin.file:
+        path: "{{ monitoring_openbao_snapshots_directory_path }}/{{ item }}"
+        state: absent
+      become: true
+      changed_when: false
+      loop:
+        - store-20260101T000000Z.snap
+        - store-20260102T010000Z.snap
+
+    # A start of the oneshot service waits for the run and fails when it fails
+    - name: Run the collector without a snapshot of that kind
+      ansible.builtin.systemd_service:
+        name: "{{ monitoring_test_openbao_snapshots_unit }}"
+        state: started
+      become: true
+      changed_when: false
+
+    - name: Read the metrics without a snapshot of that kind
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_openbao_snapshots_metrics_path }}"
+      register: monitoring_test_openbao_snapshots_one_kind
+
+    - name: Check that the kind without a snapshot reads 0
+      ansible.builtin.assert:
+        that:
+          - >-
+            (monitoring_test_openbao_snapshots_one_kind.content | b64decode).splitlines() | reject('match', '#') | sort
+            == ['openbao_snapshot_newest_timestamp_seconds{canary="false"} 1767402000',
+            'openbao_snapshot_newest_timestamp_seconds{canary="true"} 0']
+
+    # A directory that is gone fails the unit, which the unit rules report,
+    # and leaves the metrics of the run before
+    - name: Move the snapshots directory away
+      ansible.builtin.command:
+        argv:
+          - mv
+          - "{{ monitoring_openbao_snapshots_directory_path }}"
+          - "{{ monitoring_openbao_snapshots_directory_path }}.away"
+      become: true
+      changed_when: false
+
+    - name: Run the collector without its directory
+      ansible.builtin.systemd_service:
+        name: "{{ monitoring_test_openbao_snapshots_unit }}"
+        state: started
+      become: true
+      register: monitoring_test_openbao_snapshots_without_directory
+      changed_when: false
+      failed_when: monitoring_test_openbao_snapshots_without_directory is not failed
+
+    - name: Read the metrics after the run that failed
+      ansible.builtin.slurp:
+        src: "{{ monitoring_test_openbao_snapshots_metrics_path }}"
+      register: monitoring_test_openbao_snapshots_after_failure
+
+    - name: Check that the run that failed left the metrics of the run before
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_openbao_snapshots_after_failure.content == monitoring_test_openbao_snapshots_one_kind.content
+
+    - name: Move the snapshots directory back
+      ansible.builtin.command:
+        argv:
+          - mv
+          - "{{ monitoring_openbao_snapshots_directory_path }}.away"
+          - "{{ monitoring_openbao_snapshots_directory_path }}"
+      become: true
+      changed_when: false
+
+    # What the role does on a host that names no directory, here with the unit
+    # in the failed state of the run above, which outlives its file
+    - name: Remove the collector
+      ansible.builtin.include_role:
+        name: ferrarimarco_home_lab_monitoring
+        tasks_from: remove-openbao-snapshots.yaml
+
+    - name: Look for what the collector leaves behind # noqa: command-instead-of-module
+      ansible.builtin.shell: >-
+        ls -d /usr/local/bin/openbao-snapshots-collector {{ monitoring_test_openbao_snapshots_metrics_path }} 2>/dev/null;
+        systemctl list-units --all --plain --no-legend 'monitoring-openbao*';
+        systemctl list-unit-files --no-legend 'monitoring-openbao*' || true
+      register: monitoring_test_openbao_snapshots_leftovers
+      changed_when: false
+
+    - name: Check that nothing is left
+      ansible.builtin.assert:
+        that:
+          - monitoring_test_openbao_snapshots_leftovers.stdout == ""
+        fail_msg: "Left behind: {{ monitoring_test_openbao_snapshots_leftovers.stdout }}"

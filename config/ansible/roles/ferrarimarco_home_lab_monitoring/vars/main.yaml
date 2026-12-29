@@ -5,3 +5,8 @@ monitoring_asuswrt_state_directory_name: monitoring-asuswrt
 monitoring_asuswrt_units:
   - monitoring-asuswrt-firmware.service
   - monitoring-asuswrt-firmware.timer
+monitoring_openbao_snapshots_collector_path: /usr/local/bin/openbao-snapshots-collector
+monitoring_openbao_snapshots_metrics_path: "{{ monitoring_textfile_collector_directory }}/openbao_snapshots.prom"
+monitoring_openbao_snapshots_units:
+  - monitoring-openbao-snapshots.service
+  - monitoring-openbao-snapshots.timer

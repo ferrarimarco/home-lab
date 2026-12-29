@@ -22,6 +22,9 @@ restic_backup_jobs:
     # which the drill must not restore onto the share.
     restic_restore_drill_include: /var/lib/tailscale-state/nas-pve1/derpmap.cached.json
 configure_monitoring_nut: true
+# The snapshots of the secrets store of secrets-pve1, whose times the
+# monitoring role's collector exports
+monitoring_openbao_snapshots_directory_path: /var/lib/openbao-state/secrets-pve1/snapshots
 # Persistent service state for the nas-pve1 LXC container (bind-mounted onto
 # /var/lib/samba and /var/lib/syncthing); must exist before the container
 # first starts. The Syncthing state is owned by UID 1000 because the service
