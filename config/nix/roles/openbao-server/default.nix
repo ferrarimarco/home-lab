@@ -139,7 +139,13 @@ in
           cluster_address = "127.0.0.1:${toString clusterPort}";
           tls_cert_file = "${credentialsDirectory}/listener.pem";
           tls_key_file = "${credentialsDirectory}/listener-key.pem";
+          # The monitoring backends hold no login, and a token for them would
+          # be a long-lived one
+          telemetry.unauthenticated_metrics_access = true;
         };
+        # Without a telemetry block the server answers a scrape with status
+        # 400. The value is the default.
+        telemetry.prometheus_retention_time = "24h";
         seal.static = {
           current_key_id = cfg.sealKeys.current;
           current_key = "file://${credentialsDirectory}/seal-current";

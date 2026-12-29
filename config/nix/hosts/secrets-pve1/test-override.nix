@@ -100,6 +100,7 @@ in
       };
 
       environment.systemPackages = [
+        pkgs.curl
         pkgs.jq
         pkgs.openssl
       ];
@@ -204,6 +205,14 @@ in
     assert "DNS:secrets-pve1.edge.lab.ferrari.how, DNS:localhost" in names, f"Unexpected names of the listener: {names}"
     key_pairs = machine.succeed(f"sha256sum {keys}/*")
     expect_in_journal("openbao.service", '"type":"request"')
+
+    # The metrics that the monitoring backends scrape, without a login: the
+    # seal state, which the server writes at an interval, and the failures of
+    # the audit device, which the rule on them reads
+    metrics = f"curl --silent --fail --cacert {keys}/listener.pem 'https://localhost:8200/v1/sys/metrics?format=prometheus'"
+    machine.wait_until_succeeds(metrics + " | grep --extended-regexp '^vault_core_unsealed[{]cluster=\"[^\"]+\"[}] 1$' > /dev/null", timeout=300)
+    for counter in ("vault_audit_log_request_failure", "vault_audit_log_response_failure"):
+        machine.succeed(metrics + f" | grep --line-regexp '{counter} 0' > /dev/null")
 
     # The declaration at the start, on a storage without the canary: the
     # operator and the server log in, the host does not, nothing is generated,
