@@ -21,6 +21,7 @@
 3100 10 operations/monitoring.md
 2100 0 operations/network-boot.md
 1050 3 operations/network-shares.md
+150 0 operations/photo-library.md
 1600 5 operations/proxmox.md
 200 0 operations/tailscale.md
 600 1 operations/unresponsive-host.md
