@@ -275,11 +275,11 @@ shell. See the [Nix development shells guide](./nix-dev-shells.md).
     (watching for unexpected `state: absent` teardowns) before repeating the
     same command without those flags to apply.
 
-    The script mounts `config/ansible` of the current directory, so a run reads
-    the working tree, including other sessions' uncommitted changes under that
-    path, which the script lists before a playbook run. When the list holds
-    another session's changes, run from a temporary worktree checked out at the
-    reviewed commit, created as the
+    The script mounts `config/ansible` and `config/nix/certificates` of the
+    current directory, so a run reads the working tree, including other
+    sessions' uncommitted changes under those paths, which the script lists
+    before a playbook run. When the list holds another session's changes, run
+    from a temporary worktree checked out at the reviewed commit, created as the
     [site development guide](./website-development.md) describes, by changing
     into it. The vault password file and the `vault.yaml` files are gitignored,
     so the worktree lacks them: hard-link them (`ln`) into the same paths under

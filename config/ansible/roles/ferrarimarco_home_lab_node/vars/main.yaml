@@ -145,6 +145,7 @@ home_lab_configuration_directory_path: "/etc/ferrarimarco-home-lab"
 monitoring_backend_grafana_user_user_id: "472"
 monitoring_backend_configuration_directory_path: "{{ home_lab_configuration_directory_path }}/monitoring-backend"
 monitoring_backend_prometheus_configuration_directory_path: "{{ monitoring_backend_configuration_directory_path }}/prometheus"
+monitoring_backend_certificates_directory_path: "{{ monitoring_backend_configuration_directory_path }}/certificates"
 # Prometheus re-reads its configuration and rule files on SIGHUP and keeps the
 # alert state, which a container restart loses (every rule with a for clause
 # goes back to pending, and Alertmanager resolves and re-notifies)
@@ -163,6 +164,8 @@ monitoring_backend_configuration_directories:
   # replaces (a new inode) is visible to the running process and a reload
   # picks it up; a single-file bind mount keeps the old inode
   - path: "{{ monitoring_backend_prometheus_configuration_directory_path }}"
+    state: "{{ configure_monitoring_backend | ternary('directory', 'absent') }}"
+  - path: "{{ monitoring_backend_certificates_directory_path }}"
     state: "{{ configure_monitoring_backend | ternary('directory', 'absent') }}"
   - path: "{{ monitoring_backend_runtime_data_directory }}"
     state: "{{ configure_monitoring_backend | ternary('directory', 'absent') }}"
@@ -210,6 +213,11 @@ monitoring_backend_files_to_configure:
     docker_compose_services_to_reload: "{{ monitoring_backend_prometheus_reload_items }}"
   - src: "{{ monitoring_backend_configuration_source_directory_path }}/alertmanager-telegram.tmpl"
     dest: "{{ monitoring_backend_configuration_directory_path }}/alertmanager-telegram.tmpl"
+    state: "{{ configure_monitoring_backend | ternary('file', 'absent') }}"
+    docker_compose_services_to_restart: "{{ monitoring_backend_docker_compose_up_items }}"
+  # What Prometheus and the Blackbox exporter verify the secrets store against
+  - src: "{{ monitoring_backend_secrets_store_listener_certificate_source_file_path }}"
+    dest: "{{ monitoring_backend_certificates_directory_path }}/secrets-store-listener.pem"
     state: "{{ configure_monitoring_backend | ternary('file', 'absent') }}"
     docker_compose_services_to_restart: "{{ monitoring_backend_docker_compose_up_items }}"
   # The Prometheus files lived at the stack directory root until 2026-10

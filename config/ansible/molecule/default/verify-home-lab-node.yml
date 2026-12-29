@@ -339,3 +339,71 @@
           - photo_export_check_test.stderr is search('Ran [1-9][0-9]* tests')
         fail_msg: "The test file ran no case: {{ photo_export_check_test.stderr }}"
       when: photo_export_check_expected
+
+# The backend reaches the secrets store through a job of Prometheus and a
+# module of the Blackbox exporter, which verify it against one certificate:
+# the committed one, which the run script mounts for the role to copy. The
+# test starts no container, so the play reads what the two would read: the
+# rendered configuration, the mount, and a file that any user can read.
+- name: Check what the monitoring backend reads of the secrets store
+  hosts: instance
+  gather_facts: false
+  vars:
+    secrets_store_test_backend_directory_path: /etc/ferrarimarco-home-lab/monitoring-backend
+    secrets_store_test_certificate_path: /etc/monitoring-backend-certificates/secrets-store-listener.pem
+    secrets_store_test_certificates_volume: ./certificates:/etc/monitoring-backend-certificates:ro
+  tasks:
+    - name: Leave the check to the runs that render the stack
+      ansible.builtin.meta: end_play
+      when:
+        - lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS') not in ['', 'all']
+        - "'monitoring-backend' not in lookup('ansible.builtin.env', 'ANSIBLE_TEST_TAGS').split(',')"
+
+    - name: Read the configuration of Prometheus, of the Blackbox exporter, and of the project
+      ansible.builtin.slurp:
+        src: "{{ secrets_store_test_backend_directory_path }}/{{ item }}"
+      become: true
+      loop:
+        - prometheus/prometheus.yaml
+        - prometheus-blackbox-exporter-config.yaml
+        - compose.yaml
+      register: secrets_store_test_configurations
+
+    - name: Check the jobs, the module, and the mounts of the certificate
+      ansible.builtin.assert:
+        that:
+          - secrets_store_test_scrape_job.scheme == 'https'
+          - secrets_store_test_scrape_job.metrics_path == '/v1/sys/metrics'
+          - secrets_store_test_scrape_job.params.format == ['prometheus']
+          - secrets_store_test_scrape_job.static_configs[0].targets == ['proxmox:8200']
+          - secrets_store_test_scrape_job.tls_config.ca_file == secrets_store_test_certificate_path
+          - secrets_store_test_probe_job.static_configs[0].targets == ['https://proxmox:8200/v1/sys/health']
+          - secrets_store_test_probe_job.params.module == ['http_secrets_store']
+          - secrets_store_test_module.http.tls_config.ca_file == secrets_store_test_certificate_path
+          - secrets_store_test_certificates_volume in secrets_store_test_services.prometheus.volumes
+          - secrets_store_test_certificates_volume in secrets_store_test_services.blackbox_exporter.volumes
+      vars:
+        secrets_store_test_jobs: "{{ (secrets_store_test_configurations.results[0].content | b64decode | from_yaml).scrape_configs }}"
+        secrets_store_test_scrape_job: "{{ secrets_store_test_jobs | selectattr('job_name', 'equalto', 'secrets-store') | first }}"
+        secrets_store_test_probe_job: "{{ secrets_store_test_jobs | selectattr('job_name', 'equalto', 'blackbox-http-secrets-store') | first }}"
+        secrets_store_test_module: "{{ (secrets_store_test_configurations.results[1].content | b64decode | from_yaml).modules.http_secrets_store }}"
+        secrets_store_test_services: "{{ (secrets_store_test_configurations.results[2].content | b64decode | from_yaml).services }}"
+
+    - name: Read the certificate and its directory
+      ansible.builtin.stat:
+        path: "{{ secrets_store_test_backend_directory_path }}/{{ item }}"
+      become: true
+      loop:
+        - certificates
+        - certificates/secrets-store-listener.pem
+      register: secrets_store_test_certificate_files
+
+    - name: Check that the certificate is the committed one, and that any user reads it
+      ansible.builtin.assert:
+        that:
+          - secrets_store_test_certificate_files.results[0].stat.xoth
+          - secrets_store_test_certificate_files.results[0].stat.roth
+          - secrets_store_test_certificate_files.results[1].stat.roth
+          - >-
+            secrets_store_test_certificate_files.results[1].stat.checksum
+            == lookup('ansible.builtin.file', '/etc/home-lab-certificates/listener.pem', rstrip=false) | hash('sha1')

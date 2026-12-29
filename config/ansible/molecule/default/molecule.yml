@@ -249,6 +249,9 @@ provisioner:
         # The snapshots that prepare-monitoring.yml writes, whose times the
         # collector of the monitoring role exports
         monitoring_openbao_snapshots_directory_path: /var/lib/openbao-snapshots-test
+        # Stands in for the host of the secrets store, which the backend of
+        # the other instance scrapes and probes
+        monitoring_scrape_secrets_store: true
         # The check of the photo library's archives, which verify-home-lab-node.yml
         # tests where it is installed; the other instance leaves it off
         configure_photo_library_checks: true

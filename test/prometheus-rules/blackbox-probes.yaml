@@ -51,6 +51,11 @@ tests:
     input_series:
       - series: 'probe_success{job="blackbox-http-2xx", instance="https://nas.example.test/health"}'
         values: "0x11"
+      # The health endpoint of the secrets store, in a job of its own
+      - series: 'probe_success{job="blackbox-http-secrets-store", instance="https://store.example.test:8200/v1/sys/health"}'
+        values: "0x11"
+      - series: 'probe_success{job="blackbox-http-secrets-store", instance="https://other.example.test:8200/v1/sys/health"}'
+        values: "1x11"
       - series: 'probe_success{job="blackbox-ping", instance="pve1.example.test"}'
         values: "0x11"
     alert_rule_test:
@@ -70,6 +75,17 @@ tests:
                 The HTTP probe against https://nas.example.test/health has
                 been failing for 10 minutes: the endpoint is unreachable or
                 does not answer with the expected status.
+          - exp_labels:
+              severity: warning
+              job: blackbox-http-secrets-store
+              instance: https://store.example.test:8200/v1/sys/health
+            exp_annotations:
+              summary: "HTTP probe fails for https://store.example.test:8200/v1/sys/health"
+              description: >-
+                The HTTP probe against
+                https://store.example.test:8200/v1/sys/health has been
+                failing for 10 minutes: the endpoint is unreachable or does
+                not answer with the expected status.
 
   - name: BlackboxTcpProbeFailed fires for a TCP probe failing for 10 minutes, not for a passing one or for ICMP
     interval: 1m

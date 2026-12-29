@@ -560,7 +560,7 @@ groups:
             been failing for 10 minutes: the host does not answer pings, or
             a DNS record does not resolve as declared.
       - alert: BlackboxHttpProbeFailed
-        expr: probe_success{job="blackbox-http-2xx"} == 0
+        expr: probe_success{job=~"blackbox-http-2xx|blackbox-http-secrets-store"} == 0
         for: 10m
         labels:
           severity: warning
@@ -1087,3 +1087,49 @@ groups:
             boots the rescue payload at every reboot until the toggle is
             stopped. Stop it if the rescue is over, or silence this alert
             for a planned one.
+
+  - name: secrets-store
+    rules:
+      - alert: OpenBaoAuditDeviceFailing
+        # The store fails a request that no audit device records, with
+        # status 500, and its health endpoint still answers 200.
+        expr: >-
+          increase(vault_audit_log_request_failure{job="secrets-store"}[15m]) > 0
+          or increase(vault_audit_log_response_failure{job="secrets-store"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The audit device of the secrets store on {{ $labels.instance }} fails"
+          description: >-
+            The secrets store on {{ $labels.instance }} could not write a
+            request or a response to its audit device in the last 15 minutes,
+            and it fails every request that it cannot record. Read the journal
+            of openbao.service on the host.
+      - alert: OpenBaoSnapshotStale
+        # The newest snapshot of either kind: OpenBaoSnapshotWithoutCanary
+        # reports the store that saves them without the canary.
+        expr: time() - max without (canary) (openbao_snapshot_newest_timestamp_seconds) > 36 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "No recent snapshot of the secrets store on {{ $labels.instance }}"
+          description: >-
+            The snapshots directory of the secrets store on
+            {{ $labels.instance }} holds no snapshot saved in the last 36
+            hours, or none at all. Read the journal of
+            openbao-snapshot.service on the store's host.
+      - alert: OpenBaoSnapshotWithoutCanary
+        # A store that never held the canary lost nothing: the rule needs a
+        # snapshot of one that did.
+        expr: >-
+          openbao_snapshot_newest_timestamp_seconds{canary="false"}
+          > ignoring (canary) (openbao_snapshot_newest_timestamp_seconds{canary="true"} > 0)
+        labels:
+          severity: warning
+        annotations:
+          summary: "The secrets store behind {{ $labels.instance }} lost its secrets"
+          description: >-
+            The newest snapshot in the directory on {{ $labels.instance }} is
+            of a store without provisioning/canary, and an older one is of a
+            store that held it: the store lost its storage and initialized
+            again. Restore the newest snapshot that holds the canary.

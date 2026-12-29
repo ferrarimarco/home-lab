@@ -25,12 +25,12 @@
 | **Alert Rules: ZFS Pools**                 | **Fully Implemented** | A pool that left the online state, on the node exporter's pool state series, and device and data errors, a stale scrub, and a pool with no finished scrub on record, on the series of the pool status collector that the monitoring role installs on the Proxmox nodes (§6.15); the collector has not read a pool that is resilvering or suspended. |
 | **Alert Rules: Router Firmware**           | **Fully Implemented** | The Asus firmware update collector and its two rules (§6.16).                                                                                                                                                                                                                                                                                       |
 | **Alert Rules: ZFS Replication**           | **Fully Implemented** | Four rules on the replication series of the pool status collector: a source that stopped taking snapshots, a replica behind, content older than 30 days, and pruning that stopped (§6.17).                                                                                                                                                          |
-| **Alert Rules: Secrets Store**             | **Missing**           | A stale snapshot of the secrets store, on the series of a collector on pve1, and its listener certificate close to its expiry, on the series of its probe job, which the HTTP probe rule extends to (§6.18).                                                                                                                                        |
+| **Alert Rules: Secrets Store**             | **Fully Implemented** | The audit device of the secrets store failing, on the server's own metrics, and a stale snapshot and a newest snapshot without the canary, on the series of a collector on pve1; the HTTP probe rule extends to the store's probe job (§6.18); not applied yet.                                                                                     |
 | **Restart Policy Migration**               | **Fully Implemented** | All four monitoring backend services run with `restart: unless-stopped`, verified via `docker inspect` after deployment (§8).                                                                                                                                                                                                                       |
 | **HA Pair: Prometheus Replicas**           | **Fully Implemented** | Deployed on hl01 and raspberrypi2; cross-scrapes verified up from both replicas, hl01 seeded from the raspberrypi2 TSDB with history queryable (§3.3).                                                                                                                                                                                              |
 | **HA Pair: Alertmanager Cluster**          | **Fully Implemented** | Gossip cluster healthy over host networking; silence replication both ways and exactly-once Telegram delivery verified (§3.3).                                                                                                                                                                                                                      |
 | **HA Pair: Per-Host Grafana and Blackbox** | **Fully Implemented** | Grafana and the Blackbox exporter run on both replica hosts from identical templates; all backend targets up (§3.3).                                                                                                                                                                                                                                |
-| **Alert Rules: Unit Tests**                | **Fully Implemented** | `promtool test rules` cases for all 74 rules under `test/prometheus-rules/`, run in CI from the pinned Prometheus image by the `Test Prometheus rules` workflow (§9).                                                                                                                                                                               |
+| **Alert Rules: Unit Tests**                | **Fully Implemented** | `promtool test rules` cases for all 77 rules under `test/prometheus-rules/`, run in CI from the pinned Prometheus image by the `Test Prometheus rules` workflow (§9).                                                                                                                                                                               |
 
 ## 1. Goal
 
@@ -596,18 +596,22 @@ threshold and of each gate, and the value 0.
 ### 6.18 Secrets Store
 
 The [Secrets Management specification](./secrets-management.md#monitoring)
-defines the probe job, `blackbox-http-secrets-store`, and the collector that
-these rules read. `BlackboxHttpProbeFailed` (§6.5) extends to that job.
+defines the two jobs that read the server, `secrets-store` for its own metrics
+and `blackbox-http-secrets-store` for its health endpoint, and the collector of
+its snapshots. `InstanceDown` (§6.1) covers the first job as it stands, and
+`BlackboxHttpProbeFailed` (§6.5) extends to the second.
 
-| Alert                                | Severity | Condition                                                                                 | Duration | Rationale                                                                                                                                                                                  |
-| :----------------------------------- | :------- | :---------------------------------------------------------------------------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OpenBaoSnapshotStale`               | warning  | `time() - openbao_snapshot_newest_timestamp_seconds > 36 * 3600`                          | —        | The store's daily snapshot is half a day late. The unit rules cover a snapshot timer that fails; this rule covers a snapshot that the directory does not hold, whatever the unit reported. |
-| `OpenBaoListenerCertificateExpiring` | warning  | `probe_ssl_earliest_cert_expiry{job="blackbox-http-secrets-store"} - time() < 30 * 86400` | 1 h      | The store's listener certificate expires within 30 days. Every client verifies the store against the committed certificate, so its renewal is a commit that has to land before the expiry. |
+| Alert                          | Severity | Condition                                                                                                                    | Duration | Rationale                                                                                                                                                                                                          |
+| :----------------------------- | :------- | :--------------------------------------------------------------------------------------------------------------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OpenBaoAuditDeviceFailing`    | warning  | `increase(vault_audit_log_request_failure{job="secrets-store"}[15m]) > 0`, or the same of `vault_audit_log_response_failure` | —        | The server fails a request that its audit device cannot record, and its health endpoint still answers 200.                                                                                                         |
+| `OpenBaoSnapshotStale`         | warning  | `time() - max without (canary) (openbao_snapshot_newest_timestamp_seconds) > 36 * 3600`                                      | —        | The store's daily snapshot is half a day late, whatever its kind. The unit rules cover a snapshot timer that fails; this rule covers a snapshot that the directory does not hold, whatever the unit reported.      |
+| `OpenBaoSnapshotWithoutCanary` | warning  | The series of `canary="false"` above the one of `canary="true"`, itself above 0                                              | —        | The newest snapshot is of a store without the canary, and an older one is of a store that held it: the store lost its storage and initialized again. It saves a snapshot every day, so the stale rule stays quiet. |
 
-The collector writes 0 for an empty directory, which fires the first rule: a
-store without a snapshot is a standing warning. `NodeTextfileStale` covers a
-collector that stopped writing. The promtool cases cover both sides of each
-threshold and the value 0.
+The collector writes one series for each kind of snapshot, and 0 for a kind
+without one. A directory without any snapshot fires the stale rule: a store
+without a snapshot is a standing warning. A store that never held the canary
+keeps the last rule quiet. `NodeTextfileStale` covers a collector that stopped
+writing. The promtool cases cover both sides of each threshold and the value 0.
 
 ## 7. Alerting Pipeline Health
 

@@ -111,6 +111,10 @@ monitoring_backend_grafana_host_port: 3000
 monitoring_backend_prometheus_host_port: 9090
 monitoring_backend_prometheus_node_exporter_container_port: 9115
 monitoring_backend_prometheus_node_exporter_host_port: 9115
+monitoring_backend_secrets_store_api_port: 8200
+# The certificate that the backends verify the secrets store against, on the
+# controller, where scripts/run-ansible.sh mounts the committed certificates
+monitoring_backend_secrets_store_listener_certificate_source_file_path: /etc/home-lab-certificates/listener.pem
 monitoring_backend_prometheus_metrics_retention_time: "60d"
 monitoring_smart_metrics_collection_script_url: "https://raw.githubusercontent.com/prometheus-community/node-exporter-textfile-collector-scripts/6e26d97df7ee48880255dc3ec91e34128bfd2fb1/smartmon.sh"
 # The hash of the pinned script: update it together with the URL pin.

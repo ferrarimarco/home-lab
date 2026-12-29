@@ -20,7 +20,7 @@ Raspberry Pis until [their item](#host-configuration) decides.
 | [**Declarative Integration Testing**](./declarative-integration-testing.md) | Design of the NixOS test generator framework (`make-test.nix`), dynamic test discovery, and parallel GHA matrix CI pipeline.                                                                                                                                                      | **Fully Implemented**         |
 | [**NixOS LXC Containers on Proxmox**](./proxmox-lxc.md)                     | Reusable framework for NixOS LXC containers: the `proxmox-lxc` role, `system.build.tarball` templates, and the Terraform provisioning pattern.                                                                                                                                    | **Fully Implemented**         |
 | [**NAS LXC Container**](./nas-lxc-container.md)                             | NixOS LXC containers on each Proxmox node exposing host ZFS datasets as SMB shares via bind mounts, plus the Syncthing service. Builds on the `proxmox-lxc` framework.                                                                                                            | **Partially Implemented**     |
-| [**Monitoring Alerting**](./monitoring-alerting.md)                         | Prometheus Alertmanager in the monitoring backend stack: Telegram notification routing, the severity model, the alert rules catalogue, and the highly available backend pair.                                                                                                     | **Partially Implemented**     |
+| [**Monitoring Alerting**](./monitoring-alerting.md)                         | Prometheus Alertmanager in the monitoring backend stack: Telegram notification routing, the severity model, the alert rules catalogue, and the highly available backend pair.                                                                                                     | **Fully Implemented**         |
 | [**Network Boot Service**](./network-boot.md)                               | Boot server on hl02 that network-boots any lab host on demand through a per-host toggle: the Raspberry Pi path (proxy DHCP and TFTP) now, x86 PXE deferred, the vendor image over NFS as the first payload, and Raspberry Pi re-provisioning as the first consumer.               | **Partially Implemented**     |
 | [**Backups**](./backups.md)                                                 | Restic backups of the workload state on the Debian hosts: one repository per host on the NAS share, the declared-coverage model, and the verification ladder from structural checks to the monthly restore drill; and the backup of the checkout's secret files, outside the lab. | **Partially Implemented**     |
 | [**MQTT Broker**](./mqtt-broker.md)                                         | The Mosquitto broker for the smart home workloads as a NixOS module on hl02: the `mosquitto` role, its integration test check, the TCP probe, and the cutover from the raspberrypi2 Compose stack.                                                                                | **Fully Implemented**         |
@@ -203,7 +203,7 @@ reliability risks first, then security exposure, then automation):
 
 ### Security
 
-- **Secrets management rollout (2026-12-23)**: the rows of the
+- **Secrets management rollout (2026-12-28)**: the rows of the
   [Secrets Management status table](./secrets-management.md#implementation-status),
   in order. Before a row, prove what it rests on, on scratch instances and a
   scratch container, as the sub-items list. Depends on: the seal key item below,
@@ -218,8 +218,6 @@ reliability risks first, then security exposure, then automation):
       the host test) and initializes all the same; read the self-initialization
       fields of the OpenBao version in use and settle whether the server ignores
       the request or the warning is noise.
-    - Monitoring: a Blackbox module verifies the server against a self-signed
-      certificate given as its authority, and exports the certificate's expiry.
     - Ansible reads: the `community.hashi_vault` plugins read from OpenBao
       2.7.3, and write to it for the migration playbook; the Ansible container
       reaches the server, and the temporary instance over the host's network.
@@ -770,6 +768,14 @@ reliability risks first, then security exposure, then automation):
   where the script records its last verified snapshot so that a collector of the
   lab reads it; the automatic run of the secret files backup ([Backup](#backup))
   would keep that record fresh.
+- **No alert on a certificate close to its expiry (2026-12-28)**: no rule reads
+  the expiry of a certificate of the lab, the listener of the secrets store
+  included ([Secrets Management](./secrets-management.md#monitoring)), so an
+  expired one is found when what verifies it fails. First step: list the
+  certificates and decide the source for each kind: a probe exports
+  `probe_ssl_earliest_cert_expiry` for one that a listener serves, and only a
+  reader of the file sees one that nothing serves, such as the login
+  certificates of the secrets store.
 - **One metered smart plug per remaining node and one for the network stack
   (2026-11-29)**: pve2 has a plug of its own, as the
   [host power guide](../guides/operations/host-power.md#instrument) records. The

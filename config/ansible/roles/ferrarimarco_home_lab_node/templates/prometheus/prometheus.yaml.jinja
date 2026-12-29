@@ -190,6 +190,49 @@ scrape_configs:
         replacement: blackbox-exporter:{{ monitoring_backend_prometheus_node_exporter_container_port }} # Blackbox exporter hostname:port
 {% endif %}
 
+{% set secrets_store_hosts = [] %}
+{% for host in groups['all'] %}
+{% if hostvars[host].monitoring_scrape_secrets_store | default(false) %}
+{% set _ = secrets_store_hosts.append(host) %}
+{% endif %}
+{% endfor %}
+{% if secrets_store_hosts | length > 0 %}
+  # The store's own metrics, which its listener serves without a login
+  - job_name: secrets-store
+    scheme: https
+    metrics_path: /v1/sys/metrics
+    params:
+      format:
+        - prometheus
+    tls_config:
+      ca_file: /etc/monitoring-backend-certificates/secrets-store-listener.pem
+    static_configs:
+      - targets:
+{% for host in secrets_store_hosts %}
+        - "{{ host }}:{{ monitoring_backend_secrets_store_api_port }}"
+{% endfor %}
+
+  # The health endpoint answers 200 only from a store that is initialized,
+  # unsealed, and active
+  - job_name: blackbox-http-secrets-store
+    metrics_path: /probe
+    params:
+      module:
+        - http_secrets_store
+    static_configs:
+      - targets:
+{% for host in secrets_store_hosts %}
+        - "https://{{ host }}:{{ monitoring_backend_secrets_store_api_port }}/v1/sys/health"
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__] # Add a target parameter of the scrape request URL
+        target_label: __param_target
+      - source_labels: [__param_target] # Set the instance label
+        target_label: instance
+      - target_label: __address__ # Set the scrape request address to point to the Blackbox exporter hostname:port
+        replacement: blackbox-exporter:{{ monitoring_backend_prometheus_node_exporter_container_port }} # Blackbox exporter hostname:port
+{% endif %}
+
   - job_name: blackbox-ping
     metrics_path: /probe
     params:

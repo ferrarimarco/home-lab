@@ -9,7 +9,7 @@
 | **Server container**   | **Fully Implemented** | The `openbao-server` role and the configuration of the `secrets-pve1` host, with its host test, and the container on pve1 with its node directories, its seal key delivery, and its scrape targets ([the server](#the-server)).                |
 | **Access model**       | **Fully Implemented** | The mount, the policies, the logins, and the secrets declared in Nix, the program that applies them, the unit that runs it on the server, and the timer for the supplied secrets, which the host test asserts ([access model](#access-model)). |
 | **Backup**             | **Fully Implemented** | The server's snapshot timer, the `snapshots` and `keys` directories in pve1's nightly job, and the fetch that `scripts/backup-secrets.sh` starts ([backup](#backup)); not applied or deployed yet, and no snapshot passed: no canary yet.      |
-| **Monitoring**         | **Missing**           | The health probe and the snapshot collector ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification.                                                                                                         |
+| **Monitoring**         | **Fully Implemented** | The server's own metrics, its health probe, and the snapshot collector on pve1 ([monitoring](#monitoring)); the rules are a row of the Monitoring Alerting specification; not applied or deployed yet.                                         |
 | **Ansible reads**      | **Missing**           | The secret variables of the inventory defined by lookups, and the vault files gone ([Ansible](#ansible)).                                                                                                                                      |
 | **Terraform reads**    | **Missing**           | The Proxmox credentials read at runtime, and the tokens file gone ([Terraform](#terraform)).                                                                                                                                                   |
 | **NixOS delivery**     | **Missing**           | The `openbao-agent` role and a first consumer ([NixOS hosts](#nixos-hosts)).                                                                                                                                                                   |
@@ -120,6 +120,11 @@ The storage is OpenBao's integrated Raft storage, on a single node. The one
 listener serves HTTPS on port 8200, with the web interface off. An audit device
 declared in the configuration writes every request to the journal.
 
+The listener answers the server's own metrics without a login: the
+[monitoring backends](#monitoring) hold none, and a token for them would be a
+long-lived one. The configuration declares the telemetry settings, without which
+the server answers a scrape with status 400 (OpenBao 2.7.3).
+
 The nixpkgs module does not restart the server at an activation, because a
 restart seals the storage. This server unseals by itself, so the role restores
 the restart: a changed setting or package takes effect at the activation that
@@ -138,9 +143,11 @@ ten years, and generated when it is missing: by a unit of its host, or by
 | Host login     | Each NixOS host with the agent | Client authentication                                        | Committed                                              |
 | Operator login | The workstation                | Client authentication                                        | Committed                                              |
 
-The committed certificates are in `config/nix/certificates/`, which the flake,
-the two run scripts, and the probe's configuration read. The listener's
-certificate is committed again only if the `keys` directory is lost.
+The committed certificates are in `config/nix/certificates/`, which the flake
+and the two run scripts read. `scripts/run-ansible.sh` mounts the directory in
+its container, from where a playbook copies the listener's certificate to the
+monitoring backends. The listener's certificate is committed again only if the
+`keys` directory is lost.
 
 The public parts are committed because the repository is the one channel that
 reaches every consumer: comin carries it to the NixOS hosts, and the
@@ -461,30 +468,39 @@ without a backup does not see a write to the store.
 
 ## Monitoring
 
-- **The server.** The [monitoring backend](./monitoring-alerting.md) probes
-  `/v1/sys/health` from both replica hosts, in a job of its own,
-  `blackbox-http-secrets-store`, whose module verifies the server against the
-  committed certificate. The endpoint answers 200 only when the server is
-  initialized, unsealed, and active, so the `BlackboxHttpProbeFailed` rule,
-  extended to the job, reports a server that is down or sealed, and one whose
-  certificate no longer matches the committed one.
+- **The server.** The [monitoring backend](./monitoring-alerting.md) reads it
+  from both replica hosts through two jobs, which verify it against the
+  committed certificate (Prometheus 3.15.0 and the Blackbox exporter 0.28.0
+  accept a self-signed certificate that is not an authority as the authority).
+  The `secrets-store` job scrapes the server's own metrics, so `InstanceDown`
+  reports a server that is down, and one whose certificate no longer matches the
+  committed one. The `blackbox-http-secrets-store` job probes `/v1/sys/health`,
+  which answers 200 only when the server is initialized, unsealed, and active,
+  so the `BlackboxHttpProbeFailed` rule, extended to the job, reports a server
+  that answers and is sealed.
+- **The audit device.** The server fails a request that its audit device cannot
+  record, with status 500 (OpenBao 2.7.3), and its health endpoint still
+  answers 200. A rule reads the two failure counters of the server's metrics.
 - **Its units.** The node exporter of the `monitoring` role exposes the unit
   states, so `SystemdUnitFailed` covers the server, the snapshot timer, the unit
   that applies the declaration, and the one that checks the supplied secrets.
-- **The snapshots and the certificate.** A collector on pve1 writes
-  `openbao_snapshot_newest_timestamp_seconds` from the `snapshots` directory, 0
-  when it is empty. The
+- **The snapshots.** A collector on pve1, a timer of the monitoring role, writes
+  `openbao_snapshot_newest_timestamp_seconds` from the names of the files in the
+  `snapshots` directory: one series for each kind of snapshot, 0 for a kind
+  without one. A rule reports a newest snapshot that is stale, whatever its
+  kind. A server that lost its storage and initialized again answers its health
+  endpoint and saves a snapshot every day, so a second rule reports a newest
+  snapshot without the canary in a directory that holds one with it. The
   [Monitoring Alerting specification](./monitoring-alerting.md#618-secrets-store)
-  holds the two rules: a stale snapshot, and a listener certificate close to its
-  expiry.
+  holds the rules.
 - **The agents.** `SystemdUnitFailed` covers an agent's unit on a host that runs
   the node exporter.
 
 Not covered, each a
 [Monitoring and alerting](./README.md#monitoring-and-alerting) todo item: an
 agent that runs and cannot log in, since it retries without failing, which
-includes a host certificate that expired; and the age of the copy outside the
-lab.
+includes a host certificate that expired; the age of the copy outside the lab;
+and a certificate close to its expiry, the listener's included.
 
 ## Migration
 

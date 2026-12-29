@@ -8,14 +8,16 @@ usage() {
   cat <<'EOF_USAGE'
 Usage: scripts/run-ansible.sh [<command>]
 
-Runs Ansible in a container that mounts config/ansible at /etc/ansible. Run it
-from the root of the checkout.
+Runs Ansible in a container that mounts config/ansible at /etc/ansible, and
+config/nix/certificates read-only at /etc/home-lab-certificates, for the hosts
+that verify the secrets store against its certificate. Run it from the root of
+the checkout.
 
 Without a command, runs a playbook against the inventory, after listing on the
-standard error the uncommitted changes under config/ansible and docker/ansible,
-which the run reads. The run mounts config/openbao/seal-keys of the main
-checkout read-only, for the playbook that delivers the seal keys of the secrets
-store to their node:
+standard error the uncommitted changes under config/ansible, docker/ansible,
+and config/nix/certificates, which the run reads. The run mounts
+config/openbao/seal-keys of the main checkout read-only, for the playbook that
+delivers the seal keys of the secrets store to their node:
   ANSIBLE_PLAYBOOK_FILE_NAME
     Playbook under config/ansible/playbooks (default: main.yaml)
   ADDITIONAL_ANSIBLE_FLAGS
@@ -87,7 +89,7 @@ fi
 # session included: name them, so that an apply does not carry them unnoticed.
 # The check is a notice, since the script cannot tell whose changes they are.
 if [ -z "${1:-}" ] && [ -z "${ANSIBLE_TEST_DISTRO:-}" ] && [ "${ANSIBLE_EDIT_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_VIEW_VAULT_FILE:-"false"}" != "true" ] && [ "${ANSIBLE_LIST_VAULT_FILE_KEYS:-"false"}" != "true" ]; then
-  ANSIBLE_UNCOMMITTED_CHANGES="$(git status --porcelain -- config/ansible docker/ansible)" || ANSIBLE_UNCOMMITTED_CHANGES=""
+  ANSIBLE_UNCOMMITTED_CHANGES="$(git status --porcelain -- config/ansible docker/ansible config/nix/certificates)" || ANSIBLE_UNCOMMITTED_CHANGES=""
   if [ -n "${ANSIBLE_UNCOMMITTED_CHANGES}" ]; then
     echo "This run reads uncommitted changes. If another session made them, run from a worktree at the reviewed commit instead:" >&2
     echo "${ANSIBLE_UNCOMMITTED_CHANGES}" >&2
@@ -303,6 +305,9 @@ ANSIBLE_DIRECTORY_INSIDE_CONTAINER_MOUNT_PATH="/etc/ansible"
 
 COMMAND_TO_RUN="${COMMAND_TO_RUN} --rm"
 COMMAND_TO_RUN="${COMMAND_TO_RUN} -v ${ANSIBLE_DIRECTORY}:${ANSIBLE_DIRECTORY_INSIDE_CONTAINER_MOUNT_PATH}"
+# The default of monitoring_backend_secrets_store_listener_certificate_source_file_path
+# is in this directory
+COMMAND_TO_RUN="${COMMAND_TO_RUN} -v ${CURRENT_WORKING_DIRECTORY}/config/nix/certificates:/etc/home-lab-certificates:ro"
 COMMAND_TO_RUN="${COMMAND_TO_RUN} --workdir=${ANSIBLE_DIRECTORY_INSIDE_CONTAINER_MOUNT_PATH}"
 COMMAND_TO_RUN="${COMMAND_TO_RUN} ${ANSIBLE_CONTAINER_IMAGE_ID}"
 

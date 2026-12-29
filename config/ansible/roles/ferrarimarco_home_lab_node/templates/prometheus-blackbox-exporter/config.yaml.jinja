@@ -40,6 +40,12 @@ modules:
         # self-signed certificates. Split this module into a verifying one
         # when a certificate-validated HTTPS target appears.
         insecure_skip_verify: true
+  # The secrets store, verified against its self-signed certificate
+  http_secrets_store:
+    prober: http
+    http:
+      tls_config:
+        ca_file: /etc/monitoring-backend-certificates/secrets-store-listener.pem
   icmp:
     prober: icmp
     timeout: 5s
